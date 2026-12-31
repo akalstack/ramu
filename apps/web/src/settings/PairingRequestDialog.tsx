@@ -3,8 +3,10 @@ import type { NetworkStatus } from '@ramu/shared/types'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Dropdown } from '../Menu'
-import { invoke, ramu } from '../ipc'
+import { invoke, invokeOn, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
+import { LOCAL_HOST } from '../hosts'
+import { notify } from '@/components/app-toaster'
 import { t, useLanguage } from '../i18n'
 
 type Request = NetworkStatus['requests'][number]
@@ -14,9 +16,15 @@ const countdown = (expiresAt: number, now: number) => {
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
 }
 
+const REVIEW = 'ramu:pairing-review'
+/** Opens a waiting request of any host the person may manage, with its number, from Needs you. */
+export const reviewPairing = (host: string, requestId: string) =>
+  window.dispatchEvent(new CustomEvent(REVIEW, { detail: { host, requestId } }))
+
 /**
  * A nearby device asking to pair with this host. It interrupts on purpose: the person compares a six-digit number
- * with the other screen and decides, and the request lapses in a few minutes. Shown for this window's own host only.
+ * with the other screen and decides, and the request lapses in a few minutes. It opens by itself for this window's own
+ * host, and for any host from {@link reviewPairing}, where closing it leaves the request waiting.
  */
 export function PairingRequestDialog() {
   useLanguage()
@@ -37,7 +45,26 @@ export function PairingRequestDialog() {
       off()
     }
   }, [])
-  const request = requests.find((entry) => entry.expiresAt > now)
+  const [reviewed, setReviewed] = useState<{ host: string; request: Request } | null>(null)
+  useEffect(() => {
+    const review = (event: Event) => {
+      const { host, requestId } = (event as CustomEvent<{ host: string; requestId: string }>).detail
+      void Promise.resolve(invokeOn(host, 'network.status')).then(
+        (status) => {
+          const found = status.requests?.find((entry) => entry.id === requestId)
+          setNow(Date.now())
+          if (found) setReviewed({ host, request: found })
+          else notify.add({ type: 'error', title: t('That request expired. Ask the device to try again.') })
+        },
+        (reason) => notify.add({ type: 'error', title: errorText(reason) }),
+      )
+    }
+    window.addEventListener(REVIEW, review)
+    return () => window.removeEventListener(REVIEW, review)
+  }, [])
+  const own = requests.find((entry) => entry.expiresAt > now)
+  const elsewhere = !own && reviewed && reviewed.request.expiresAt > now ? reviewed : null
+  const request = own ?? elsewhere?.request
   const requestId = request?.id
   useEffect(() => {
     setRole('owner')
@@ -54,11 +81,15 @@ export function PairingRequestDialog() {
   const answer = (allow: boolean) => {
     setBusy(true)
     setError(null)
+    const host = elsewhere?.host ?? LOCAL_HOST
     const done = allow
-      ? invoke('network.approveRequest', request.id, role, request.kind === 'host')
-      : invoke('network.denyRequest', request.id)
+      ? invokeOn(host, 'network.approveRequest', request.id, role, request.kind === 'host')
+      : invokeOn(host, 'network.denyRequest', request.id)
     void Promise.resolve(done).then(
-      () => setRequests((current) => current.filter((entry) => entry.id !== request.id)),
+      () => {
+        setRequests((current) => current.filter((entry) => entry.id !== request.id))
+        setReviewed(null)
+      },
       (e) => {
         setBusy(false)
         setError(errorText(e))
@@ -72,7 +103,9 @@ export function PairingRequestDialog() {
       open
       onOpenChange={(open) => {
         // Dismissing an unexpected request is a no.
-        if (!open && !busy) answer(false)
+        if (open || busy) return
+        if (elsewhere) setReviewed(null)
+        else answer(false)
       }}
     >
       <DialogContent className="sm:max-w-[440px]" aria-describedby="pairing-request-help">

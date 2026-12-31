@@ -69,6 +69,7 @@ import {
   ChannelNotReady,
   ALBUM_SIZE,
   CHANNEL_FILE_LIMITS,
+  SignedOut,
   TokenRefused,
   type ListedChat,
   type ChannelTransport,
@@ -399,6 +400,8 @@ interface Live {
   qr: string | null
   /** The app refused the token, so trying again needs a new one. */
   needsToken?: boolean
+  /** The app ended the sign-in and it has not connected since; a failure to reach the app says nothing about that. */
+  signedOut?: boolean
 }
 
 /** What the host credential store keeps for a channel: the bot token, and Slack's app-level token beside it. */
@@ -510,6 +513,15 @@ export class ChannelService {
 
   list(now = Date.now()): ChannelInfo[] {
     return this.saved().map((channel) => this.info(channel, now))
+  }
+
+  /** Chat apps the person had linked and working that need them to sign in again. */
+  signedOut(): { id: string; kind: ChannelKind }[] {
+    return this.saved().flatMap(({ id, kind, account, owner }) => {
+      const live = this.live.get(id)
+      // One that shows a link code again for a number it already had was signed out while Ramu was closed.
+      return account && owner && live?.state !== 'connected' && (live?.signedOut || live?.qr) ? [{ id, kind }] : []
+    })
   }
 
   private info(channel: SavedChannel, now = Date.now()): ChannelInfo {
@@ -1133,6 +1145,7 @@ export class ChannelService {
           }
           live.transport = transport
           live.needsToken = false
+          live.signedOut = false
           this.setLive(live, 'connected', null)
           await transport.listen((event) => void this.receive(channel.id, event).catch(logFailure), signal)
         } catch (error) {
@@ -1141,6 +1154,7 @@ export class ChannelService {
           live.qr = null
           transport = undefined
           live.needsToken = error instanceof TokenRefused
+          live.signedOut ||= error instanceof TokenRefused || error instanceof SignedOut
           this.setLive(live, 'error', error instanceof Error ? error.message : String(error))
           await delay(this.retryMs, signal)
         }

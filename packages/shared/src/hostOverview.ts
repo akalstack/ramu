@@ -166,6 +166,12 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
       const at = data?.resources?.accountEndedAt
       return at ? [{ computerId: id, at, byCopy: data?.resources?.accountEndedByCopy }] : []
     }),
+    signIns: hosts.flatMap(({ id, data }) =>
+      (data?.resources?.signIns ?? []).map((signIn) => ({ computerId: id, signIn })),
+    ),
+    pairAsks: hosts.flatMap(({ id, data }) =>
+      (data?.resources?.pairAsks ?? []).map((ask) => ({ computerId: id, ask })),
+    ),
     overloaded: hosts.flatMap(({ id, data }) => {
       const overload = hostCpuCause(data?.resources)
       if (!overload) return []

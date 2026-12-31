@@ -38,6 +38,7 @@ import { KeyedLock } from './keyedLock'
 import { FileWatchers } from './watchers'
 import { startedThreadRules } from '@ramu/shared/startedThreads'
 import { appPreferences } from './preferences'
+import { LOGIN_SEEN_KEY } from '../background/signedOutLogins'
 import type { HandlerContext, RuntimeHost, Services } from './types'
 
 /** Builds the services and helpers every handler group shares, and wires them into the agent service. */
@@ -348,6 +349,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
       Promise.all([accountUsage.refresh(provider), providers.accountLogins().catch(() => undefined)]).then(() => {})
     agents.apiKeyLogins = () => providers.apiKeyLogins()
     agents.signedOutLogins = () => providers.signedOutLogins()
+    agents.signedInLogins = () => providers.signedInLogins()
     agents.accountLogins = () => providers.accountLogins()
     // An upgrade or downgrade changes which models a login offers and how its usage is counted: read both again now.
     const planChanged = (provider: AgentProvider, accountId: string) => {
@@ -359,6 +361,11 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     providers.onPlanChange = planChanged
     // Another account behind a login reads its plan, models and usage afresh, and every device names it again.
     providers.onLoginChange = (provider, accountId) => {
+      // Threads that stopped on this login before now no longer say that it needs signing in.
+      workspace.setAppState(LOGIN_SEEN_KEY, {
+        ...workspace.getAppState<Record<string, number>>(LOGIN_SEEN_KEY, {}),
+        [`${provider}:${accountId}`]: Date.now(),
+      })
       planChanged(provider, accountId)
       host.send('logins:changed', {})
     }

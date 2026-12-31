@@ -206,6 +206,7 @@ export class AgentService {
   /** Logins known to run on an API key, as `provider:account`; set by the host, absent in tests. */
   apiKeyLogins: (() => ReadonlySet<string>) | undefined
   signedOutLogins: (() => ReadonlySet<string>) | undefined
+  signedInLogins: (() => ReadonlySet<string>) | undefined
   /** Sign-in email and API key flags per provider login; set by the host, absent in tests. */
   accountLogins: (() => Promise<Record<string, Record<string, AccountLogin>>>) | undefined
   /**
@@ -1322,6 +1323,10 @@ export class AgentService {
 
   failureReason(...args: Parameters<SessionStore['failureReason']>) {
     return this.parts.store.failureReason(...args)
+  }
+  /** When the turn {@link failureReason} is about ended. */
+  failedAt(id: string): number {
+    return this.parts.store.latestEvent(id, 'result', 'error')?.at ?? 0
   }
   lastMessagePreview(...args: Parameters<SessionStore['lastMessagePreview']>) {
     return this.parts.store.lastMessagePreview(...args)

@@ -96,10 +96,21 @@ const shareReads = (held: unknown, incoming: unknown) =>
  */
 export function withoutFigures(overview: HostOverview): HostOverview {
   if (!overview.resources) return overview
-  const { low, lowDisk, accountEndedAt, accountEndedByCopy, overloaded, cpuCause } = overview.resources
+  const { low, lowDisk, accountEndedAt, accountEndedByCopy, signIns, pairAsks, overloaded, cpuCause } =
+    overview.resources
   return {
     ...overview,
-    resources: { memory: null, low, lowDisk, accountEndedAt, accountEndedByCopy, overloaded, cpuCause },
+    resources: {
+      memory: null,
+      low,
+      lowDisk,
+      accountEndedAt,
+      accountEndedByCopy,
+      signIns,
+      pairAsks,
+      overloaded,
+      cpuCause,
+    },
   }
 }
 

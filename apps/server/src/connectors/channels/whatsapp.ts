@@ -4,6 +4,7 @@ import { translate } from '@ramu/shared/i18n'
 import { chatMessage, chatMessages } from './format'
 import { isPhoto } from './outgoingFiles'
 import { isQuotedNote, MediaError, mediaName, mergeAlbum, quotedFiles, quotedNote, type IncomingMedia } from './media'
+import { SignedOut } from './transport'
 import type {
   ChannelFile,
   ChannelMark,
@@ -417,7 +418,7 @@ export class WhatsAppTransport implements ChannelTransport {
       if (outcome === RESTART_REQUIRED) continue
       if (outcome === LOGGED_OUT) {
         await this.forget()
-        throw new Error(LOGGED_OUT_MESSAGE)
+        throw new SignedOut(LOGGED_OUT_MESSAGE)
       }
       throw new Error(closeMessage(outcome))
     }
@@ -444,7 +445,7 @@ export class WhatsAppTransport implements ChannelTransport {
         this.closed = null
         this.link = null
         link.close()
-        if (code === LOGGED_OUT) void this.forget().finally(() => reject(new Error(LOGGED_OUT_MESSAGE)))
+        if (code === LOGGED_OUT) void this.forget().finally(() => reject(new SignedOut(LOGGED_OUT_MESSAGE)))
         else reject(new Error(closeMessage(code)))
       }
       if (this.closedEarly !== null) this.closed(this.closedEarly)

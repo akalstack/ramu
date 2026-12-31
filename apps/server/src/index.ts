@@ -290,6 +290,8 @@ import {
 import { openDb } from './db'
 import { FreePageReturner, convertAtStop } from './dbCompaction'
 import { Workspace } from './workspace/workspace'
+import type { HostSignIn } from '@ramu/shared/hostAsks'
+import { LOGIN_SEEN_KEY, signedOutLogins } from './background/signedOutLogins'
 import { systemTrash } from './workspace/systemTrash'
 import { AgentService } from './agent'
 import { ThreadTitles } from './agent/threadTitles'
@@ -3094,6 +3096,26 @@ const account: AccountService = new AccountService({
 account.start()
 resources.accountEndedAt = () => account.endedAt()
 resources.accountEndedByCopy = () => account.endedByCopy()
+const signedOutHere = signedOutLogins({
+  db,
+  session: (taskId) => agents.list(taskId).findLast((session) => !session.parentId),
+  failure: (sessionId) => {
+    const text = agents.failureReason(sessionId)
+    return text ? { text, at: agents.failedAt(sessionId) } : null
+  },
+  changedAt: (login) => workspace.getAppState<Record<string, number>>(LOGIN_SEEN_KEY, {})[login] ?? 0,
+  signedOut: () => agents.signedOutLogins?.() ?? new Set<string>(),
+  signedIn: () => agents.signedInLogins?.() ?? new Set<string>(),
+  preferences: appPreferences,
+})
+resources.asks = () => {
+  const signIns = [
+    ...channels.signedOut().map(({ id, kind }): HostSignIn => ({ kind: 'chat-app', id, app: kind })),
+    ...signedOutHere(),
+  ]
+  const pairAsks = pairingRequests.list().map(({ id, name, kind }) => ({ id, name, ...(kind ? { kind } : {}) }))
+  return { ...(signIns.length ? { signIns } : {}), ...(pairAsks.length ? { pairAsks } : {}) }
+}
 ramuLink = new LinkClient({
   hostId,
   hostName: () => hostNames.display(),

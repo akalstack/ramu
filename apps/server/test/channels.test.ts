@@ -499,11 +499,13 @@ describe('signing in again and testing', () => {
   it('says a refused token needs a new one, which connects again and keeps everyone', async () => {
     const { service, id, state, secrets } = await refused()
     expect(info(service, id)).toMatchObject({ state: 'error', needsToken: true })
+    expect(service.signedOut()).toEqual([{ id, kind: 'telegram' }])
     const before = info(service, id)
     state.next = new FakeTransport()
     await service.setToken(id, '123456:new-token')
     await settled()
     expect(info(service, id)).toEqual({ ...before, state: 'connected', error: null, needsToken: undefined })
+    expect(service.signedOut()).toEqual([])
     expect([...secrets.values()].join()).toContain('new-token')
     expect([...secrets.values()].join()).not.toContain('old-token')
   })

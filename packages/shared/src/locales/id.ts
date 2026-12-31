@@ -1,6 +1,20 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  '{0} is signed out on {1}':
+    '{0} keluar dari akun di {1}',
+  'Messages are not answered':
+    'Pesan tidak dijawab',
+  '1 thread stopped':
+    '1 thread berhenti',
+  '{0} threads stopped':
+    '{0} thread berhenti',
+  '{0} wants to connect to {1}':
+    '{0} ingin terhubung ke {1}',
+  '{0} wants its agents to work on {1}':
+    '{0} ingin agennya bekerja di {1}',
+  'Compare its number first':
+    'Cocokkan nomornya dulu',
   'The Ramu account signed {0} out': 'Akun Ramu mengeluarkan {0}',
   'The Ramu account signed this host out on {0}': 'Akun Ramu mengeluarkan host ini pada {0}',
   'The Ramu account signed this phone out on {0}': 'Akun Ramu mengeluarkan ponsel ini pada {0}',

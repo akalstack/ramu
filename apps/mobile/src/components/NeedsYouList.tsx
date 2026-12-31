@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
+import { briefRowHost, briefRowSubject, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { heldText } from '@ramu/shared/needsYouReasons'
 import { learningCounts, learningLine } from '@ramu/shared/learningReviews'
 import { NEEDS_YOU_PLACE_TITLES, TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
@@ -110,7 +110,9 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         <Section title={say('Last seen on offline hosts')}>
           <View>
             {lastSeen.map((row) => (
-              <View key={`${row.kind}:${isHostRow(row) ? briefRowHost(row) : row.chat.id}`}>
+              <View
+                key={`${row.kind}:${isHostRow(row) ? `${briefRowHost(row)}:${briefRowSubject(row)}` : row.chat.id}`}
+              >
                 <OfflineRow row={row} />
               </View>
             ))}

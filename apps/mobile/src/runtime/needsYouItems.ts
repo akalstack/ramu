@@ -8,6 +8,7 @@ import {
   briefRowHost,
   buildNeedsYou,
   briefRows,
+  briefRowSubject,
   isHostRow,
   type BriefRow,
   type NeedsYouChat,
@@ -67,6 +68,12 @@ export function needsYouModel(input: {
       const at = resources?.accountEndedAt
       return at ? [{ computerId: c.id, at, byCopy: resources?.accountEndedByCopy }] : []
     }),
+    signIns: computers.flatMap((c) =>
+      (input.work(c.id)?.resources?.signIns ?? []).map((signIn) => ({ computerId: c.id, signIn })),
+    ),
+    pairAsks: computers.flatMap((c) =>
+      (input.work(c.id)?.resources?.pairAsks ?? []).map((ask) => ({ computerId: c.id, ask })),
+    ),
     overloaded: computers.flatMap((c) => {
       const overload = hostCpuCause(input.work(c.id)?.resources)
       // The phone names the thread from its own list where it shows the row.
@@ -98,7 +105,7 @@ const NOTICE_PLACES: Partial<Record<NeedsYouNotice['kind'], NeedsYouPlace>> = {
 
 /** Stable unique key for a BriefRow on its host. */
 function rowId(host: string, row: BriefRow): string {
-  if (isHostRow(row)) return `row:${host}:${row.kind}`
+  if (isHostRow(row)) return ['row', host, row.kind, briefRowSubject(row)].filter(Boolean).join(':')
   return `row:${host}:thread:${row.chat.taskId}:${row.kind}`
 }
 
@@ -108,7 +115,7 @@ function rowId(host: string, row: BriefRow): string {
  */
 export function triageItems(input: {
   model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'> &
-    Partial<Pick<NeedsYouModel, 'lowDisk' | 'accountEnded' | 'overloaded' | 'learningReviews'>>
+    Partial<Pick<NeedsYouModel, 'lowDisk' | 'accountEnded' | 'signIns' | 'pairAsks' | 'overloaded' | 'learningReviews'>>
   notices: Readonly<Record<string, readonly NeedsYouNotice[] | undefined>>
   host: string | null
   held: readonly { host: string; held: HeldThread }[]

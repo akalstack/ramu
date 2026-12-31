@@ -348,6 +348,10 @@ export class ProviderService {
       [...this.seenLogins].flatMap(([key, who]) => (who === 'out' && !this.logins.get(key)?.seenAt ? [key] : [])),
     )
   }
+  /** Logins last seen signed in, as `provider:account`. */
+  signedInLogins(): Set<string> {
+    return new Set([...this.logins].flatMap(([key, login]) => (login.seenAt && !login.signedOut ? [key] : [])))
+  }
   /**
    * Reads every login again, as when a person refreshes Providers after signing one in from a terminal: a login now on
    * another account is reported like a sign-in through Ramu.

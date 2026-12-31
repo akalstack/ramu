@@ -5,6 +5,7 @@ import {
   GitMerge,
   GitPullRequest,
   KeyRound,
+  Smartphone,
   UserRound,
   HardDrive,
   Cpu,
@@ -85,6 +86,7 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   disk: HardDrive,
   processor: Cpu,
   account: UserRound,
+  device: Smartphone,
 }
 /** Brief tones as app tones: what waits on the person is marked in the primary accent, and its text stays muted. */
 const BRIEF_TONE: Record<BriefTone | 'ok', Tone> = { bad: 'bad', warn: 'accent', neutral: 'neutral', ok: 'ok' }

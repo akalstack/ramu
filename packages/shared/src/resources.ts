@@ -283,6 +283,10 @@ export interface HostResources {
   accountEndedAt?: number | null
   /** With it, whether that was because another copy of the sign-in had renewed it. */
   accountEndedByCopy?: boolean
+  /** Chat apps and logins the person had working here that are signed out, for Needs you. */
+  signIns?: import('./hostAsks').HostSignIn[]
+  /** Devices and hosts waiting to be let in, for Needs you. */
+  pairAsks?: import('./hostAsks').HostPairAsk[]
   responsiveness?: ServiceResponsiveness
   /**
    * Set while the processor stays busy and one of Ramu's threads is what keeps it busy. Devices that know

@@ -121,6 +121,9 @@ export class ChannelNotReady extends Error {}
 /** The app no longer takes the bot's token, so only a new one connects it again. */
 export class TokenRefused extends Error {}
 
+/** The app ended this host's sign-in, so the person links it again. */
+export class SignedOut extends Error {}
+
 export interface ChannelTransport {
   /**
    * Checks the token with the app and names the bot account, with where a person opens it when the app gives such a
