@@ -2,7 +2,7 @@ import type { ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import type { EarlierWork } from '@ramu/shared/chat/earlierWork'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
 import { helperResult } from '@ramu/shared/chat/helperPresentation'
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { messageSender } from '@ramu/shared/chat/messageSender'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { occurrencesIn, readMarkdown } from '@ramu/shared/chat/readText'
@@ -92,7 +92,7 @@ function eventWords(event: AgentEvent, block: Block, source: FindSource): string
     case 'user':
       return messageWords(event, source.reports.left.get(block))
     case 'text':
-      return stripMemoryMarks(event.text)
+      return visibleReply(event.text)
     case 'question':
     case 'thread-question': {
       const questions = event.kind === 'question' ? event.questions : event.request.questions

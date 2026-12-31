@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import type { AgentEvent } from '@ramu/shared/types'
 import { CopyButton } from './CopyButton'
 import { MessageActions } from './MessageActions'
@@ -21,7 +21,7 @@ export function ReplyActions({
   forkSeq?: number
   inChat?: boolean
 }) {
-  const text = useMemo(() => stripMemoryMarks(e.text), [e.text])
+  const text = useMemo(() => visibleReply(e.text), [e.text])
   return (
     <MessageActions className={`-ml-[3px] gap-0 ${className}`} {...props}>
       {/* The time comes last, so its changing width never moves the buttons. */}

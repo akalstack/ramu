@@ -10,7 +10,7 @@ import {
   type OutgoingOptions,
 } from './transport'
 import { chatMessage, chatMessages, type ChatMessage } from './format'
-import { MediaError, mediaName, mergeAlbum, readBody, type IncomingMedia } from './media'
+import { MediaError, mediaName, quotedNote, mergeAlbum, readBody, type IncomingMedia } from './media'
 
 const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */
@@ -59,7 +59,8 @@ interface Message {
   entities?: Entity[]
   caption_entities?: Entity[]
   reply_to_message?: Message
-  quote?: { text?: string }
+  /** The part of that message the person picked, with `is_manual`; otherwise one Telegram chose. */
+  quote?: { text?: string; is_manual?: boolean }
   /** Pictures come in several sizes, smallest first. */
   photo?: FileRef[]
   document?: FileRef
@@ -269,7 +270,7 @@ export class TelegramTransport implements ChannelTransport {
             .endsWith(`@${username}`)),
     )
     const replied = message.reply_to_message
-    const quotedBy = replied && replied.from?.id !== this.bot?.id ? this.described(replied, true) : null
+    const quotedBy = replied ? this.described(replied, true) : null
     const incoming: IncomingMessage = {
       id: String(message.message_id),
       conversation: {
@@ -291,17 +292,17 @@ export class TelegramTransport implements ChannelTransport {
               fromBot: replied.from?.id === this.bot?.id,
               sender: nameOf(replied.from),
               text: (
-                message.quote?.text ??
                 replied.text ??
                 replied.caption ??
                 (quotedBy ? [...quotedBy.media.map((entry) => `[${entry.kind}]`), ...quotedBy.notes].join(' ') : '')
               ).trim(),
+              ...(message.quote?.is_manual && message.quote.text?.trim() ? { part: message.quote.text.trim() } : {}),
             },
           }
         : {}),
       ...(media.length || quotedBy?.media.length ? { media: [...media, ...(quotedBy?.media ?? [])] } : {}),
       ...(notes.length || quotedBy?.notes.length
-        ? { notes: [...notes, ...(quotedBy?.notes.map((note) => `In the message it replies to: ${note}`) ?? [])] }
+        ? { notes: [...notes, ...(quotedBy?.notes.map(quotedNote) ?? [])] }
         : {}),
     }
     return incoming

@@ -1,4 +1,4 @@
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 
 /** How much of a reply a thread row keeps: enough for two lines at large text. */
 const PREVIEW_CHARS = 160
@@ -10,7 +10,7 @@ const PREVIEW_CHARS = 160
 export function replyPreview(text: string, chars = PREVIEW_CHARS): string {
   // Inline code is set aside while marks and tags go: `<id>` or `__init__` in backticks are words, not Markdown.
   const code: string[] = []
-  const plain = stripMemoryMarks(text)
+  const plain = visibleReply(text)
     .replace(/```[\s\S]*?(```|$)/g, ' ')
     .replace(/`([^`\n]+)`/g, (_, inner: string) => `\uE000${code.push(inner) - 1}\uE000`)
     .replace(/^\s*\|.*\|\s*$/gm, ' ')

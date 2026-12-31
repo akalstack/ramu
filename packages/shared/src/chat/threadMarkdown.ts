@@ -1,3 +1,4 @@
+import { visibleReply } from './visibleReply'
 import type { AgentEvent } from '../types/agent'
 import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import type { ToolCallDisplay } from './toolCallDisplay'
@@ -40,7 +41,7 @@ export function threadMarkdown(
         break
       }
       case 'text':
-        if (event.text.trim()) reply.push(event.text.trim())
+        if (visibleReply(event.text).trim()) reply.push(visibleReply(event.text).trim())
         break
       case 'tool-use':
         if (options.toolCalls === 'shown') {

@@ -4,7 +4,7 @@ import { agentUrlTransform } from '../../../chat/agentUrlTransform'
 import { ChatLink } from '../../../chat/ChatReferences'
 import { remarkChatReferences } from '@ramu/shared/chat/chatReferences'
 import { useLanguage } from '../../../i18n'
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { memo, useMemo, useState } from 'react'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -48,7 +48,7 @@ export const AssistantText = memo(function AssistantText({
   // opened) appears settled.
   const [justArrived] = useState(() => fresh && e.at !== undefined && Date.now() - e.at < JUST_ARRIVED_MS)
   // The agent's citations of memory notes are named in the memory row at the end of the turn, never text in the reply.
-  const text = useMemo(() => stripMemoryMarks(e.text), [e.text])
+  const text = useMemo(() => visibleReply(e.text), [e.text])
   // Stable component identities: a fresh `a` function every tick would remount every link.
   const components = useMemo<Components>(
     () => ({

@@ -337,6 +337,13 @@ it('draws every sender the person is not as the same incoming message, with its 
   ui.open = false
 })
 
+it('puts the message a chat app message answers before its words', () => {
+  const quote = { sender: 'Ramu', ramu: true as const, text: 'Done.' }
+  const from = { kind: 'channel-message' as const, channel: 'Telegram', sender: 'Budi', detail: 'Is this green?' }
+  expect(render({ ...from, quote })).toMatch(/\[chip\]\([^)]+\)Is this green\?/)
+  expect(render(from)).not.toContain('[chip]')
+})
+
 it("offers Don't report back only on a report from a thread that still reports here", () => {
   const draw = (here?: string) =>
     renderToStaticMarkup(createElement(ThreadMessageCard, { from: finished, at: 1, here }))

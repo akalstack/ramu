@@ -613,6 +613,46 @@ describe('files and media people send', () => {
     expect(host.chat[0]!.text).toContain('from the message it replies to')
   })
 
+  it('keeps the words, the files and the message it answers apart for the app, and the agent reads all of them', async () => {
+    const { service, host, channel } = await owner()
+    const gone = media({
+      kind: 'file',
+      name: 'plan.pdf',
+      download: async () => {
+        throw new MediaError('it expired')
+      },
+    })
+    await service.receive(
+      channel.id,
+      {
+        kind: 'message',
+        message: message({
+          id: '2',
+          text: 'crop this one',
+          media: [gone, media({ quoted: true })],
+          replyTo: { id: '1x', fromBot: true, sender: 'Ramu', text: '[image]' },
+        }),
+      },
+      NOW,
+    )
+    const { origin, text, attachments } = host.chat[0]!
+    expect(attachments).toHaveLength(1)
+    expect(origin).toMatchObject({
+      detail: 'crop this one\n\nThe file "plan.pdf" arrived but could not be read: it expired.',
+      quote: { sender: 'Ramu', ramu: true, text: '', files: ['image'] },
+    })
+    expect(text).toContain('Attached image "photo.jpg" from the message it replies to')
+  })
+
+  it('drops a deleted picture with no caption that has not been read', async () => {
+    const { service, host, channel } = await owner()
+    const picture = message({ id: 'm2', text: '', media: [media()] })
+    await service.receive(channel.id, { kind: 'message', message: picture }, NOW)
+    expect(host.chat[0]!.origin).toMatchObject({ detail: '' })
+    await service.receive(channel.id, { kind: 'deleted', conversationId: '500', messageId: 'm2' }, NOW)
+    expect(host.queued.size).toBe(0)
+  })
+
   it('fetches nothing for a sender the channel does not answer', async () => {
     const { service, host, channel } = await owner()
     let fetched = false
@@ -1290,6 +1330,97 @@ describe('channels like a person in the chat', () => {
     const prompt = host.chat.at(-1)!.text
     expect(prompt).toContain('Ana: which tests are slow?')
     expect(prompt).toContain('You: checkout.spec and cart.spec')
+  })
+
+  it('gives the agent all of the message someone answers, and the part of it they picked', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'a'.repeat(900), at: NOW - 3000 })
+    const answer = `${'word '.repeat(700)}the end`
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: answer }
+    await service.tick(NOW)
+    await ownerSays(service, channel.id, {
+      id: '3',
+      text: 'why?',
+      replyTo: { id: String(transport.sent.length), fromBot: true, sender: 'Ramu', text: answer, part: 'the end' },
+    })
+    const { text, origin } = host.chat.at(-1)!
+    expect(text).toContain(`You: ${answer}`)
+    expect(text).toMatch(/They quoted only this part of it[^\n]*\nthe end/)
+    // What came before it stays short.
+    expect(text).not.toContain('a'.repeat(700))
+    expect(origin).toMatchObject({ quote: { sender: 'Ramu', ramu: true, text: 'the end' } })
+  })
+
+  describe('a Slack thread', () => {
+    const team = { id: 'C1', kind: 'group' as const, name: '#team', thread: '5.1' }
+    const inThread = (id: string, over: Partial<IncomingMessage> = {}) =>
+      message({
+        id,
+        text: 'fix this',
+        conversation: team,
+        mentionsBot: true,
+        replyTo: { id: '5.1', fromBot: false, sender: 'Ana', text: '' },
+        ...over,
+      })
+    async function slack(readMessage: NonNullable<ChannelTransport['readMessage']>) {
+      const transport = new FakeTransport()
+      const reads: string[] = []
+      transport.readMessage = async (conversationId, messageId) => {
+        reads.push(messageId)
+        return readMessage(conversationId, messageId)
+      }
+      const saved: string[] = []
+      const made = makeService(
+        () => transport,
+        async (name) => {
+          saved.push(name)
+          return { id: name, name, path: `/tmp/${name}`, size: 1, kind: 'image' } as unknown as Attachment
+        },
+      )
+      const channel = await made.service.add('slack', 'xoxb-123-abc', 'xapp-1-abc')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await linkOwner(made.service, channel.id, channel.linkCode!)
+      await made.service.receive(
+        channel.id,
+        { kind: 'message', message: message({ id: 'g', conversation: team }) },
+        NOW,
+      )
+      made.service.update(channel.id, { groups: [{ id: team.id, name: team.name }] })
+      const say = (entry: IncomingMessage) => made.service.receive(channel.id, { kind: 'message', message: entry }, NOW)
+      return { ...made, reads, saved, say }
+    }
+    const first = async () => ({
+      sender: 'Budi',
+      text: 'the build is red',
+      media: [{ kind: 'image' as const, name: 'log.png', download: async () => Buffer.from('x') }],
+    })
+
+    it('reads its first message once, with its files, and shows it with the first message only', async () => {
+      const { host, reads, saved, say } = await slack(first)
+      await say(inThread('6.1'))
+      await say(inThread('6.2', { text: 'and tell me' }))
+      expect(reads).toEqual(['5.1'])
+      expect(saved).toEqual(['log.png'])
+      expect(host.chat[0]!.text).toContain('Budi: the build is red')
+      expect(host.chat[0]!.origin).toMatchObject({
+        detail: 'fix this',
+        quote: { sender: 'Budi', text: 'the build is red', files: ['image'] },
+      })
+      expect(host.chat[1]!.origin).not.toHaveProperty('quote')
+    })
+
+    it('is not read for someone the channel does not answer, and one it cannot read leaves the message as it came', async () => {
+      const { host, reads, say } = await slack(async () => {
+        throw new Error('missing_scope')
+      })
+      await say(inThread('6.1', { sender: { id: '777', name: 'Stranger' } }))
+      expect(reads).toEqual([])
+      await say(inThread('6.2'))
+      expect(reads).toEqual(['5.1'])
+      expect(host.chat).toHaveLength(1)
+      expect(host.chat[0]!.origin).not.toHaveProperty('quote')
+    })
   })
 
   it('re-reads an edited message that is still waiting, and leaves an answered one alone', async () => {

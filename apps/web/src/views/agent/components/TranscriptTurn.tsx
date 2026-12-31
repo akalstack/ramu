@@ -50,7 +50,7 @@ import { turnSequences } from '../lib/derive'
 import { TURN_CLASS, TURN_FOOT_CLASS } from '../styles'
 import { turnParts } from '../lib/turns'
 import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, hiddenTurnKey, summaryKey, useFold } from '../lib/openRows'
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
@@ -550,9 +550,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const quiet = new Set(cutShort ? answer.filter((b) => isNote(b, STEPS)) : [])
   // The buttons of a part's last reply stand in the part's foot, under all that belongs to the reply.
   const replies = parts.map((part) =>
-    finished && !cutShort
-      ? part.answer.findLast((b) => STEPS.reply(b) && stripMemoryMarks(STEPS.text(b)).trim())
-      : null,
+    finished && !cutShort ? part.answer.findLast((b) => STEPS.reply(b) && visibleReply(STEPS.text(b)).trim()) : null,
   )
   const footed = new Set<Block | null | undefined>(replies)
   // The turn is done (or idle with no stop or failure), yet the thread is still at work under it: sub-agents or

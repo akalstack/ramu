@@ -13,7 +13,8 @@ import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresen
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { describeRamuTool, normalizeToolUse, ramuPairedCalls, ramuTool } from '@ramu/shared/chat/ramuTools'
-import { stripMemoryMarks, turnMemory } from '@ramu/shared/chat/memoryUse'
+import { turnMemory } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem, TranscriptToolApproval } from './types'
 import type { OutboxItem } from './store'
@@ -423,7 +424,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     // A block can open empty as a reply starts, or hold only a memory citation; an empty row would blink in and out at the end of the chat.
     else if (e.kind === 'text') {
       // A reply that only repeats why the turn failed: the error card below says it.
-      const text = stripMemoryMarks(e.text)
+      const text = visibleReply(e.text)
       if (text.trim() && !echoes.has(e)) {
         const seq = seqs?.[index]
         items.push({

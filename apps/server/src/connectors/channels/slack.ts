@@ -360,7 +360,7 @@ export class SlackTransport implements ChannelTransport {
               id: event.thread_ts!,
               fromBot: event.parent_user_id === bot.id,
               sender: event.parent_user_id ? await this.userName(event.parent_user_id) : 'Someone',
-              // Slack sends only the thread's id; its first message is not read again for this.
+              // Slack sends only the thread's id; `readMessage` reads its first message when it is needed.
               text: '',
             },
           }
@@ -606,10 +606,14 @@ export class SlackTransport implements ChannelTransport {
       limit: 1,
     })
     const found = messages?.find((message) => message.ts === messageId)
-    if (!found?.text) return null
+    if (!found) return null
+    const { media, notes } = this.described(found)
+    if (!found.text && !media.length && !notes.length) return null
     return {
       sender: found.user ? await this.userName(found.user) : 'Someone',
-      text: unescape(found.text),
+      text: unescape(found.text ?? ''),
+      ...(media.length ? { media } : {}),
+      ...(notes.length ? { notes } : {}),
     }
   }
 

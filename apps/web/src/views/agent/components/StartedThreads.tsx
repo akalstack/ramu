@@ -17,6 +17,7 @@ import {
   Undo2,
   X,
 } from '@/icons'
+import { chatAppQuote } from '@ramu/shared/chat/chatAppQuote'
 import { messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import { askKey } from '@ramu/shared/asksOnScreen'
@@ -1068,6 +1069,7 @@ function MessageFrom({
       meta={from.kind === 'channel-message' ? from.conversation : <ThreadPlaceLine place={place} project={project} />}
       at={at}
       text={from.detail ?? ''}
+      quote={chatAppQuote(from, t)}
       status={status}
       steered={steered}
       follows={follows}

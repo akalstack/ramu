@@ -1,5 +1,5 @@
 import { chatMessage, chatMessages } from './format'
-import { MediaError, mediaName, readBody, type IncomingMedia } from './media'
+import { MediaError, mediaName, quotedNote, readBody, type IncomingMedia } from './media'
 import {
   isSilent,
   TokenRefused,
@@ -281,7 +281,7 @@ export class DiscordTransport implements ChannelTransport {
   private async incoming(message: Message): Promise<IncomingMessage | null> {
     const { media, notes } = this.described(message)
     const replied = message.referenced_message
-    const quotedBy = replied && replied.author.id !== this.bot?.id ? this.described(replied, true) : null
+    const quotedBy = replied ? this.described(replied, true) : null
     if (message.author.bot || (!message.content.trim() && !media.length && !notes.length)) return null
     const group = Boolean(message.guild_id)
     return {
@@ -310,7 +310,7 @@ export class DiscordTransport implements ChannelTransport {
         : {}),
       ...(media.length || quotedBy?.media.length ? { media: [...media, ...(quotedBy?.media ?? [])] } : {}),
       ...(notes.length || quotedBy?.notes.length
-        ? { notes: [...notes, ...(quotedBy?.notes.map((note) => `In the message it replies to: ${note}`) ?? [])] }
+        ? { notes: [...notes, ...(quotedBy?.notes.map(quotedNote) ?? [])] }
         : {}),
     }
   }
