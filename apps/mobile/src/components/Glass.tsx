@@ -3,7 +3,6 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'reac
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { BlurView } from 'expo-blur'
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../theme'
 import { MOTION } from '@ramu/shared/tokens'
 import { ENTER_EASING } from './Motion'
@@ -109,20 +108,10 @@ export function BottomFade({ height, color }: { height: number; color?: string }
 
 /**
  * Stand-in for the UIKit scroll-edge effect where the native one is unavailable: clear while the content
- * rests at the top, then a soft fade beneath the transparent navigation bar once it scrolls under it.
+ * rests at the top, then a short soft fade under the opaque bar, which already covers the status bar.
  */
-export function TopFade({
-  visible,
-  color,
-  belowBar = false,
-}: {
-  visible: boolean
-  color?: string
-  /** The screen starts below an opaque native bar, which already covers the status bar: only a short edge is needed. */
-  belowBar?: boolean
-}) {
+export function TopFade({ visible, color }: { visible: boolean; color?: string }) {
   const { c } = useTheme()
-  const insets = useSafeAreaInsets()
   const opacity = useSharedValue(0)
   useEffect(() => {
     opacity.value = withTiming(visible ? 1 : 0, { duration: MOTION.enterMs, easing: ENTER_EASING })
@@ -132,7 +121,7 @@ export function TopFade({
   return (
     <Reanimated.View
       pointerEvents="none"
-      style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: belowBar ? 20 : insets.top + 44 + 20 }, fade]}
+      style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: 20 }, fade]}
     >
       {Array.from({ length: steps }, (_, i) => (
         <View

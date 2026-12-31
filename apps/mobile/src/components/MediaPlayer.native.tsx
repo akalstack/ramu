@@ -18,7 +18,14 @@ function VideoPlayerView({ uri, name }: { uri: string; name: string }) {
       nativeControls
       allowsPictureInPicture
       accessibilityLabel={name}
-      style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000', borderRadius: radius.m }}
+      // On a phone on its side the room is less than its shape asks for: it keeps to the room, not over what is above.
+      style={{
+        width: '100%',
+        aspectRatio: 16 / 9,
+        maxHeight: '100%',
+        backgroundColor: '#000',
+        borderRadius: radius.m,
+      }}
     />
   )
 }

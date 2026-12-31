@@ -7,7 +7,6 @@ import {
   AccessibilityInfo,
   Alert,
   Linking,
-  Platform,
   ScrollView,
   TextInput,
   View,
@@ -291,12 +290,11 @@ export function FileViewer({
     if (target !== undefined && path === opened) setPreview(false)
   }, [identity, target, path, opened])
   const list = useRef<LegendListRef>(null)
-  const initialInsetTop = Platform.OS === 'ios' ? insets.top + 44 : 0
   const listScroll = useRef<ScrollMetrics>({
-    offset: -initialInsetTop,
+    offset: 0,
     viewport: 0,
     content: 0,
-    insetTop: initialInsetTop,
+    insetTop: 0,
     insetBottom: 0,
   })
   // A diff's rows are all one height, so its changes are found and scrolled to by row index.
@@ -304,10 +302,10 @@ export function FileViewer({
   const changes = useMemo(() => diffChanges(diffFile?.lines ?? []), [diffFile])
   const scroller = useRef<ScrollViewInstance>(null)
   const [scroll, setScroll] = useState<ScrollMetrics>({
-    offset: -initialInsetTop,
+    offset: 0,
     viewport: 0,
     content: 0,
-    insetTop: initialInsetTop,
+    insetTop: 0,
     insetBottom: 0,
   })
   // The floating action drops its label once the page has moved off the top.
@@ -769,8 +767,11 @@ export function FileViewer({
       { text: say('Discard'), style: 'destructive', onPress: () => setDraft(null) },
     ])
   }
+  // Clear of the camera with the phone on its side; a list of text keeps to its own column.
+  const sides = { paddingLeft: Math.max(space.l, insets.left), paddingRight: Math.max(space.l, insets.right) }
   const head = (
-    <View style={{ gap: space.m, paddingBottom: space.m }}>
+    // Above a picture this stays tight, so the picture gets the height.
+    <View style={{ gap: picture ? space.s : space.m, paddingBottom: picture ? space.s : space.m }}>
       <T size={font.caption} mono tone="text2" numberOfLines={2}>
         {[repoName, dir && shownFilePath(repoId, dir)].filter(Boolean).join('/') || shownFilePath(repoId, path)}
       </T>
@@ -800,20 +801,17 @@ export function FileViewer({
           }
         />
       ) : null}
-      <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
-        {revision || !gitAvailable ? null : (
-          <Segmented<Mode>
-            value={mode}
-            onChange={setMode}
-            options={[
-              { key: 'file', label: t.fileLabel },
-              { key: 'changes', label: t.changes },
-              { key: 'staged', label: t.stagedChanges },
-            ]}
-            style={{ flex: 1 }}
-          />
-        )}
-      </View>
+      {revision || !gitAvailable ? null : (
+        <Segmented<Mode>
+          value={mode}
+          onChange={setMode}
+          options={[
+            { key: 'file', label: t.fileLabel },
+            { key: 'changes', label: t.changes },
+            { key: 'staged', label: t.stagedChanges },
+          ]}
+        />
+      )}
       {/* How the file reads is a choice about its content, so it sits with the content, not beside the tabs. */}
       {(markdown && state.kind === 'text' && mode === 'file') || (svg && (picture || state.kind === 'text')) ? (
         <Segmented<'preview' | 'source'>
@@ -909,10 +907,10 @@ export function FileViewer({
         }
       />
       {picture ? (
-        <View style={{ flex: 1, paddingTop: initialInsetTop }}>
+        <View style={{ flex: 1 }}>
           {/* A swipe back over the whole screen (iOS) would take the swipe between pictures. */}
           {pictures.paths.length > 1 ? <Stack.Screen options={{ fullScreenGestureEnabled: false }} /> : null}
-          <View style={{ paddingHorizontal: space.l, paddingTop: space.l }}>{head}</View>
+          <View style={{ ...sides, paddingTop: space.s }}>{head}</View>
           {binding?.setupState === 'ready' ? (
             <ImagePager
               images={pictures.images}
@@ -933,8 +931,8 @@ export function FileViewer({
           ) : null}
         </View>
       ) : state.kind === 'media' && !problem ? (
-        <View style={{ flex: 1, paddingTop: initialInsetTop }}>
-          <View style={{ paddingHorizontal: space.l, paddingTop: space.l }}>{head}</View>
+        <View style={{ flex: 1 }}>
+          <View style={{ ...sides, paddingTop: space.l }}>{head}</View>
           <FileMedia
             key={readIdentity}
             computerId={computerId}
