@@ -1,25 +1,32 @@
 // Syntax highlighting for chat code, files and diffs. Pure (no React), so it is unit-tested in Node.
 import hljs from 'highlight.js/lib/core'
-import { codeLanguage } from '@ramu/shared/workspace/codeLanguage'
+import { ADDED_LANGUAGES, codeLanguage } from '@ramu/shared/workspace/codeLanguage'
 import { MAX_TOOL_COLOR, type CodeSection } from '@ramu/shared/chat/toolLanguage'
+import { SMALL_GRAMMARS } from './smallGrammars'
 import bash from 'highlight.js/lib/languages/bash'
 import c from 'highlight.js/lib/languages/c'
 import cpp from 'highlight.js/lib/languages/cpp'
 import csharp from 'highlight.js/lib/languages/csharp'
 import css from 'highlight.js/lib/languages/css'
+import dart from 'highlight.js/lib/languages/dart'
 import diff from 'highlight.js/lib/languages/diff'
 import dockerfile from 'highlight.js/lib/languages/dockerfile'
+import elixir from 'highlight.js/lib/languages/elixir'
 import go from 'highlight.js/lib/languages/go'
+import haskell from 'highlight.js/lib/languages/haskell'
 import ini from 'highlight.js/lib/languages/ini'
 import java from 'highlight.js/lib/languages/java'
 import javascript from 'highlight.js/lib/languages/javascript'
 import json from 'highlight.js/lib/languages/json'
 import kotlin from 'highlight.js/lib/languages/kotlin'
+import lua from 'highlight.js/lib/languages/lua'
 import markdown from 'highlight.js/lib/languages/markdown'
+import odin from 'highlight.js/lib/languages/odin'
 import php from 'highlight.js/lib/languages/php'
 import python from 'highlight.js/lib/languages/python'
 import ruby from 'highlight.js/lib/languages/ruby'
 import rust from 'highlight.js/lib/languages/rust'
+import scala from 'highlight.js/lib/languages/scala'
 import scss from 'highlight.js/lib/languages/scss'
 import sql from 'highlight.js/lib/languages/sql'
 import swift from 'highlight.js/lib/languages/swift'
@@ -34,30 +41,42 @@ const grammars = {
   cpp,
   csharp,
   css,
+  dart,
   diff,
   dockerfile,
+  elixir,
   go,
+  haskell,
   ini,
   java,
   javascript,
   json,
   kotlin,
+  lua,
   markdown,
+  odin,
   php,
   python,
   ruby,
   rust,
+  scala,
   scss,
   sql,
   swift,
   typescript,
   xml,
   yaml,
+  ...SMALL_GRAMMARS,
 }
 for (const [name, grammar] of Object.entries(grammars)) hljs.registerLanguage(name, grammar)
 
 /** `codeLanguage` names (a fence label or a file extension) to highlight.js grammars. */
 const GRAMMAR: Record<string, string> = {
+  ...Object.fromEntries(
+    ADDED_LANGUAGES.filter(({ id }) => Object.hasOwn(grammars, id)).flatMap(({ id, extensions }) =>
+      extensions.map((extension) => [extension, id]),
+    ),
+  ),
   js: 'javascript',
   jsx: 'javascript',
   mjs: 'javascript',

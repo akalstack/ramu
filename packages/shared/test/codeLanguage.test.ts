@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { codeBlockLabel, codeLanguage, dedentCode, languageName } from '../src/workspace/codeLanguage'
+import { ADDED_LANGUAGES, codeBlockLabel, codeLanguage, dedentCode, languageName } from '../src/workspace/codeLanguage'
+import { fileLanguage } from '../src/chat/toolLanguage'
 
 describe('thread code language', () => {
   it('uses explicit language aliases and file extensions before inference', () => {
@@ -7,6 +8,16 @@ describe('thread code language', () => {
     expect(codeLanguage('', 'src/Button.tsx')).toBe('tsx')
     expect(codeLanguage('const a = 1', 'text')).toBe('txt')
     expect(codeLanguage('', 'dockerfile')).toBe('dockerfile')
+  })
+  it('knows an added language by its name and its files, with a readable name', () => {
+    expect(ADDED_LANGUAGES.map(({ id, extensions }) => [codeLanguage('', id), extensions.includes(codeLanguage('', id))]))
+      .toEqual(ADDED_LANGUAGES.map(({ id }) => [codeLanguage('', id), true]))
+    expect(codeLanguage('', 'blood')).toBe('blood')
+    expect(codeLanguage('', 'src/main.mbt')).toBe('mbt')
+    expect(codeBlockLabel('x', 'blood')).toEqual({ label: 'Blood', icon: 'file.blood' })
+    expect(languageName('mbt')).toBe('MoonBit')
+    expect(fileLanguage('app/main.blood')).toBe('blood')
+    expect(codeBlockLabel('all: build', 'make')).toEqual({ label: 'Makefile', icon: 'Makefile' })
   })
   it('detects common unlabeled snippets conservatively', () => {
     expect(codeLanguage('<Button className="h-8" onClick={() => commit()}>Commit</Button>')).toBe('jsx')

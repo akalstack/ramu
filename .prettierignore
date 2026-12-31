@@ -15,3 +15,5 @@ releases/
 *.md
 .astro/
 .wrangler/
+# Copies of other projects' grammars, kept as they are.
+apps/web/src/editor/grammars/

@@ -44,6 +44,7 @@ Rules for human and agent contributors. `pnpm check:all` enforces what tools can
 - Server data goes through `ipc.ts` (`ramu.invoke`, `invokeOn`) and TanStack Query keys of the form `['ipc', hostId, method, ...]`. Don't keep a second copy of server state in component state.
 - Every visible string goes through `t()`. Add the Indonesian translation in the same change ([Localization](localization.md)).
 - UI is composed from `components/ui` (upstream shadcn, never edited) through the app-owned wrappers (`desktop-button.tsx`, `row-button.tsx`, `drag-handle.tsx`, …). No raw `<button>` (`sharedButtons.test.ts` enforces it). See [UI](ui.md).
+- To colour one more language, add it to `ADDED_LANGUAGES` (`packages/shared/src/workspace/codeLanguage.ts`); its comment says where each app takes the grammar from.
 - Respect reduced motion, keyboard operation and accessible names for every new control.
 - Keep per-device choices (layout, appearance) on the device and anything an agent or repository depends on on the server.
 
