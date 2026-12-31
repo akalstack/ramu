@@ -109,7 +109,7 @@ export interface SessionProcessHost
       ContextUsageTracker,
       'context' | 'modelContextWindow' | 'clearContext' | 'refreshContext' | 'setContext' | 'usageReader'
     >,
-    Pick<MessageDispatcher, 'pauseQueue' | 'recordSent' | 'steering'>,
+    Pick<MessageDispatcher, 'pauseQueue' | 'recordSent' | 'steering' | 'waitingNote'>,
     Pick<
       GoalManager,
       | 'controlGoal'
@@ -815,7 +815,9 @@ export class SessionProcess {
     const asked = explicitGoal ? prompt.replace(/^\s*\/goal\s+/, 'Work toward this Ramu goal: ') : prompt
     // A slash command keeps its message to itself, so the note waits for the next one.
     const note = !asker && !s.parentId && !asked.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
-    const request = note ? `${asked}\n\n${note}` : asked
+    const waiting = this.host.waitingNote(id, asked)
+    waiting?.told()
+    const request = [asked, note, waiting?.note].filter(Boolean).join('\n\n')
     const actualPrompt = `${instructionsUpdate}${rulesUpdate ?? ''}${carried ? `${carried.built.prompt}\n\nNext request: ${request}` : request}`
     const deltaResume = carried?.built.info.mode === 'delta' && !!carried.resume
     const readOnly = isReadOnlyThread(this.db, s.taskId)

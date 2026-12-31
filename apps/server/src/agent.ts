@@ -81,7 +81,7 @@ import { CONTINUATION_EXCHANGES, continuationSummary, freshContinuationDue } fro
 import { bodiesOf } from './agent/eventBodies'
 import { deleteConversation } from './agent/historyTrim'
 import { carrySavedSessions, followSessionsToFolder } from './agent/folderFollow'
-import { isConversationThread } from './workspace/channelThreads'
+import { answersAsker, isConversationThread } from './workspace/channelThreads'
 import type { SubagentHold } from '@ramu/shared/subagents'
 import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
 import type { RunningSubagent } from './agent/sessionStore'
@@ -379,6 +379,7 @@ export class AgentService {
       loginsOf: (...a) => parts.router.loginsOf(...a),
       freshAccountUsage: (...a) => parts.router.freshAccountUsage(...a),
       pauseQueue: (...a) => parts.dispatcher.pauseQueue(...a),
+      waitingNote: (...a) => parts.dispatcher.waitingNote(...a),
       planSwitch: (...a) => parts.process.planSwitch(...a),
       unsent: (...a) => parts.process.unsent(...a),
       startRoute: (...a) => parts.router.startRoute(...a),
@@ -431,6 +432,7 @@ export class AgentService {
       stoppedByPerson: (id: string) => this.stoppedByPerson(id),
       stopMark: (id: string) => this.stopMark(id),
       folderDue: (id: string) => this.folderDue?.(id) ?? null,
+      asksOnly: (id: string) => answersAsker(this.db, this.get(id).taskId),
       pauseHeld: (id: string) => !!heldByPause(this.db, this.get(id).taskId),
       pauseExempt: (id: string) => exemptFromPause(this.db, this.get(id).taskId),
       pauseAnswers: (id: string) => answersWhilePaused(this.db, this.get(id).taskId),
@@ -443,6 +445,7 @@ export class AgentService {
       recordSent: (...a) => parts.dispatcher.recordSent(...a),
       nameSent: (...a) => parts.dispatcher.nameSent(...a),
       sentId: (...a) => parts.dispatcher.sentId(...a),
+      waitingNote: (...a) => parts.dispatcher.waitingNote(...a),
       refreshAccountUsage: () => this.refreshAccountUsage,
       apiKeyLogins: () => this.apiKeyLogins?.() ?? new Set<string>(),
       signedOutLogins: () => this.signedOutLogins?.() ?? new Set<string>(),

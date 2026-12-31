@@ -38,6 +38,7 @@ export interface SessionStarterHost
       | 'recordSent'
       | 'nameSent'
       | 'sentId'
+      | 'waitingNote'
       | 'updateQueue'
       | 'wakeWorkspaceQueue'
       | 'workspaceBusy'
@@ -311,7 +312,8 @@ export class SessionStarter {
     // Someone who may only ask is answered without the owner's notes and rules (see askerLimit.ts).
     const asker = answersAsker(this.db, s.taskId)
     const note = !asker && !s.parentId && !text.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
-    const withNote = note ? `${withGoal}\n\n${note}` : withGoal
+    const waiting = this.host.waitingNote(id, text)
+    const withNote = [withGoal, note, waiting?.note].filter(Boolean).join('\n\n')
     // A running session keeps the rules it started with; a runtime without a system slot is handed the changed set here.
     let rulesText: string | undefined
     try {
@@ -341,6 +343,7 @@ export class SessionStarter {
       if (recordUser) this.host.recordSent(id, text, attachments, from)
       this.host.setState(id, 'running')
       try {
+        waiting?.told()
         await codex.send(actualText, attachments)
       } catch (e) {
         this.host.fail(id, e)
@@ -351,6 +354,7 @@ export class SessionStarter {
     if (live) {
       if (recordUser) this.host.recordSent(id, text, attachments, from)
       live.input.push(actualText, attachments)
+      waiting?.told()
       this.host.setState(id, 'running')
       return
     }
