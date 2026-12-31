@@ -428,7 +428,7 @@ export const ThreadLine = memo(function ThreadLine({
   /** The one open beside the list. */
   selected: boolean
   open: (thread: PlacedThread<Task>) => void
-  /** The summary's shorter row; `named` says its repository, for a project whose threads are in several. */
+  /** The summary's shorter row; `named` tells a screen reader its repository, for threads in several. */
   oneLine?: 'named' | 'plain'
 }) {
   const { host, task } = thread

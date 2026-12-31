@@ -319,11 +319,13 @@ it('names no provider on a project’s or a thread’s row, whose card does when
     expect(renderToStaticMarkup(TaskRow({ task, wide: true, chat, ...props }))).not.toContain('agent-icon')
 })
 
-it('keeps the summary’s row to one line: its title, its repository when given, and its actions', () => {
+it('keeps the summary’s row to one line: its title with all the room, and its actions', () => {
   const chat = { selected: false, open: vi.fn() }
   const row = (props: { projectName?: string }) =>
     renderToStaticMarkup(TaskRow({ task: { ...task, branch: 'feat/x' }, oneLine: true, chat, ...props }))
   expect(row({ projectName: 'Shop' })).toMatch(/Remote thread.*Shop.*aria-label="Thread actions"/)
+  // The repository's name takes nothing from the title: its icon shows it, and a screen reader says it.
+  expect(row({ projectName: 'Shop' })).toMatch(/class="task-place sr-only">Shop</)
   expect(row({})).not.toContain('task-place')
   // The branch, the agents and a second line are the tab's.
   expect(row({})).not.toMatch(/feat\/x|agent-icon|task-detail|task-context/)
