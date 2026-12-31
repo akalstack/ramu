@@ -10,7 +10,15 @@ export interface IncomingMessage {
   text: string
   at: number
   /** The message this one replies to or quotes. */
-  replyTo?: { id: string; fromBot: boolean; sender: string; text: string }
+  replyTo?: {
+    id: string
+    fromBot: boolean
+    sender: string
+    /** Empty where the app names only the message (Slack), which `readMessage` then reads. */
+    text: string
+    /** The part of it the person picked to quote (Telegram). */
+    part?: string
+  }
   /** Whether it names the bot the app's own way (an @mention). */
   mentionsBot: boolean
   /** Pictures, files, voice notes and videos that came with it (an album is one message), and the quoted message's. */
@@ -118,7 +126,10 @@ export interface ChannelTransport {
     options?: Pick<OutgoingOptions, 'thread' | 'notify'> & { caption?: string },
   ): Promise<void>
   /** Reads one message by its id, for apps that let a bot read history (Slack). */
-  readMessage?(conversationId: string, messageId: string): Promise<{ sender: string; text: string } | null>
+  readMessage?(
+    conversationId: string,
+    messageId: string,
+  ): Promise<{ sender: string; text: string; media?: IncomingMedia[]; notes?: string[] } | null>
   /** Rewrites a message Ramu sent, for apps that allow it (WhatsApp only for 15 minutes after sending). */
   edit?(conversationId: string, messageId: string, text: string): Promise<void>
   /**

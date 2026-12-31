@@ -2,7 +2,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import { translate } from '@ramu/shared/i18n'
 import { chatMessage, chatMessages } from './format'
-import { MediaError, mediaName, mergeAlbum, type IncomingMedia } from './media'
+import { isQuotedNote, MediaError, mediaName, mergeAlbum, quotedFiles, quotedNote, type IncomingMedia } from './media'
 import type {
   ChannelImage,
   ChannelMark,
@@ -506,6 +506,7 @@ export class WhatsAppTransport implements ChannelTransport {
     const notes: string[] = []
     const collect = (found: Content | null, quoted: boolean, source: WhatsAppMessage) => {
       if (!found) return
+      const note = (text: string) => notes.push(quoted ? quotedNote(text) : text)
       for (const [field, kind, fallback] of MEDIA_KINDS) {
         const info = found[field]
         if (!info) continue
@@ -523,16 +524,16 @@ export class WhatsAppTransport implements ChannelTransport {
       }
       const place = found.locationMessage ?? found.liveLocationMessage
       if (place)
-        notes.push(
+        note(
           `Shared location: ${place.degreesLatitude}, ${place.degreesLongitude}${[place.name, place.address].filter(Boolean).length ? ` (${[place.name, place.address].filter(Boolean).join(', ')})` : ''}`,
         )
-      if (found.contactMessage) notes.push(`Shared contact: ${found.contactMessage.displayName ?? 'unnamed'}`)
+      if (found.contactMessage) note(`Shared contact: ${found.contactMessage.displayName ?? 'unnamed'}`)
       if (found.contactsArrayMessage)
-        notes.push(
+        note(
           `Shared contacts: ${(found.contactsArrayMessage.contacts ?? []).map((contact) => contact.displayName).join(', ')}`,
         )
       if (found.pollCreationMessage)
-        notes.push(
+        note(
           `Poll: ${found.pollCreationMessage.name ?? ''} (${(found.pollCreationMessage.options ?? []).map((option) => option.optionName).join(' / ')})`,
         )
     }
@@ -611,8 +612,8 @@ export class WhatsAppTransport implements ChannelTransport {
               sender: quotedFrom ? `+${quotedFrom}` : 'Someone',
               text: (
                 quoted.text ||
-                this.described(message, null, context)
-                  .media.map((entry) => `[${entry.kind}]`)
+                [quotedFiles(media), ...notes.filter(isQuotedNote).map((note) => note.slice(quotedNote('').length))]
+                  .filter(Boolean)
                   .join(' ')
               ).trim(),
             },

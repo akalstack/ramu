@@ -20,7 +20,7 @@ vi.mock('../src/workspace/useFileLinkCheck', () => ({ useFileLinkCheck: () => 'u
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: vi.fn() }) }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({}) }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
-import { ReferenceText, ShowQuote } from '../src/chat/ChatReferences'
+import { QuotedText, ReferenceText, ShowQuote } from '../src/chat/ChatReferences'
 
 const text = '> The passage\n> in full\n\nAbout this'
 const draw = (wrap: (message: ReactNode) => ReactNode = (message) => message) =>
@@ -55,4 +55,12 @@ it('draws a quote the same whether or not a space was typed after it', () => {
     createElement('div', null, createElement(ReferenceText, { text: '> The passage\n> in full\n\n About this' })),
   )
   expect(spaced).toBe(draw())
+})
+
+it('draws the message someone answers in a chat app as a chip beside their words, never as formatting', () => {
+  const quote = 'Ramu: [Image] **Done** [here](https://a.test)'
+  const html = renderToStaticMarkup(createElement(QuotedText, { quote, text: 'Is this *green*, @budi?' }))
+  expect(chips.given).toHaveLength(1)
+  expect(chips.given[0]).toMatchObject({ chip: { kind: 'quote', label: quote } })
+  expect(html).toContain(`>${quote}</button></span>Is this <em>green</em>, @budi?</p>`)
 })

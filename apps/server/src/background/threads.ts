@@ -1,6 +1,6 @@
 import { CHAT_INSTRUCTIONS_MAX, type InheritedInstructions } from '@ramu/shared/chat/chatInstructions'
 import { pullRequestHolds, type DoneReason, type PullRequestRead } from '@ramu/shared/threadCleanup'
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { bulkModelChoiceFromSettings, mergeBulkModelChoice } from '@ramu/shared/chat/bulkModelChange'
 import { reportKind } from '@ramu/shared/chat/threadReports'
 import { reportTurn, type TurnMessage } from '@ramu/shared/chat/turnOrigin'
@@ -8170,7 +8170,7 @@ With continue (the default), a thread with no repository moves into this reposit
       )
       .get(sessionId) as { text: string | null } | undefined
     if (!row?.text) return ''
-    const text = stripMemoryMarks(row.text)
+    const text = visibleReply(row.text)
     return Number.isFinite(chars) ? clipText(text, chars) : text
   }
 
@@ -8332,7 +8332,7 @@ With continue (the default), a thread with no repository moves into this reposit
             continue
           }
           if (request.over) outcome = { status: 'completed', error: null }
-          if (request.reply !== null) answered = stripMemoryMarks(request.reply)
+          if (request.reply !== null) answered = visibleReply(request.reply)
         }
       } catch {
         continue

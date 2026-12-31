@@ -24,9 +24,12 @@ const plain = (text: string) =>
  * enough to tell, and survive a quote that was trimmed at the end. Null when none holds it.
  */
 export function quoteSource<T extends { text: string }>(messages: readonly T[], quote: string): T | null {
-  const needle = plain(quote).slice(0, 80)
-  if (!needle) return null
-  for (let index = messages.length - 1; index >= 0; index--)
-    if (plain(messages[index]!.text).includes(needle)) return messages[index]!
+  // A quote from a chat app names its writer first, which the message itself does not.
+  for (const words of [quote, quote.replace(/^[^\n:]{1,300}: /, '')]) {
+    const needle = plain(words).slice(0, 80)
+    if (!needle) continue
+    for (let index = messages.length - 1; index >= 0; index--)
+      if (plain(messages[index]!.text).includes(needle)) return messages[index]!
+  }
   return null
 }

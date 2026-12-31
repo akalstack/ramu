@@ -1,3 +1,4 @@
+import { withChatAppQuote } from '@ramu/shared/chat/chatAppQuote'
 import { copiedMessage, messageSender } from '@ramu/shared/chat/messageSender'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import type { ThreadReportOrigin } from '@ramu/shared/types'
@@ -7,6 +8,7 @@ import { UserMessage } from './UserMessage'
 import { CopyButton } from './CopyButton'
 import { MessageActions } from './MessageActions'
 import { MessageTime } from './MessageTime'
+import { Attachments } from '../../../composer/Attachments'
 import { t } from '../../../i18n'
 
 type Props = React.ComponentProps<typeof UserMessage> & {
@@ -43,9 +45,25 @@ export function UserEntry({ reports, news, later, older, follows, ...props }: Pr
           {words && <CopyButton text={copiedMessage(e.from, words, t)} />}
         </MessageActions>
       ) : null)
+    // An incoming message's bubble holds only words, so its files sit under it.
+    const status = e.attachments?.length ? (
+      <div className="flex min-w-0 flex-col items-end gap-1">
+        <Attachments files={e.attachments} />
+        {row}
+      </div>
+    ) : (
+      row
+    )
     const card =
       e.from.kind === 'ramu' ? (
-        <RamuEventRow from={e.from} at={e.at} status={row} steered={e.steered} follows={follows} here={props.taskId} />
+        <RamuEventRow
+          from={e.from}
+          at={e.at}
+          status={status}
+          steered={e.steered}
+          follows={follows}
+          here={props.taskId}
+        />
       ) : (
         <ThreadMessageCard
           from={e.from}
@@ -55,7 +73,7 @@ export function UserEntry({ reports, news, later, older, follows, ...props }: Pr
           later={later}
           older={older}
           here={props.taskId}
-          status={row}
+          status={status}
           steered={e.steered}
           follows={follows}
         />
@@ -67,7 +85,7 @@ export function UserEntry({ reports, news, later, older, follows, ...props }: Pr
   return (
     <UserMessage
       {...props}
-      event={via ? { ...e, text: sender.kind === 'person' && sender.text ? sender.text : e.text } : e}
+      event={via && sender.kind === 'person' ? { ...e, text: withChatAppQuote(e.from, sender.text ?? e.text, t) } : e}
       via={via}
       onEdit={via ? undefined : props.onEdit}
     />

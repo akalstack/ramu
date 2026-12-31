@@ -12,7 +12,7 @@ import {
   threadLink,
   threadLinkTaskId,
 } from '@ramu/shared/chat/chatReferences'
-import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
+import { composerDraft, type DraftChip, type DraftSegment } from '@ramu/shared/chat/composerDraft'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { fileLinkLook, type FileLinkMatch } from '@ramu/shared/workspace/fileLinkChecks'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
@@ -214,9 +214,33 @@ const CHIP_LINK = 'ramu-chip:'
  * the message, so a reference inside a list or heading lands where it was written.
  */
 export function ReferenceText({ text, taskId, className }: { text: string; taskId?: string; className?: string }) {
+  const segments = useMemo(() => composerDraft(text + ' ').segments, [text])
+  return <SegmentText segments={segments} taskId={taskId} className={className} />
+}
+
+/** Someone's words after a message they answer: that message is a chip inline before them, and only the words are Markdown. */
+export function QuotedText({ quote, text, className }: { quote: string; text: string; className?: string }) {
+  const segments = useMemo<DraftSegment[]>(
+    () => [
+      { kind: 'quote', start: 0, end: 0, source: '', label: quote },
+      { kind: 'text', source: `${text} ` },
+    ],
+    [quote, text],
+  )
+  return <SegmentText segments={segments} className={className} />
+}
+
+function SegmentText({
+  segments,
+  taskId,
+  className,
+}: {
+  segments: DraftSegment[]
+  taskId?: string
+  className?: string
+}) {
   // The same components while the message is: new ones would be new chips, which closes a quote someone has open.
   const { source, components } = useMemo(() => {
-    const segments = composerDraft(text + ' ').segments
     const components: Components = {
       ...chatMarkdownComponents,
       a: ({ href, children }) => {
@@ -248,7 +272,7 @@ export function ReferenceText({ text, taskId, className }: { text: string; taskI
       .join('')
       .slice(0, -1)
     return { source, components }
-  }, [text, taskId])
+  }, [segments, taskId])
   return (
     <MarkdownText
       className={className}

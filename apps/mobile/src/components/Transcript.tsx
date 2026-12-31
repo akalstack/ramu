@@ -224,6 +224,7 @@ import { threadNote } from '@ramu/shared/chat/threadCard'
 import { ThreadNotes, useNotedThreads } from './ThreadNotes'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { StartedThreadsCard, ThreadQuestionRow, ThreadReports, type ThreadQuestionItem } from './StartedThreads'
+import { chatAppQuote, withChatAppQuote } from '@ramu/shared/chat/chatAppQuote'
 import { copiedMessage, messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
 import { InteractiveVisibility, ThreadRows } from './InteractiveVisibility'
@@ -759,6 +760,29 @@ export function AttachmentTile({ file, computerId }: { file: Attachment; compute
   )
 }
 
+/** An incoming message's row has no place for files of its own, so they sit with its status. */
+export function WithFiles({
+  files,
+  computerId,
+  status,
+}: {
+  files?: Attachment[]
+  computerId: string
+  status: ReactNode
+}) {
+  if (!files?.length) return status
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {files.map((file) => (
+          <AttachmentTile key={file.id} file={file} computerId={computerId} />
+        ))}
+      </View>
+      {status}
+    </View>
+  )
+}
+
 /** What the chat screen knows about an item's place in the conversation. */
 export interface ItemMeta {
   /** A centred "Today 6:13 PM" above this message: the first one, a new day, or after a pause (the desktop's rule). */
@@ -1197,6 +1221,7 @@ function ViaNote({ via }: { via: string }) {
 }
 
 function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Chat; meta?: ItemMeta }) {
+  const say = useSay()
   switch (item.kind) {
     case 'user':
       // Written for the agent, or nothing but Ramu's own words: nothing is drawn, so nothing goes under it either.
@@ -1217,7 +1242,18 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
             {item.from.kind === 'ramu' ? (
               <RamuEventRow from={item.from} chat={chat} at={at} steered={item.steered} follows={follows} />
             ) : (
-              <MessageCard from={item.from} chat={chat} at={at} steered={item.steered} follows={follows} />
+              <MessageCard
+                from={item.from}
+                chat={chat}
+                at={at}
+                steered={item.steered}
+                follows={follows}
+                status={
+                  item.attachments?.length ? (
+                    <WithFiles files={item.attachments} computerId={chat.computerId} status={null} />
+                  ) : undefined
+                }
+              />
             )}
             {meta?.userFooter ??
               (item.steered || item.from.kind !== 'ramu' || item.from.routine ? (
@@ -1234,29 +1270,25 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
         // The person's own words from a chat app of theirs keep their bubble, showing what they wrote there.
         const sender = messageSender(item.from)
         const via = sender.kind === 'person' ? sender.via : undefined
-        if (via && sender.kind === 'person')
+        if (via && sender.kind === 'person') {
+          const text = withChatAppQuote(item.from, sender.text ?? item.text, say)
           return (
             <MessageActions
               at={item.at || undefined}
-              text={sender.text ?? item.text}
+              text={text}
               from="user"
               seq={item.seq}
               files={item.attachments}
               via={via}
             >
               <ViaNote via={via} />
-              <UserBubble text={sender.text ?? item.text} attachments={item.attachments} chat={chat} />
+              <UserBubble text={text} attachments={item.attachments} chat={chat} />
               {meta?.userFooter ?? (
-                <UserFooter
-                  at={item.at}
-                  text={sender.text ?? item.text}
-                  seq={item.seq}
-                  files={item.attachments}
-                  via={via}
-                />
+                <UserFooter at={item.at} text={text} seq={item.seq} files={item.attachments} via={via} />
               )}
             </MessageActions>
           )
+        }
       }
       return (
         <MessageActions at={item.at || undefined} text={item.text} from="user" seq={item.seq} files={item.attachments}>
@@ -1482,6 +1514,11 @@ function MessageCard({
   const latestStore = useLatestStore()
   const router = useRouter()
   const detail = from.detail ?? ''
+  const menu = useContext(MessageMenu)
+  const row = useContext(GalleryItem)
+  const quote = chatAppQuote(from, say)
+  const [quoteOpen, setQuoteOpen] = useState(false)
+  const openQuote = useCallback(() => setQuoteOpen(true), [])
   const thread = from.kind === 'channel-message' ? null : from
   const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'thread' | 'channel' }>
   const name = senderName(sender, say)
@@ -1507,37 +1544,48 @@ function MessageCard({
     here: chat,
   })
   return (
-    <IncomingMessage
-      label={senderLabel(sender, say)}
-      icon={
-        from.kind === 'channel-message' ? (
-          <MessageCircle size={14} color={c.text2} />
-        ) : from.ramuChat || (live && isConversation(live)) ? (
-          <ProjectGlyph size={14} color={c.text2} />
-        ) : (
-          <ThreadGlyph size={14} color={c.text2} />
-        )
-      }
-      name={name}
-      aside={
-        from.kind === 'channel-message' ? (
-          from.conversation ? (
-            <T size={font.caption} tone="text2" numberOfLines={1}>
-              {from.conversation}
-            </T>
+    <>
+      <IncomingMessage
+        label={senderLabel(sender, say)}
+        icon={
+          from.kind === 'channel-message' ? (
+            <MessageCircle size={14} color={c.text2} />
+          ) : from.ramuChat || (live && isConversation(live)) ? (
+            <ProjectGlyph size={14} color={c.text2} />
+          ) : (
+            <ThreadGlyph size={14} color={c.text2} />
+          )
+        }
+        name={name}
+        aside={
+          from.kind === 'channel-message' ? (
+            from.conversation ? (
+              <T size={font.caption} tone="text2" numberOfLines={1}>
+                {from.conversation}
+              </T>
+            ) : undefined
+          ) : place.project || place.host ? (
+            <ThreadPlaceLine place={place} project={project} />
           ) : undefined
-        ) : place.project || place.host ? (
-          <ThreadPlaceLine place={place} project={project} />
-        ) : undefined
-      }
-      at={at}
-      steered={steered}
-      follows={follows}
-      onOpen={go}
-      openHint={say('Open thread')}
-      text={detail}
-      status={status}
-    />
+        }
+        at={at}
+        steered={steered}
+        follows={follows}
+        onOpen={go}
+        openHint={say('Open thread')}
+        text={detail}
+        quote={quote}
+        onOpenQuote={openQuote}
+        status={status}
+      />
+      {quote ? (
+        <QuoteSheet
+          quote={quoteOpen ? quote : undefined}
+          onClose={() => setQuoteOpen(false)}
+          onFind={menu ? (words) => void afterDismissals(() => menu.showQuote(words, row)) : undefined}
+        />
+      ) : null}
+    </>
   )
 }
 

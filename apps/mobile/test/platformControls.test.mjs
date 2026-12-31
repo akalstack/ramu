@@ -11530,19 +11530,23 @@ test('a proposed setting shows what Apply would change, and folds to one row wit
 })
 
 test('a message from another thread is an outlined bubble under its sender, folded past four lines', () => {
-  const draw = (props, rememberedOpen = false, height = null) => {
+  const draw = (props, rememberedOpen = false, height = null, nativeMarkdown = false) => {
     const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
       '@ramu/shared/chat/eventMarks': realSharedModule('chat/eventMarks'),
       '@ramu/shared/chat/messagePreview': realSharedModule('chat/messagePreview'),
       './openRows': { useRememberedOpen: () => [rememberedOpen, () => {}] },
-      './Markdown': { Markdown: 'Markdown' },
+      './Markdown': {
+        Markdown: 'Markdown',
+        ReferenceBadge: 'ReferenceBadge',
+        ReferenceContext: { Provider: 'ReferenceContext' },
+      },
       '../runtime/prose': { phoneProse: () => ({ lineHeight: 24 }) },
       './OverflowRow': { clearOf: () => 'transparent', gradientStyle: () => ({}) },
       'react-native': { Pressable: 'Pressable', View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) },
       './TranscriptRow': { RowTime: 'RowTime' },
       './ui': { T: 'T', tap: () => {} },
       './ShowMore': { ShowMore: 'ShowMore' },
-      './NativeMarkdown': { TextMarkContext: {} },
+      './NativeMarkdown': { TextMarkContext: {}, nativeMarkdown },
       react: {
         ...hookHarness().react,
         useContext: () => null,
@@ -11596,6 +11600,22 @@ test('a message from another thread is an outlined bubble under its sender, fold
   const next = draw({ follows: true })
   assert.ok(!nodes(next).some((node) => node.type === 'RowTime'))
   assert.ok(nodes(next).some((node) => node.props?.accessibilityLabel === 'Message from Plan: Rebased on main.'))
+  // The message it answers is a chip before its words, which opens it in full.
+  let opens = 0
+  const answering = draw({ quote: 'Budi: **Is** it green?', onOpenQuote: () => opens++ })
+  const badge = nodes(answering).find((node) => node.type === 'ReferenceBadge')
+  assert.equal(badge.props.chip.title, 'Quote: Budi: **Is** it green?')
+  badge.props.onPress()
+  assert.equal(opens, 1)
+  assert.equal(words(answering), 'Rebased on main.')
+  const native = draw({ quote: 'Budi: **Is** it green?', onOpenQuote: () => opens++ }, false, null, true)
+  assert.ok(!nodes(native).some((node) => node.type === 'ReferenceBadge'))
+  assert.match(words(native), /^\[Budi: .*\]\(ramu-quote:0\) Rebased on main\.$/)
+  assert.ok(!words(native).includes(' **Is**'))
+  nodes(native)
+    .find((node) => node.props?.value?.openQuote)
+    .props.value.openQuote(0)
+  assert.equal(opens, 2)
 })
 
 test('an activity sheet closes by itself once its last item is gone, such as a cleared goal', () => {

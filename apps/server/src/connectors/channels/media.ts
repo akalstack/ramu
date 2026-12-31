@@ -93,9 +93,21 @@ export function mediaLabel(message: { media?: IncomingMedia[]; notes?: string[] 
     ...(message.media ?? [])
       .filter((entry) => !entry.quoted)
       .map((entry) => `[${KIND_LABEL[entry.kind]}${entry.seconds ? `, ${entry.seconds} s` : ''}]`),
-    ...(message.notes ?? []),
+    ...(message.notes ?? []).filter((note) => !isQuotedNote(note)),
   ].join(' ')
 }
+
+/** The files of the message this one answers, as its text stands for them. */
+export const quotedFiles = (media: IncomingMedia[] | undefined): string =>
+  (media ?? [])
+    .filter((entry) => entry.quoted)
+    .map((entry) => `[${entry.kind}]`)
+    .join(' ')
+
+const QUOTED_NOTE = 'In the message it replies to: '
+/** A one-line description that belongs to the message this one answers, not to this one. */
+export const quotedNote = (note: string) => `${QUOTED_NOTE}${note}`
+export const isQuotedNote = (note: string) => note.startsWith(QUOTED_NOTE)
 
 export const kindLabel = (kind: IncomingMedia['kind']) => KIND_LABEL[kind]
 

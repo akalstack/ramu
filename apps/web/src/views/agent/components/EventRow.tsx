@@ -20,7 +20,7 @@ import { ThreadQuestionCard } from './ThreadQuestionCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
 import { AgentContentView } from '../../../chat/AgentContentView'
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
 import { QUEUE_CHANGED_LINES, QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
@@ -242,7 +242,7 @@ export function EventRow({
       )
     case 'text':
       // Only a memory citation, which the line at the turn's end shows, or a reply still to write its first word.
-      if (!stripMemoryMarks(e.text).trim()) return null
+      if (!visibleReply(e.text).trim()) return null
       return (
         <AssistantText
           event={e}

@@ -6,6 +6,7 @@ import { Message, MessageContent } from '@/components/ui/message'
 import { t, useLanguage } from '../i18n'
 import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { INCOMING_BUBBLE_CLASS, SENT_MESSAGE_CLASS } from '../views/agent/styles'
+import { QuotedText } from './ChatReferences'
 import { CardTime } from './CardTime'
 import { ShowMore } from '@/components/show-more'
 import { Folded } from './FoldedText'
@@ -29,6 +30,7 @@ export function IncomingMessage({
   follows = false,
   at,
   text,
+  quote,
   read,
   status,
   ...data
@@ -46,6 +48,8 @@ export function IncomingMessage({
   follows?: boolean
   at?: number
   text: string
+  /** The message it answers, drawn as a chip before its words. */
+  quote?: string | null
   /** What the agent read, where `text` only says to the person what it was about. */
   read?: string
   /** Where the message stands while it waits, or its actions. */
@@ -93,7 +97,11 @@ export function IncomingMessage({
               </div>
             )}
             <Folded text={words} lines={LINES} memoryKey={read ? undefined : key}>
-              <MarkdownText className="msg assistant text-foreground">{words}</MarkdownText>
+              {quote ? (
+                <QuotedText quote={quote} text={words} className="msg assistant text-foreground" />
+              ) : (
+                <MarkdownText className="msg assistant text-foreground">{words}</MarkdownText>
+              )}
             </Folded>
             {read && (
               <>
