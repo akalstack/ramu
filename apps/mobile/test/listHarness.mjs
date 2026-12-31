@@ -19,7 +19,14 @@ const LIST_PARTS = {
   '@legendapp/list/keyboard': 'keyboard.js',
 }
 
-export async function phoneList({ viewport = 800, keyboardHeight = 336, slack = 26, box = () => 0 } = {}) {
+export async function phoneList({
+  viewport = 800,
+  keyboardHeight = 336,
+  slack = 26,
+  box = () => 0,
+  /** Frames until JS hears what the UI thread tells it, as while it draws a long reply. */
+  busy = () => 0,
+} = {}) {
   const dom = new JSDOM('<div id="root"></div>')
   const saved = {}
   let now = 1_000
@@ -289,7 +296,7 @@ export async function phoneList({ viewport = 800, keyboardHeight = 336, slack = 
     runOnJS:
       (work) =>
       (...args) =>
-        void jsQueue.push(() => work(...args)),
+        void jsQueue.push({ at: now + busy() * FRAME, run: () => work(...args) }),
     interpolate: (value, [a, b], [from, to]) => from + ((value - a) / (b - a)) * (to - from),
     withTiming: (value) => value,
   }
@@ -446,7 +453,9 @@ export async function phoneList({ viewport = 800, keyboardHeight = 336, slack = 
   async function turn(work) {
     await act(async () => {
       work?.()
-      for (const job of jsQueue.splice(0)) job()
+      const due = jsQueue.filter((job) => job.at <= now)
+      jsQueue.splice(0, jsQueue.length, ...jsQueue.filter((job) => job.at > now))
+      for (const job of due) job.run()
     })
     // A shared value set in the turn reaches the UI thread ahead of the turn's layout and commands.
     ui()

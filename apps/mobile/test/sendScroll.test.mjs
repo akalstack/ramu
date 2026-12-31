@@ -19,7 +19,13 @@ const KEYS = 336
  */
 async function chat(t, { rows: count = 30 } = {}) {
   let inset
-  const phone = await phoneList({ keyboardHeight: KEYS, slack: SLACK, box: () => inset?.value ?? BOX })
+  let busy = 0
+  const phone = await phoneList({
+    busy: () => busy,
+    keyboardHeight: KEYS,
+    slack: SLACK,
+    box: () => inset?.value ?? BOX,
+  })
   t.after(phone.close)
   const { h, React, View } = phone
   const { KeyboardAwareLegendList } = phone.load('@legendapp/list/keyboard')
@@ -71,10 +77,7 @@ async function chat(t, { rows: count = 30 } = {}) {
       maintainVisibleContentPosition: true,
       initialScrollAtEnd: true,
       alignItemsAtEnd: true,
-      maintainScrollAtEnd: {
-        animated: false,
-        on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-      },
+      maintainScrollAtEnd: send.follow,
       maintainScrollAtEndThreshold: FOLLOW_END_THRESHOLD,
       contentContainerStyle: { padding: 16 },
       ListFooterComponent: h(View, { style: { height: 30 } }),
@@ -88,6 +91,8 @@ async function chat(t, { rows: count = 30 } = {}) {
     phone,
     look: phone.look,
     frames: phone.frames,
+    /** From now on JS hears of the keys this many frames late. */
+    late: (frames) => (busy = frames),
     /** Opens the keyboard with `lines` more lines typed than one. */
     async type(lines = 0) {
       inset.set(BOX + lines * LINE)
@@ -192,6 +197,53 @@ test('a message that adds no row still closes the keyboard, and the end stays', 
   await at.press()
   steady(await at.frames(45))
   assert.equal(at.look().keyboard, 0)
+})
+
+/** The turn's own rows, as they come after a send: its status line, then a thought. */
+const turnRow = (at, id) => at.change((all) => [...all, { id, kind: 'tool', height: 34 }])
+// The keyboard starts to close a few frames after Send, and takes 16 more.
+for (const wait of [0, 1, 2, 3, 4, 5, 8, 14, 18, 20, 24])
+  for (const [name, { lines = 0, busy = 0 }] of Object.entries({
+    'a short message': {},
+    'a message of several lines': { lines: 4 },
+    'a busy phone': { busy: 4 },
+  }))
+    test(`the turn's rows ${wait} frames after the sent one leave nothing above the box: ${name}`, async (t) => {
+      const at = await chat(t)
+      await at.type(lines)
+      at.late(busy)
+      await at.press(lines)
+      await at.addSent()
+      const frames = await at.frames(wait)
+      await turnRow(at, 'working')
+      frames.push(...(await at.frames(1)))
+      await turnRow(at, 'thinking')
+      frames.push(...(await at.frames(45)))
+      const gaps = frames.map((frame) => Math.round(frame.past)).filter((past) => past > 0)
+      assert.deepEqual(gaps, [], 'nothing stood above the message box')
+      // Only what came last may still be under the box while the keys go down, never the conversation itself.
+      assert.ok(Math.min(...frames.map((frame) => frame.past)) > -70, 'the conversation went down behind the box')
+      oneMovement(frames.filter((frame) => frame.keyboard > 0 && frame.keyboard < KEYS))
+      assert.equal(Math.round(at.look().past), 0)
+      assert.equal(at.look().keyboard, 0)
+      // And it follows the reply again.
+      await turnRow(at, 'reply')
+      await at.frames(3)
+      assert.equal(Math.round(at.look().past), 0)
+    })
+
+test('a keyboard that comes back before it is gone leaves the conversation following its end', async (t) => {
+  const at = await chat(t)
+  await at.type()
+  await at.press()
+  await at.addSent()
+  await at.frames(9)
+  await at.phone.turn(() => void at.phone.keyboard.show())
+  await at.frames(80)
+  await turnRow(at, 'working')
+  await at.frames(3)
+  assert.equal(at.look().keyboard, KEYS)
+  assert.equal(Math.round(at.look().past), 0)
 })
 
 test('without a send, the keyboard opens and closes with the end at the message box, in a short chat too', async (t) => {

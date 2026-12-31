@@ -173,10 +173,11 @@ for (const [name, screen] of [
     assert.deepEqual(view.scrolls, [])
     void before.composer.onSend('And the tests?', 'send', [])
     assert.deepEqual(view.scrolls, ['end'])
-    // The list follows the new row itself; the keyboard closes once that is there.
+    // The list follows the new row itself; the keyboard closes once that is there, and the list keeps still meanwhile.
+    assert.equal(view.draw().list.maintainScrollAtEnd.on.footerLayout, true)
     const after = view.draw()
+    assert.equal(after.list.maintainScrollAtEnd, false)
     assert.deepEqual(view.scrolls, ['end', 'keyboard closes'])
     // The same nudge of the end as the thread's transcript still counts as there.
     assert.equal(after.list.maintainScrollAtEndThreshold, 0.02)
-    assert.equal(after.list.maintainScrollAtEnd.on.footerLayout, true)
   })

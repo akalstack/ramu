@@ -189,6 +189,9 @@ const offlineLine = {
     return notice?.kind === 'empty' ? { type: 'Nothing', key: null, props: { title: notice.title } } : null
   },
 }
+/** What the send hook has a list do at its end. */
+const FOLLOW = { animated: false }
+
 function load(file, os, given = {}, globals = {}) {
   const overrides = Object.fromEntries(
     Object.entries(given).map(([id, mock]) => [
@@ -322,7 +325,7 @@ function load(file, os, given = {}, globals = {}) {
     // These screens' tests look at what is drawn; test/sideSendScroll.test.mjs covers where a send takes the list.
     '../../../components/sendScroll': {
       FOLLOW_END_THRESHOLD: 0.02,
-      useSendScroll: () => ({ toEnd() {}, boxShrinks: () => 0 }),
+      useSendScroll: () => ({ toEnd() {}, boxShrinks: () => 0, follow: FOLLOW }),
     },
     '../runtime/threadGroups': threadGroups,
     '../runtime/threadSort': appModule('runtime/threadSort'),
@@ -17877,7 +17880,7 @@ test('side questions use the thread dock and keep their end above it and the key
   // It opens at the latest answer, and a new one keeps the end in view only while the reader is there.
   assert.equal(list.props.initialScrollAtEnd, true)
   assert.equal(list.props.maintainScrollAtEndThreshold, 0.02)
-  assert.equal(list.props.maintainScrollAtEnd.on.dataChange, true)
+  assert.equal(list.props.maintainScrollAtEnd, FOLLOW)
   keyboardHeight = 300
   tree = render()
   assert.equal(find(tree, 'KeyboardLift').props.keyboard.height, 300)
