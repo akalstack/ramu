@@ -128,8 +128,8 @@ export function TaskRow({
    */
   wide?: boolean
   /**
-   * The thread summary's row, one line: its repository's icon, the title, its project when one is given, then its mark
-   * with its state word or else its time.
+   * The thread summary's row, one line: its repository's icon, the title with all the room there is, then its mark with
+   * its state word or else its time. A project name given is only said by a screen reader.
    */
   oneLine?: boolean
   /**
@@ -652,11 +652,8 @@ export function TaskRow({
           {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap', titleTone)}
           {!renaming && (
             <>
-              {chip && (
-                <span className="task-place min-w-0 max-w-[35%] flex-none truncate text-caption text-(--text-3)">
-                  {chip}
-                </span>
-              )}
+              {/* The panel has no room for both names, and the title says more: its mark and preview show the repository. */}
+              {chip && <span className="task-place sr-only">{chip}</span>}
               {/* A thread with work to review has no state of its own to mark: its pull request says it. */}
               {lineEnd(
                 <>
