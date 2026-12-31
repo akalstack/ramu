@@ -717,13 +717,8 @@ function ChatView({
   const holdReading = () => {
     if (holdsReadingRow(endGap.current)) scroll.current?.anchorVisibleContent()
   }
-  // How many of the list's rows are the person's messages, counted as it draws them (see `useSendScroll`).
-  const sentRows = useRef(0)
-  const sendScroll = useSendScroll(
-    scroll,
-    { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack },
-    sentRows,
-  )
+  // See `useSendScroll`.
+  const sendScroll = useSendScroll(scroll, { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack })
   /**
    * Sending closes the keyboard and brings the end into view, so the message just sent (a steer
    * included) is seen at once even by a reader who had scrolled up; the list then follows the reply.
@@ -1898,7 +1893,6 @@ function ChatView({
       onLate={() => setLate(true)}
     />
   )
-  sentRows.current = listRows.filter((row) => SENT_ROW_KINDS.has(row.kind)).length
   // An approval comes up as its own sheet, the same one Needs you and a notification open; a question opens in the
   // activity row's sheet, answered there without losing the place in the transcript.
   const showRequest = () => {
@@ -2669,6 +2663,7 @@ function ChatView({
                                 ? { initialScrollIndex: { index: leftAt, viewOffset: -left.into } }
                                 : { initialScrollAtEnd: true })}
                               alignItemsAtEnd
+                              freeze={sendScroll.freeze}
                               // Stuck to the end without motion while the reader is there: a new row, a row
                               // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
                               // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again

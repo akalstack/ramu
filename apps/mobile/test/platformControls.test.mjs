@@ -22408,20 +22408,45 @@ test('the thread title and its line share the left edge and stay clear of one to
   }
 })
 
-test('the bar says what it is of: a mark before the title, level with its first line, and its word aloud', () => {
-  const tree = barTree({ kind: { mark: 'mark', label: 'Project' } })
-  const { item, title } = barParts(tree)
-  assert.equal(item.props.accessibilityLabel, 'Project, A very long thread title that goes on')
-  const line = nodes(tree).find((node) => node.props?.mark === 'mark')
-  const drawn = line.type(line.props)
-  const [mark, words] = drawn.props.children
-  assert.equal(drawn.props.style.alignItems, 'flex-start')
-  assert.equal(mark.props.children, 'mark')
-  assert.equal(mark.props.style.height, title.props.style.lineHeight)
-  assert.equal(words.props.children, title)
-  // A bar of anything else has its title alone.
-  const plain = nodes(barTree({})).find((node) => node.props?.line)
-  assert.equal(plain.type(plain.props), plain.props.children)
+test('the bar says what it is of: a mark on one row with its title, and its word aloud', () => {
+  const title = 'A very long thread title that goes on and on'
+  const props = { title, subtitle: 'ramu', kind: { mark: 'mark', label: 'Project' } }
+  const bars = (given, size) => {
+    const native = (os) => load('components/Screen.tsx', os, size).Header(given)
+    const android = find(native('android'), 'StackScreen').props.options.headerTitle
+    const pane = { ...size, './paneContext': { useInDetailPane: () => true } }
+    return {
+      phone: native('ios'),
+      android: typeof android === 'function' ? android() : null,
+      tablet: load('components/Screen.tsx', 'ios', pane).Header(given),
+    }
+  }
+  const titleOf = (tree) => nodes(tree).find((node) => node.props?.children === title)
+  const sized = (textSize) => ({
+    '../theme': { ...theme, TEXT_SCALE: { normal: 1, larger: 1.25 }, useTheme: () => ({ c: palette, textSize }) },
+  })
+  for (const textSize of ['normal', 'larger'])
+    for (const [bar, tree] of Object.entries(bars(props, sized(textSize)))) {
+      const drawn = titleOf(tree)
+      assert.equal(drawn.props.numberOfLines, 1, bar)
+      assert.equal(drawn.props.style.lineHeight, undefined, bar)
+      assert.ok(
+        nodes(tree).some((node) => node.props?.accessibilityLabel === `Project, ${title}`),
+        bar,
+      )
+      const line = nodes(tree).find((node) => node.props?.mark === 'mark')
+      const row = line.type(line.props)
+      const [mark, words] = row.props.children
+      assert.equal(row.props.style.alignItems, 'center', bar)
+      assert.equal(mark, 'mark', bar)
+      assert.equal(words.props.children, drawn, bar)
+    }
+  // A bar without a mark, or with nothing under its title, keeps its two lines.
+  for (const [bar, tree] of Object.entries(bars({ title, subtitle: 'ramu' }))) {
+    assert.equal(titleOf(tree).props.numberOfLines, 2, bar)
+    assert.ok(!nodes(tree).some((node) => node.props?.mark), bar)
+  }
+  assert.equal(titleOf(bars({ title, kind: props.kind }).phone).props.numberOfLines, 2)
 })
 
 test('larger text takes one title line and stops growing, so the bar holds both lines', () => {

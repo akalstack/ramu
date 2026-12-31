@@ -63,8 +63,7 @@ export default function AsideScreen() {
   const keyboardSlack = Platform.OS === 'ios' ? Math.max(0, insets.bottom - space.s) : -space.s
   // Sending goes to the end and follows from there, as in the thread (see `useSendScroll`).
   const list = useRef<LegendListRef>(null)
-  const sentRows = useRef(0)
-  const sendScroll = useSendScroll(list, { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack }, sentRows)
+  const sendScroll = useSendScroll(list, { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack })
   const [busy, setBusy] = useState(false)
   // Shown as asked while it is on its way, as a thread's messages are.
   const [asking, setAsking] = useState<PendingQuestion | null>(null)
@@ -130,7 +129,6 @@ export default function AsideScreen() {
   const viewOnly = store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
   const writable = () => canWriteHost(latestStore.current.computers.find((host) => host.id === chat.computerId))
   const { messages, waiting, continueId } = withPendingQuestion(sideChat(asides), asking)
-  sentRows.current = messages.filter((message) => message.role === 'user').length
   // Only the latest answer can be asked again, as the question it failed on is the one still open.
   const retry = () => {
     if (!writable() || !sessionId || !continueId) return
@@ -321,6 +319,7 @@ export default function AsideScreen() {
           estimatedItemSize={120}
           initialScrollAtEnd
           alignItemsAtEnd
+          freeze={sendScroll.freeze}
           // While the end is in view a new answer keeps it there; a reader scrolled up among older ones stays put.
           maintainScrollAtEnd={sendScroll.follow}
           maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}

@@ -11,6 +11,9 @@ const compile = (path) =>
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText
 
+/** What ties the list to its closing keyboard. */
+const FREEZE = { value: false }
+
 /** React as far as these screens use it: state and refs kept between draws, effects run after each one. */
 function fakeReact() {
   const slots = []
@@ -51,6 +54,7 @@ function find(node, type) {
 function open(path, mocks) {
   const { react, draw } = fakeReact()
   const scrolls = []
+  let keysAway
   const stub = new Proxy(function stub() {}, {
     get: (_, key) => (key === '__esModule' ? false : key === Symbol.toPrimitive ? () => 0 : stub),
     apply: () => stub,
@@ -72,8 +76,15 @@ function open(path, mocks) {
   const sendScroll = run('../src/components/sendScroll.ts', {
     react,
     'react-native': { Platform: { OS: 'ios' } },
-    'react-native-keyboard-controller': {
-      KeyboardController: { dismiss: async () => void scrolls.push('keyboard closes') },
+    'react-native-reanimated': { runOnUI: (work) => work, runOnJS: (work) => work },
+    '@legendapp/list/keyboard': {
+      useKeyboardScrollToEnd: () => ({
+        freeze: FREEZE,
+        scrollMessageToEnd: ({ closeKeyboard }) => {
+          scrolls.push(`end ${closeKeyboard}`)
+          return new Promise((resolve) => (keysAway = resolve))
+        },
+      }),
     },
   })
   const screen = run(path, {
@@ -91,10 +102,16 @@ function open(path, mocks) {
   }).default
   return {
     scrolls,
+    closed: async () => (keysAway(), await new Promise((resolve) => setImmediate(resolve))),
     draw() {
       const tree = draw(screen)
       const list = find(tree, 'List').props
-      if (list.ref) list.ref.current = { scrollToEnd: () => void scrolls.push('end') }
+      if (list.ref) {
+        list.ref.current = {
+          scrollToEnd: () => void scrolls.push('end'),
+          cancelScroll: () => void scrolls.push('stop'),
+        }
+      }
       return { list, composer: find(tree, 'Composer').props }
     },
   }
@@ -167,17 +184,22 @@ for (const [name, screen] of [
   ['a side question', aside],
   ["a sub-agent's message box", agent],
 ])
-  test(`sending from ${name} brings what was sent to the end`, () => {
+  test(`sending from ${name} brings what was sent to the end`, async () => {
     const view = screen()
     const before = view.draw()
     assert.deepEqual(view.scrolls, [])
     void before.composer.onSend('And the tests?', 'send', [])
-    assert.deepEqual(view.scrolls, ['end'])
-    // The list follows the new row itself; the keyboard closes once that is there, and the list keeps still meanwhile.
-    assert.equal(view.draw().list.maintainScrollAtEnd.on.footerLayout, true)
+    // The keys take the list down with them, and it follows nothing of its own meanwhile.
+    assert.deepEqual(view.scrolls, ['end with-keys'])
+    const closing = view.draw()
+    assert.equal(closing.list.freeze, FREEZE)
+    assert.equal(closing.list.maintainScrollAtEnd, false)
+    assert.deepEqual(view.scrolls, ['end with-keys', 'stop'])
+    // With the keys gone it follows again, from its end.
+    await view.closed()
     const after = view.draw()
-    assert.equal(after.list.maintainScrollAtEnd, false)
-    assert.deepEqual(view.scrolls, ['end', 'keyboard closes'])
+    assert.equal(after.list.maintainScrollAtEnd.on.footerLayout, true)
+    assert.deepEqual(view.scrolls, ['end with-keys', 'stop', 'end'])
     // The same nudge of the end as the thread's transcript still counts as there.
     assert.equal(after.list.maintainScrollAtEndThreshold, 0.02)
   })

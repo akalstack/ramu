@@ -55,6 +55,8 @@ import { ScreenCovered, useScreenCovered } from './screenCovered'
 const BAR = 44
 /** How far the system's text size grows the words in a navigation bar, whose height is fixed. */
 export const BAR_TEXT_CAP = 1.2
+/** A bar's one-line title in its font's own line, whose middle is that of the capitals; Android would pad it on top. */
+const ONE_LINE = { includeFontPadding: false } as const
 // ScrollViewMarker is a react-native-screens "gamma" view: its native side is only compiled when pods are
 // installed with RNS_GAMMA_ENABLED=1 (app.config.js sets that by default). In a build without it, creating the
 // view throws in Fabric's createNode, so ask the native registry first and fall back to the JS edge below.
@@ -365,6 +367,7 @@ export function PageKeyboardLegendList<T>({
       automaticallyAdjustsScrollIndicatorInsets: _autoIndicator,
       contentInsetAdjustmentBehavior: _insetBehavior,
       contentInsetEndAdjustment,
+      freeze: _freeze,
       keyboardDismissMode: _dismissMode,
       keyboardLiftBehavior: _lift,
       keyboardOffset: _offset,
@@ -534,13 +537,15 @@ function countItems(children: ReactNode): number {
   }, 0)
 }
 
-/** A bar's title with the mark of what it is of before it, level with the title's first line. */
-function TitleLine({ mark, line, children }: { mark?: ReactNode; line: number; children: ReactNode }) {
-  const { fontScale } = useWindowDimensions()
+/**
+ * A bar's title with the mark of what it is of before it. The title is one line there, so the mark's middle is that of
+ * its capitals, and the two read as one row over the line below.
+ */
+function TitleLine({ mark, children }: { mark?: ReactNode; children: ReactNode }) {
   if (!mark) return children
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, width: '100%' }}>
-      <View style={{ height: line * Math.min(fontScale, BAR_TEXT_CAP), justifyContent: 'center' }}>{mark}</View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, width: '100%', marginBottom: 2 }}>
+      {mark}
       <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
     </View>
   )
@@ -611,6 +616,8 @@ export function Header({
   const label = typeof title === 'string' ? title : (name ?? '')
   keepScreenTitle(routeKey, name ?? label)
   const spoken = kind ? `${kind.label}, ${label}` : label
+  // The mark belongs to a title with a line under it: two rows, however long the title is.
+  const mark = subtitle ? kind?.mark : undefined
   const close = () => goBackOrHome(router)
   const nativeItems = (children: ReactNode): ReactNode[] =>
     Children.toArray(children).flatMap<ReactNode>((child, index) => {
@@ -718,7 +725,7 @@ export function Header({
     )
     const textScale = TEXT_SCALE[textSize] ?? 1
     // Two title lines and the line under them only fit the bar at the usual text size.
-    const titleLines = subtitle && (fontScale ?? 1) * textScale > 1.05 ? 1 : 2
+    const titleLines = mark || (subtitle && (fontScale ?? 1) * textScale > 1.05) ? 1 : 2
     return (
       <>
         <Stack.Screen
@@ -763,13 +770,17 @@ export function Header({
               {/* Clipped to its own width, so nothing in either line can run under the trailing buttons. */}
               <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start', overflow: 'hidden' }}>
                 {typeof title === 'string' ? (
-                  <TitleLine mark={kind?.mark} line={Math.round(15 * textScale)}>
+                  <TitleLine mark={mark}>
                     <T
                       size={font.control}
                       weight="600"
                       numberOfLines={titleLines}
                       maxFontSizeMultiplier={BAR_TEXT_CAP}
-                      style={{ width: '100%', textAlign: 'left', lineHeight: Math.round(15 * textScale) }}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        ...(mark ? ONE_LINE : { lineHeight: Math.round(15 * textScale) }),
+                      }}
                     >
                       {title}
                     </T>
@@ -823,13 +834,13 @@ export function Header({
                     width: Math.max(48, Math.min(260, width - 32 - (back || modal ? 56 : 0) - countItems(right) * 48)),
                   }}
                 >
-                  <TitleLine mark={kind?.mark} line={16}>
+                  <TitleLine mark={mark}>
                     <T
                       size={font.control}
                       weight="600"
-                      numberOfLines={2}
+                      numberOfLines={mark ? 1 : 2}
                       maxFontSizeMultiplier={BAR_TEXT_CAP}
-                      style={{ lineHeight: 16 }}
+                      style={mark ? ONE_LINE : { lineHeight: 16 }}
                     >
                       {title}
                     </T>
@@ -977,13 +988,13 @@ export function Header({
           style={{ flex: 1, minWidth: 0, paddingHorizontal: leading ? 2 : space.xs, justifyContent: 'center' }}
         >
           {typeof title === 'string' ? (
-            <TitleLine mark={kind?.mark} line={16}>
+            <TitleLine mark={mark}>
               <T
                 size={subtitle ? font.control : font.heading}
                 weight="600"
-                numberOfLines={subtitle ? 2 : 1}
+                numberOfLines={subtitle && !mark ? 2 : 1}
                 maxFontSizeMultiplier={kind ? BAR_TEXT_CAP : undefined}
-                style={subtitle ? { lineHeight: 16 } : undefined}
+                style={mark ? ONE_LINE : subtitle ? { lineHeight: 16 } : undefined}
               >
                 {title}
               </T>

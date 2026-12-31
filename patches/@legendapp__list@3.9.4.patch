@@ -1,7 +1,29 @@
+diff --git a/keyboard.d.ts b/keyboard.d.ts
+index 4e5274352dd64d3683f7bd3ecce8b58679202c66..32e5982ec664ad2655ce3987ea659f5da68fa084 100644
+--- a/keyboard.d.ts
++++ b/keyboard.d.ts
+@@ -322,7 +322,7 @@ type LegendListRef = Omit<LegendListRef$1, "getAnimatableRef" | "getNativeScroll
+ type KeyboardChatScrollViewPropsUnique = Omit<KeyboardChatScrollViewProps, keyof ScrollViewProps | "inverted" | "ScrollViewComponent" | "blankSpace" | "extraContentPadding" | "onContentInsetChange" | "offset">;
+ type ScrollMessageToEndOptions = {
+     animated: boolean;
+-    closeKeyboard: boolean;
++    closeKeyboard: boolean | 'with-keys';
+ };
+ type KeyboardScrollToEndListRef = {
+     current: {
 diff --git a/keyboard.js b/keyboard.js
-index d810cffa6b3ed42e485810eea16affec8df2d6e0..a53b7621ae0db7d3f1018e811f0cf01348b369f0 100644
+index d810cffa6b3ed42e485810eea16affec8df2d6e0..364bfa3fa390cd548d3997c01e062cb36fe11395 100644
 --- a/keyboard.js
 +++ b/keyboard.js
+@@ -143,7 +143,7 @@ function useKeyboardScrollToEnd({ freeze: freezeProp, listRef }) {
+       var _a;
+       const list = listRef.current;
+       if (!list) return;
+-      if (closeKeyboard && ((_a = keyboardCloses.get(freeze)) == null ? void 0 : _a.prepare())) preparedClose.current = true;
++      if (closeKeyboard === true && ((_a = keyboardCloses.get(freeze)) == null ? void 0 : _a.prepare())) preparedClose.current = true;
+       const scrollPromise = list.scrollToEnd({ animated });
+       const request = ++latestRequest.current;
+       const frozen = new Promise((resolve) => setFreeze(freeze, true, resolve, preparedClose.current));
 @@ -271,6 +271,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
            top: Math.max(0, ((_g = insets.top) != null ? _g : 0) - ((_h = staticInset.top) != null ? _h : 0))
          };
@@ -12,9 +34,18 @@ index d810cffa6b3ed42e485810eea16affec8df2d6e0..a53b7621ae0db7d3f1018e811f0cf013
        const list = refLegendList.current;
        if ((endScrollFreeze == null ? void 0 : endScrollFreeze.value) === "animated") {
 diff --git a/keyboard.mjs b/keyboard.mjs
-index c7d63f8ba5504839e0ada19ec4ceb268c7f4014e..e79619b9b845f01d80445823c7156a21e6bd7959 100644
+index c7d63f8ba5504839e0ada19ec4ceb268c7f4014e..7132790ab957848f12dbf5c7c5e99ee0504ce5ef 100644
 --- a/keyboard.mjs
 +++ b/keyboard.mjs
+@@ -119,7 +119,7 @@ function useKeyboardScrollToEnd({ freeze: freezeProp, listRef }) {
+       var _a;
+       const list = listRef.current;
+       if (!list) return;
+-      if (closeKeyboard && ((_a = keyboardCloses.get(freeze)) == null ? void 0 : _a.prepare())) preparedClose.current = true;
++      if (closeKeyboard === true && ((_a = keyboardCloses.get(freeze)) == null ? void 0 : _a.prepare())) preparedClose.current = true;
+       const scrollPromise = list.scrollToEnd({ animated });
+       const request = ++latestRequest.current;
+       const frozen = new Promise((resolve) => setFreeze(freeze, true, resolve, preparedClose.current));
 @@ -247,6 +247,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
            top: Math.max(0, ((_g = insets.top) != null ? _g : 0) - ((_h = staticInset.top) != null ? _h : 0))
          };
@@ -25,10 +56,10 @@ index c7d63f8ba5504839e0ada19ec4ceb268c7f4014e..e79619b9b845f01d80445823c7156a21
        const list = refLegendList.current;
        if ((endScrollFreeze == null ? void 0 : endScrollFreeze.value) === "animated") {
 diff --git a/react-native.js b/react-native.js
-index af10db77da05c2d83874c90ab512332a165d2636..eb1c0c738bb73cd8d53ec57c410157c6d0d9dd2b 100644
+index af10db77da05c2d83874c90ab512332a165d2636..4ea55e55f1a99cc65083c5c3c8839110f2fcb871 100644
 --- a/react-native.js
 +++ b/react-native.js
-@@ -611,7 +611,12 @@ function getRawContentLength(ctx) {
+@@ -611,7 +611,14 @@ function getRawContentLength(ctx) {
  function getAlignItemsAtEndPadding(ctx) {
    const { state } = ctx;
    const shouldPad = !!state.props.alignItemsAtEndPaddingEnabled && !state.props.horizontal && state.props.data.length > 0 && state.scrollLength > 0;
@@ -38,15 +69,17 @@ index af10db77da05c2d83874c90ab512332a165d2636..eb1c0c738bb73cd8d53ec57c410157c6
 +  // by its height as it starts to open or close.
 +  const restBottom = state.contentInsetOverride == null ? void 0 : state.contentInsetOverride.restBottom;
 +  const insetEnd = restBottom != null ? restBottom : getContentInsetEnd(ctx);
-+  return Math.max(0, state.scrollLength - getRawContentLength(ctx) - getContentInsetTop(ctx) - insetEnd);
++  const padding = Math.max(0, state.scrollLength - getRawContentLength(ctx) - getContentInsetTop(ctx) - insetEnd);
++  // A list that follows nothing for now keeps the space above a short chat, so a row that comes does not push it up.
++  return state.props.maintainScrollAtEnd ? padding : Math.max(padding, peek$(ctx, "alignItemsAtEndPadding") || 0);
  }
  function updateContentMetricsState(ctx) {
    var _a4;
 diff --git a/react-native.mjs b/react-native.mjs
-index f662b799069ad5c63efc3ffb6a1bdd04034b157a..f1c52d5f47c20b72ba11ba0f2181a2c282ae5934 100644
+index f662b799069ad5c63efc3ffb6a1bdd04034b157a..015e50bca18b686096348bd68581585b398fed8b 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
-@@ -590,7 +590,12 @@ function getRawContentLength(ctx) {
+@@ -590,7 +590,14 @@ function getRawContentLength(ctx) {
  function getAlignItemsAtEndPadding(ctx) {
    const { state } = ctx;
    const shouldPad = !!state.props.alignItemsAtEndPaddingEnabled && !state.props.horizontal && state.props.data.length > 0 && state.scrollLength > 0;
@@ -56,7 +89,9 @@ index f662b799069ad5c63efc3ffb6a1bdd04034b157a..f1c52d5f47c20b72ba11ba0f2181a2c2
 +  // by its height as it starts to open or close.
 +  const restBottom = state.contentInsetOverride == null ? void 0 : state.contentInsetOverride.restBottom;
 +  const insetEnd = restBottom != null ? restBottom : getContentInsetEnd(ctx);
-+  return Math.max(0, state.scrollLength - getRawContentLength(ctx) - getContentInsetTop(ctx) - insetEnd);
++  const padding = Math.max(0, state.scrollLength - getRawContentLength(ctx) - getContentInsetTop(ctx) - insetEnd);
++  // A list that follows nothing for now keeps the space above a short chat, so a row that comes does not push it up.
++  return state.props.maintainScrollAtEnd ? padding : Math.max(padding, peek$(ctx, "alignItemsAtEndPadding") || 0);
  }
  function updateContentMetricsState(ctx) {
    var _a4;
