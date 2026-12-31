@@ -9,13 +9,13 @@ node scripts/showcase/capture.mjs some/folder --only desktop-project,phone-quest
 node scripts/showcase/capture.mjs --tablet   # the phone app at the size of a 13-inch iPad
 ```
 
-It takes about a minute. The desktop pictures are 1440 × 900 points at twice that size, and the phone pictures 402 × 874 points at three times that size.
+It takes about a minute. The desktop's project is shown with its summary open. The desktop pictures are 1440 × 900 points at twice that size, and the phone pictures 402 × 874 points at three times that size.
 
 ## The demos on the home page
 
 Everything a visitor can press on the home page is drawn in HTML, not a picture, and calls no agent. When the app's words, states or colours change, change them there too.
 
-- `apps/site/src/components/home/` has a file for each demo, and `app/` the parts they share: a thread's card, its state, a repository's or project's mark, the frame around each demo.
+- `apps/site/src/components/home/` has a file for each demo, and `app/` the parts they share: a thread's state, a repository's or project's mark, the frame around each demo.
 - A demo is a row of steps. `at('2-4')` shows a part during those steps, `states('0:run 3:ask')` changes its state, and `when('answer', 1)` follows the visitor's choice. `apps/site/src/scripts/demos.ts` moves from step to step.
 - Only the opening demo (`follows`) stays in place while scrolling moves it through its steps, down and back up. Every other demo and small piece plays once when it comes into view, never holds the page, and then rests. After a press, what follows from it plays up to the next step whose time ends in `?`; a demo that has left the screen waits on its complete step, ready to be pressed.
 - Only `transform` and `opacity` may change.

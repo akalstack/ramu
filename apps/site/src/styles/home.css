@@ -80,19 +80,19 @@
   font-size: 14.5px;
 }
 
-/* The app itself, in pictures */
+/* The app itself, in pictures, side by side: over the window, the phone would cover the project's summary. */
 .real {
   --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160);
   position: relative;
 }
 .real .window {
-  margin-right: calc(142 * var(--u));
+  margin-right: calc(262 * var(--u));
 }
 .real .handset {
-  --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160 * 270 / 426);
+  --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160 * 246 / 426);
   position: absolute;
   right: 0;
-  bottom: calc(-36 * var(--u));
+  bottom: 0;
   width: calc(426 * var(--u));
 }
 .home .works-with {
@@ -125,18 +125,33 @@
 
 /* Parts */
 .home .part {
-  padding-top: clamp(100px, 13vw, 180px);
+  padding-top: clamp(64px, 10vw, 156px);
 }
 .home h2 {
   max-width: 15em;
   font-size: clamp(34px, 4.9vw, 68px);
 }
 .part .lead a {
+  display: inline-block;
   margin-right: 10px;
 }
 .part > .demo,
 .real {
   margin-top: clamp(40px, 5vw, 64px);
+}
+.themes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 20px 28px;
+  align-items: center;
+  margin-top: 44px;
+}
+.themes h3 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.themes p {
+  color: var(--muted);
 }
 .beside {
   display: grid;
@@ -234,6 +249,7 @@
     bottom: 0;
     margin-inline: auto;
   }
+  .themes,
   .facts,
   .ways {
     grid-template-columns: minmax(0, 1fr);

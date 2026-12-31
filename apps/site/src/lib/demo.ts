@@ -16,7 +16,6 @@ export const demo = (still: number) => ({
     'data-first': stateAt(spec, 0),
   }),
 })
-export type Demo = ReturnType<typeof demo>
 
 /** Shown while the visitor's choice `name` is `value`; the first value is the one a page starts with. */
 export const when = (name: string, value: number | string, first: number | string = 0) => ({

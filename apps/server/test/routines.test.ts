@@ -983,6 +983,7 @@ describe('reminders', () => {
 })
 
 describe('monthly limits', () => {
+  afterEach(() => vi.restoreAllMocks())
   const daily = { kind: 'daily', time: '09:00' } as const
   it('refuses a start at the limit before any spend, pauses the routine and still sends its message', async () => {
     const reached: string[] = []
@@ -1017,6 +1018,8 @@ describe('monthly limits', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: at('2026-12-01T00:00:00Z') })
     onTestFinished(() => void vi.useRealTimers())
     let percent = 10
+    // A run is stamped with the clock, which has to be in the month this counts.
+    vi.spyOn(Date, 'now').mockReturnValue(at('2026-12-01T02:00:00Z'))
     service.meter = { usd: () => 0, billed: () => false, planPercent: () => percent }
     const s = service.save({ ...input(daily), limit: { planPercent: 3 } }, undefined, at('2026-12-01T00:00:00Z'))
     await service.tick(at('2026-12-01T02:00:00Z'))

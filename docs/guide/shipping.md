@@ -2,7 +2,7 @@
 
 Go from one sentence in a **project** or **New thread** to a live app on your own accounts, with previews for every later change. Ramu hosts nothing: the repository, hosting, database and their bills stay yours.
 
-Ask for everything at once ("build a booking page for my barbershop and put it live") and the agent runs steps 1 to 4 without stopping. It stops only for your decisions: its first questions, a token or secret on a masked card, and the first production deploy. Or take the steps one at a time.
+Ask for everything at once ("build a booking page for my barbershop and put it live") and the agent runs steps 1 to 4 without stopping. It stops only for your decisions: its first questions, a token or secret on a masked card and, outside Full access, the first production deploy. Or take the steps one at a time.
 
 ## 1. Say what you want
 

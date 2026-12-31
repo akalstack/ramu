@@ -25,7 +25,7 @@
   <a href="https://getramu.dev">
     <picture>
       <source media="(prefers-color-scheme: light)" srcset="assets/readme-light.webp" />
-      <img src="assets/readme-dark.webp" alt="Ramu on a computer and a phone, showing the same project. One message started three threads: one is working, one is finished with its pull request open, and one asks what people should get for paying yearly." width="900" />
+      <img src="assets/readme-dark.webp" alt="Ramu on a computer and a phone, showing the same project. One message started three threads: one is working, one is finished with its pull request open, and one asks what people should get for paying yearly. The project's summary is open beside them." width="900" />
     </picture>
   </a>
 </p>
@@ -35,6 +35,8 @@ Ramu runs **Claude Code, Codex, OpenCode, Grok Build and Antigravity** on the pl
 - **One message, many threads.** Each job gets its own agent, repository and branch. They run side by side and report back. [Projects →](docs/guide/needs-you.md)
 - **Limits don't stop you.** Rank your fallbacks. When one plan runs out, another picks up with the conversation, and hands the thread back when your first choice has room. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback)
 - **Pull requests looked after.** Its thread fixes failing checks and drafts replies to review comments, each with its own switch. You decide when to merge. [Pull request watch →](docs/guide/git-hosting.md#the-pull-request-watch)
+- **Set up a tool once. Every agent has it.** MCP servers (tools your agents can use), skills and plugins are in one list, for all your computers. Keys and sign-ins stay on each computer. [All hosts →](docs/guide/connectors.md#all-hosts-at-once)
+- **Tell one agent. The others know.** Agents share their notes across threads, and save what a job taught them as a skill. You can undo both. [Memory →](docs/guide/memory-and-learning.md)
 - **From your phone or chat apps.** Answer, review and approve in the iPhone or Android app, or message Ramu on Telegram, Discord, Slack or WhatsApp. [Mobile →](apps/mobile/README.md) · [Channels →](docs/guide/channels.md)
 
 **No Ramu account needed.** Signing in is optional: it backs up your settings, encrypted, and lets your devices reach your computers from anywhere.
