@@ -23,6 +23,7 @@ import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import { FoundEvent, includesEvent, InFoundRow } from '../../../chat/unfold'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
+import { ReplyActions } from './ReplyActions'
 import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, newestSettings, relativize } from '../lib/blocks'
 import { formatDuration } from '../lib/format'
 import { isLiveText } from '../lib/liveText'
@@ -46,9 +47,10 @@ import { useElapsed } from '../hooks/useElapsed'
 import { useLiveSteps } from '../hooks/useLiveSteps'
 import { partAfter } from '@ramu/shared/chat/turnContinuations'
 import { turnSequences } from '../lib/derive'
-import { TURN_CLASS } from '../styles'
+import { TURN_CLASS, TURN_FOOT_CLASS } from '../styles'
 import { turnParts } from '../lib/turns'
 import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, hiddenTurnKey, summaryKey, useFold } from '../lib/openRows'
+import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
@@ -381,7 +383,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       ctx={ctx}
       turn={turn}
       finished={finished}
-      assistantActions={finished && !cutShort && answer.includes(b)}
+      assistantActions={finished && !cutShort && answer.includes(b) && !footed.has(b)}
       latest={latest}
       step={live.has(first) && stepBlock(b)}
       quiet={quiet.has(b)}
@@ -546,6 +548,13 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   // It ended in the middle of its work: its last reply is a note on that work, kept in view so there is something to read.
   const cutShort = finished && outcome !== 'worked' && !didAnswer
   const quiet = new Set(cutShort ? answer.filter((b) => isNote(b, STEPS)) : [])
+  // The buttons of a part's last reply stand in the part's foot, under all that belongs to the reply.
+  const replies = parts.map((part) =>
+    finished && !cutShort
+      ? part.answer.findLast((b) => STEPS.reply(b) && stripMemoryMarks(STEPS.text(b)).trim())
+      : null,
+  )
+  const footed = new Set<Block | null | undefined>(replies)
   // The turn is done (or idle with no stop or failure), yet the thread is still at work under it: sub-agents or
   // awaited commands it started are running, or the agent picked the work up again and has shown nothing new. Its clock
   // keeps running until the thread stops.
@@ -619,6 +628,35 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         memoryKey={`memory:${sequences[0] ?? ''}:${last ? 'end' : index}`}
         readOnly={ctx.readOnly}
       />
+    )
+  }
+  /**
+   * What ends a part of the turn, in one order everywhere: what the agent did with memory, what it changed, a goal it
+   * finished, then the reply's buttons and time as the last row. `chat.css` keeps one step between them.
+   */
+  const partFoot = (index: number) => {
+    const part = parts[index - 1]
+    const reply = replies[index - 1]
+    const last = index === parts.length
+    const event = reply && eventOf(reply)
+    const behind = reply ? part!.items.slice(part!.items.indexOf(reply) + 1) : []
+    // Drawn between the reply and this foot, such as a report that came after it.
+    const between = behind.some((b) => !drawsNothing(b) && !inLine.has(b) && !part!.folded.includes(b))
+    return (
+      <div className={TURN_FOOT_CLASS} data-under-reply={reply && !between ? '' : undefined}>
+        {(last || parts[index]?.steer) && partMemory(index)}
+        {partChanges(index)}
+        {last && completedGoals?.map((done) => <GoalDone key={done.id} goal={done} onOpenGoal={ctx.onOpenGoal} />)}
+        {event?.kind === 'text' && (
+          <ReplyActions
+            event={event}
+            latest={reply === ctx.latestAssistant}
+            forkSeq={ctx.canFork ? ctx.eventSequences.get(event) : undefined}
+            inChat={ctx.chat}
+            className="group-hover/turn:opacity-100"
+          />
+        )}
+      </div>
     )
   }
   // The steps a part of a turn at work shows: its older ones in one line, then the open ones.
@@ -698,7 +736,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   }
   return (
     <div
-      className={`${TURN_CLASS} [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end`}
+      className={`group/turn ${TURN_CLASS} [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end`}
       data-open-end={statusFollows && !finished ? '' : undefined}
     >
       {dateSeparator !== undefined && <TurnDate at={dateSeparator} now={dateNow} />}
@@ -750,8 +788,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                 part.steer ? steerKey(part.steer) : index > 0 ? `resume-${blockIndex(part.items[0]!, blocks)}` : 'start'
               }
             >
-              {part.steer && partMemory(index)}
-              {partChanges(index)}
+              {index > 0 && partFoot(index)}
               {part.steer && renderBlock(part.steer, false, undefined, part.steer, undefined, follows(index))}
               {!workHidden && part.folded.length > 0 && (
                 <TurnSummary
@@ -803,13 +840,9 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           )
         })
         .concat(
-          <Fragment key="memory">{partMemory(parts.length)}</Fragment>,
-          <Fragment key="changes">{partChanges(parts.length)}</Fragment>,
+          <Fragment key="foot">{partFoot(parts.length)}</Fragment>,
           ...(steers ?? []).map((steer) => <Fragment key={steer.key}>{steer.node}</Fragment>),
         )}
-      {completedGoals?.map((done) => (
-        <GoalDone key={done.id} goal={done} onOpenGoal={ctx.onOpenGoal} />
-      ))}
     </div>
   )
 }, sameTurnProps)

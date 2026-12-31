@@ -160,7 +160,7 @@ export default function AgentScreen() {
   const liveRow =
     working && newest && ['thinking', 'text', 'tool', 'tools'].includes(newest.kind) ? newest.id : undefined
   // Time and Copy under each turn's last reply once that turn has ended, as in the thread.
-  const footers = new Set<string>()
+  const footers = new Map<string, Extract<TranscriptItem, { kind: 'text' }>>()
   let nextIsUser = true
   for (
     let index = (working ? rows.findLastIndex((row) => row.kind === 'user') : rows.length) - 1;
@@ -170,7 +170,7 @@ export default function AgentScreen() {
     const row = rows[index]!
     if (row.kind === 'user') nextIsUser = true
     else if (row.kind === 'text') {
-      if (nextIsUser) footers.add(row.id)
+      if (nextIsUser) footers.set(row.id, row)
       nextIsUser = false
     }
   }
@@ -239,7 +239,7 @@ export default function AgentScreen() {
                 item={item}
                 // A helper still at work after the thread's own turn ended can have its command moved too.
                 chat={working && chat.status !== 'running' ? { ...chat, status: 'running' } : chat}
-                meta={{ streaming: item.id === liveRow, footer: footers.has(item.id) }}
+                meta={{ streaming: item.id === liveRow, footer: footers.get(item.id) }}
               />
             )}
             contentInsetEndAdjustment={endInset}

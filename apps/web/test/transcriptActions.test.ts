@@ -38,6 +38,9 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
     createElement('details', {}, createElement('summary', {}, label), children),
   TurnRunning: ({ label }: { label: string }) => createElement('div', {}, label),
 }))
+vi.mock('../src/views/agent/components/ReplyActions', () => ({
+  ReplyActions: ({ event }: { event: { text: string } }) => createElement('footer', {}, `Actions: ${event.text}`),
+}))
 vi.mock('../src/views/agent/components/EventRow', () => ({
   EventRow: ({ event, assistantActions }: { event: AgentEvent; assistantActions: boolean }) =>
     createElement(

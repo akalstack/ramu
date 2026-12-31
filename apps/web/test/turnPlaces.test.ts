@@ -35,6 +35,9 @@ vi.mock('../src/learning/LearningReviewActions', () => ({ LearningReviewActions:
 vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQuery: () => ({}) }))
 const jobs = vi.hoisted(() => ({ current: [] as object[] }))
 vi.mock('../src/learning/learningQueries', () => ({ useLearningSnapshot: () => ({ jobs: jobs.current }) }))
+vi.mock('../src/views/agent/components/ReplyActions', () => ({
+  ReplyActions: () => createElement('footer', {}, 'Actions'),
+}))
 vi.mock('../src/views/agent/components/EventRow', () => ({
   EventRow: ({ event, follows }: { event: AgentEvent; follows?: boolean }) =>
     'text' in event && event.text && !event.text.includes('<ramu-context>')
@@ -157,6 +160,7 @@ it('ends a turn in one memory row, a skill fixed part-way through included, abov
   expect(html).toContain('Saved 1 note · Learned {0}')
   expect(html.indexOf('Answer')).toBeLessThan(html.indexOf('data-turn-memory'))
   expect(html.indexOf('data-turn-memory')).toBeLessThan(html.indexOf('Edited files'))
+  expect(html.indexOf('Edited files')).toBeLessThan(html.indexOf('Actions'))
 })
 
 it('waits for the turn to end before it says what the turn saved', () => {

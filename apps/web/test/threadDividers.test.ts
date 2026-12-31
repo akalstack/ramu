@@ -40,6 +40,7 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
     createElement('details', {}, label, typeof children === 'function' ? children() : children),
   TurnRunning: () => null,
 }))
+vi.mock('../src/views/agent/components/ReplyActions', () => ({ ReplyActions: () => null }))
 vi.mock('../src/views/agent/components/EventRow', () => ({
   EventRow: ({ event }: { event: AgentEvent }) => createElement('p', {}, 'text' in event ? event.text : event.kind),
 }))

@@ -127,6 +127,9 @@ export const ROW_FOOT_CLASS = 'pb-7'
  */
 export const TURN_CLASS = 'turn flex flex-col gap-4 min-w-0 data-[open-end]:-mb-6'
 
+/** What ends a part of a turn: the rows that belong to its reply, evenly apart, then the reply's buttons. */
+export const TURN_FOOT_CLASS = 'turn-foot flex min-w-0 flex-col gap-1.5 empty:hidden'
+
 /** The strip over the transcript's foot that holds a chat's message box. */
 export const COMPOSER_DOCK_CLASS = `${COMPOSER_OVER_CLASS} composer-dock [&_.error]:mb-1.5 [&_.error]:text-control p-[0_calc(6px_+_var(--chat-scrollbar-width,_0px))_10px_6px]`
 

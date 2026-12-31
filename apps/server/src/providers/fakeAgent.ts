@@ -969,6 +969,40 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
         yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
         continue
       }
+      if (text.includes('[remember]')) {
+        // Saves a note, so its reply has a line of what belongs to it.
+        const id = `remember-${Date.now()}`
+        const saved = { action: 'added', memory: { id: 'note-pnpm', title: 'Use pnpm in every project' } }
+        yield msg({
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: {
+            content: [
+              {
+                type: 'tool_use',
+                id,
+                name: 'mcp__ramu__memory_save',
+                input: { title: saved.memory.title, content: 'x' },
+              },
+            ],
+          },
+        })
+        yield msg({
+          type: 'user',
+          parent_tool_use_id: null,
+          message: {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: id, content: JSON.stringify(saved) }],
+          },
+        })
+        yield msg({
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: { content: [{ type: 'text', text: 'Noted.' }] },
+        })
+        yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+        continue
+      }
       if (text.includes('[ramu tools]')) {
         yield* ramuToolsTurn()
         continue
