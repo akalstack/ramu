@@ -3,7 +3,8 @@ import { cn } from 'cn'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { ArrowLeft, ArrowUpRight, ChevronDown, PanelRight, X } from '@/icons'
+import { ProjectMark } from '@/components/project-mark'
+import { ArrowLeft, ArrowUpRight, ChevronDown, PanelRight, ThreadGlyph, X } from '@/icons'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { t, useLanguage } from '../i18n'
 import { Menu, useContextMenu, type MenuEntry } from '../Menu'
@@ -43,16 +44,26 @@ export function OpenThreadMenu({
   )
 }
 
-/** The open thread's name, which opens its menu. */
+/** The open thread's or project's name after the mark of which it is, which opens its menu. */
 export function ThreadTitleMenu({ task, menu }: { task: Task; menu: () => MenuEntry[] }) {
+  useLanguage()
+  const project = isConversation(task)
   return (
     <Menu
-      label={task.title}
+      label={`${project ? t('Project') : t('Thread')}, ${task.title}`}
       align="start"
       items={menu}
       className="header-menu ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover [-webkit-app-region:no-drag]"
       icon={
         <>
+          {/* What it is, as the lists mark it. */}
+          <span className="inline-flex flex-none" data-kind-mark={project ? 'project' : 'thread'}>
+            {project ? (
+              <ProjectMark task={task} size={14} aria-hidden="true" />
+            ) : (
+              <ThreadGlyph size={14} aria-hidden="true" />
+            )}
+          </span>
           <span className="min-w-0 truncate">{task.title}</span>
           <ChevronDown size={14} className="flex-none" aria-hidden="true" />
         </>

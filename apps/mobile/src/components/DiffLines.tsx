@@ -1,8 +1,9 @@
 import { Fragment, useMemo, type ReactNode } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { CodeTokens, grammarFor, highlightLines } from './Code'
 import { font, radius, space, useTheme } from '../theme'
 import type { ChangedFile, DiffLine } from '../runtime/types'
+import { SidewaysScroll } from './SidewaysScroll'
 import { T } from './ui'
 import { useSay } from '../i18n'
 
@@ -118,12 +119,11 @@ export function DiffLines({
   )
   if (wrap) return <View style={{ backgroundColor: c.code, borderRadius: radius.row }}>{body}</View>
   return (
-    <ScrollView
-      horizontal
+    <SidewaysScroll
       showsHorizontalScrollIndicator={false}
       style={{ backgroundColor: c.code, borderRadius: radius.row }}
     >
       {body}
-    </ScrollView>
+    </SidewaysScroll>
   )
 }

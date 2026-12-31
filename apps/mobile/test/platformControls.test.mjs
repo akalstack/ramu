@@ -11449,6 +11449,7 @@ test('a message from another thread is an outlined bubble under its sender, fold
       'react-native': { Pressable: 'Pressable', View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) },
       './TranscriptRow': { RowTime: 'RowTime' },
       './ui': { T: 'T', tap: () => {} },
+      './ShowMore': { ShowMore: 'ShowMore' },
       './NativeMarkdown': { TextMarkContext: {} },
       react: {
         ...hookHarness().react,
@@ -11459,6 +11460,7 @@ test('a message from another thread is an outlined bubble under its sender, fold
     })
     return IncomingMessage({ label: 'Message from Plan', name: 'Plan', text: 'Rebased on main.', at: 1, ...props })
   }
+  const control = (tree) => nodes(tree).find((node) => node.type === 'ShowMore')
   const texts = (tree) => nodes(tree).map((node) => node.props?.children)
   const words = (tree) => nodes(tree).find((node) => node.type === 'Markdown').props.text
   let opened = 0
@@ -11473,28 +11475,28 @@ test('a message from another thread is an outlined bubble under its sender, fold
   assert.equal(opened, 1)
   assert.ok(nodes(short).some((node) => node.type === 'RowTime'))
   assert.ok(!texts(short).includes('Message from'))
-  assert.ok(!texts(short).includes('Show more'))
+  assert.equal(control(short), undefined)
   assert.equal(words(draw({ text: 'From "Plan" (thread 1a2b3c4d): start now' })), 'start now')
   // Ramu's own notice says what happened and keeps what the agent read behind Show more.
   const notice = draw({ text: 'Checks failed on main', read: 'Log…' })
-  assert.ok(texts(notice).includes('Show more'))
+  assert.equal(control(notice).props.open, false)
   assert.ok(!nodes(notice).some((node) => node.props?.text === 'Log…'))
   // Folded, it clips without holding the words' own height down, which is what says that they are long.
   const clips = (tree) => nodes(tree).find((node) => node.props?.style?.maxHeight)?.props.style
   const paragraphs = 'Move the save button beside the title.\n\nThe list below it stays where it is.'
   const cut = draw({ text: paragraphs }, false, 24 * 7)
   assert.deepEqual([clips(cut).maxHeight, clips(cut).overflow], [24 * 4, 'scroll'])
-  assert.ok(texts(cut).includes('Show more'))
+  assert.equal(control(cut).props.open, false)
   // Not measured yet, a long one has its control, and one line over the limit shows whole.
-  assert.ok(texts(draw({ text: 'word '.repeat(80) })).includes('Show more'))
+  assert.equal(control(draw({ text: 'word '.repeat(80) })).props.open, false)
   const near = draw({ text: paragraphs }, false, 24 * 5)
   assert.equal(clips(near), undefined)
-  assert.ok(!texts(near).includes('Show more'))
+  assert.equal(control(near), undefined)
   const whole = draw({ text: paragraphs }, true, 24 * 7)
   assert.equal(clips(whole), undefined)
-  assert.ok(texts(whole).includes('Show less'))
+  assert.equal(control(whole).props.open, true)
   const all = draw({ text: 'Checks failed on main', read: 'Log…' }, true)
-  assert.ok(texts(all).includes('Show less'))
+  assert.equal(control(all).props.open, true)
   assert.ok(nodes(all).some((node) => node.props?.text === 'Log…'))
   // How it came shows only when it changed a running turn.
   assert.ok(texts(draw({ steered: true })).includes('· Steered'))
@@ -22012,7 +22014,8 @@ const barParts = (tree) => {
   return {
     title,
     subtitle,
-    column: all.find((node) => [node.props?.children].flat().includes(title)),
+    // The title stands in its line, which also holds the mark of what the bar is of.
+    column: all.find((node) => [node.props?.children].flat().some((child) => child?.props?.children === title)),
     item: all.find((node) => node.type === 'Pressable' && node.props.style?.width),
     options: find(tree, 'StackScreen').props.options,
   }
@@ -22050,6 +22053,22 @@ test('the thread title and its line share the left edge and stay clear of one to
       assert.equal(subtitle.props.style.textAlign, 'left')
     }
   }
+})
+
+test('the bar says what it is of: a mark before the title, level with its first line, and its word aloud', () => {
+  const tree = barTree({ kind: { mark: 'mark', label: 'Project' } })
+  const { item, title } = barParts(tree)
+  assert.equal(item.props.accessibilityLabel, 'Project, A very long thread title that goes on')
+  const line = nodes(tree).find((node) => node.props?.mark === 'mark')
+  const drawn = line.type(line.props)
+  const [mark, words] = drawn.props.children
+  assert.equal(drawn.props.style.alignItems, 'flex-start')
+  assert.equal(mark.props.children, 'mark')
+  assert.equal(mark.props.style.height, title.props.style.lineHeight)
+  assert.equal(words.props.children, title)
+  // A bar of anything else has its title alone.
+  const plain = nodes(barTree({})).find((node) => node.props?.line)
+  assert.equal(plain.type(plain.props), plain.props.children)
 })
 
 test('larger text takes one title line and stops growing, so the bar holds both lines', () => {

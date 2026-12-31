@@ -79,6 +79,7 @@ function load(saved = { wrap: false }) {
         '@ramu/shared/chat/toolLanguage': toolLanguage,
         '../runtime/highlight': highlight,
         './Code': { CodeTokens: 'CodeTokens' },
+        './SidewaysScroll': { SidewaysScroll: 'SidewaysScroll' },
         '../theme': {
           font: numbers,
           radius: numbers,
@@ -296,10 +297,10 @@ test('code keeps its lines and scrolls sideways, sentences wrap, and a command n
     ask: { command: `echo ${sentence}`, fields: [] },
     output: { parts: [{ text: sentence }] },
   })
-  assert.ok(one(parts[0].tree, 'ScrollView')?.props.horizontal)
-  assert.equal(one(parts[1].tree, 'ScrollView'), undefined)
+  assert.ok(one(parts[0].tree, 'SidewaysScroll'))
+  assert.equal(one(parts[1].tree, 'SidewaysScroll'), undefined)
   const code = opened({ output: { parts: [{ text: 'const a = 1' }] } }).parts[0]
-  assert.ok(one(code.tree, 'ScrollView').props.directionalLockEnabled)
+  assert.ok(one(code.tree, 'SidewaysScroll').props.directionalLockEnabled)
 })
 
 test('a failure shows how it ended first, in plain colour, and its whole output still opens', () => {

@@ -534,6 +534,18 @@ function countItems(children: ReactNode): number {
   }, 0)
 }
 
+/** A bar's title with the mark of what it is of before it, level with the title's first line. */
+function TitleLine({ mark, line, children }: { mark?: ReactNode; line: number; children: ReactNode }) {
+  const { fontScale } = useWindowDimensions()
+  if (!mark) return children
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, width: '100%' }}>
+      <View style={{ height: line * Math.min(fontScale, BAR_TEXT_CAP), justifyContent: 'center' }}>{mark}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
+    </View>
+  )
+}
+
 /**
  * Compact native bars reserve an opaque surface so scrolling content stays below their controls.
  * Native large-title screens retain UIKit's scroll-edge transition.
@@ -555,6 +567,7 @@ export function Header({
   search = false,
   onTitlePress,
   solid = false,
+  kind,
 }: {
   title?: ReactNode
   /**
@@ -579,6 +592,8 @@ export function Header({
   search?: boolean
   /** What tapping the title opens, such as a thread's details; otherwise a long title is shown whole. */
   onTitlePress?: () => void
+  /** What this is of (a project, a thread): its mark before the title, and its word for a screen reader. */
+  kind?: { mark: ReactNode; label: string }
   /** A compact iOS bar with a leading title that ends at a plain edge: no scroll-edge effect over the content. */
   solid?: boolean
 }) {
@@ -595,6 +610,7 @@ export function Header({
   const routeKey = useRoute().key
   const label = typeof title === 'string' ? title : (name ?? '')
   keepScreenTitle(routeKey, name ?? label)
+  const spoken = kind ? `${kind.label}, ${label}` : label
   const close = () => goBackOrHome(router)
   const nativeItems = (children: ReactNode): ReactNode[] =>
     Children.toArray(children).flatMap<ReactNode>((child, index) => {
@@ -739,7 +755,7 @@ export function Header({
           <Stack.Toolbar.View hidesSharedBackground>
             <Pressable
               accessibilityRole={onTitlePress || typeof title === 'string' ? 'button' : undefined}
-              accessibilityLabel={typeof title === 'string' ? title : undefined}
+              accessibilityLabel={typeof title === 'string' ? spoken : undefined}
               onPress={onTitlePress ? onTitlePress : typeof title === 'string' ? () => Alert.alert(title) : undefined}
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, width: available }}
             >
@@ -747,15 +763,17 @@ export function Header({
               {/* Clipped to its own width, so nothing in either line can run under the trailing buttons. */}
               <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start', overflow: 'hidden' }}>
                 {typeof title === 'string' ? (
-                  <T
-                    size={font.control}
-                    weight="600"
-                    numberOfLines={titleLines}
-                    maxFontSizeMultiplier={BAR_TEXT_CAP}
-                    style={{ width: '100%', textAlign: 'left', lineHeight: Math.round(15 * textScale) }}
-                  >
-                    {title}
-                  </T>
+                  <TitleLine mark={kind?.mark} line={Math.round(15 * textScale)}>
+                    <T
+                      size={font.control}
+                      weight="600"
+                      numberOfLines={titleLines}
+                      maxFontSizeMultiplier={BAR_TEXT_CAP}
+                      style={{ width: '100%', textAlign: 'left', lineHeight: Math.round(15 * textScale) }}
+                    >
+                      {title}
+                    </T>
+                  </TitleLine>
                 ) : (
                   title
                 )}
@@ -798,11 +816,24 @@ export function Header({
                   accessibilityRole={onTitlePress ? 'button' : undefined}
                   disabled={!onTitlePress}
                   onPress={onTitlePress}
-                  style={{ alignItems: 'flex-start', maxWidth: 260 }}
+                  accessibilityLabel={kind ? spoken : undefined}
+                  // The line under the title shares out this width, so it is what the back button and the actions leave.
+                  style={{
+                    alignItems: 'flex-start',
+                    width: Math.max(48, Math.min(260, width - 32 - (back || modal ? 56 : 0) - countItems(right) * 48)),
+                  }}
                 >
-                  <T size={font.control} weight="600" numberOfLines={2} style={{ lineHeight: 16 }}>
-                    {title}
-                  </T>
+                  <TitleLine mark={kind?.mark} line={16}>
+                    <T
+                      size={font.control}
+                      weight="600"
+                      numberOfLines={2}
+                      maxFontSizeMultiplier={BAR_TEXT_CAP}
+                      style={{ lineHeight: 16 }}
+                    >
+                      {title}
+                    </T>
+                  </TitleLine>
                   {typeof subtitle === 'string' ? (
                     <T size={font.caption} tone="text2" numberOfLines={1}>
                       {subtitle}
@@ -942,17 +973,21 @@ export function Header({
           accessibilityRole={onTitlePress ? 'button' : undefined}
           disabled={!onTitlePress}
           onPress={onTitlePress}
+          accessibilityLabel={kind ? spoken : undefined}
           style={{ flex: 1, minWidth: 0, paddingHorizontal: leading ? 2 : space.xs, justifyContent: 'center' }}
         >
           {typeof title === 'string' ? (
-            <T
-              size={subtitle ? font.control : font.heading}
-              weight="600"
-              numberOfLines={subtitle ? 2 : 1}
-              style={subtitle ? { lineHeight: 16 } : undefined}
-            >
-              {title}
-            </T>
+            <TitleLine mark={kind?.mark} line={16}>
+              <T
+                size={subtitle ? font.control : font.heading}
+                weight="600"
+                numberOfLines={subtitle ? 2 : 1}
+                maxFontSizeMultiplier={kind ? BAR_TEXT_CAP : undefined}
+                style={subtitle ? { lineHeight: 16 } : undefined}
+              >
+                {title}
+              </T>
+            </TitleLine>
           ) : (
             title
           )}

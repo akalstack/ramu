@@ -7,7 +7,8 @@ import { t, useLanguage } from '../i18n'
 import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { INCOMING_BUBBLE_CLASS, SENT_MESSAGE_CLASS } from '../views/agent/styles'
 import { CardTime } from './CardTime'
-import { Folded, ShowMore } from './FoldedText'
+import { ShowMore } from '@/components/show-more'
+import { Folded } from './FoldedText'
 import { MarkdownText } from './MarkdownText'
 
 /** The lines a message shows before Show more. */

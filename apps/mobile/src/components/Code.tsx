@@ -1,5 +1,5 @@
-import { memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Text, View, type ScrollViewInstance } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Play } from '../icons'
 import { codeBlockLabel, dedentCode } from '@ramu/shared/workspace/codeLanguage'
@@ -12,6 +12,7 @@ import { useRememberedOpen } from './openRows'
 import { useFindLine } from './FindTarget'
 import { codeLineOf } from '../runtime/findPlace'
 import { TouchRow } from './TouchRow'
+import { SidewaysScroll } from './SidewaysScroll'
 import { SelectableText } from './SelectableText'
 import { FileIcon } from './FileIcon'
 import { useSay } from '../i18n'
@@ -188,11 +189,11 @@ export function CodeBlock({
   const found = useMemo(() => (find ? codeLineOf(source, find.query, find.nth) : null), [source, find])
   // A match past the lines shown opens the block.
   const collapsed = total > COLLAPSE_OVER && !expanded && !(found && found.line >= foldedLines)
-  useRowResize(collapsed)
+  useRowResize(collapsed, !collapsed, 'foot')
   const { ref: lineRef, measure: measureLine } = useFindLine(!!found, () =>
     found ? { top: found.line * codeLineHeight, height: codeLineHeight } : null,
   )
-  const sideways = useRef<ComponentRef<typeof ScrollView>>(null)
+  const sideways = useRef<ScrollViewInstance>(null)
   useEffect(() => {
     // A mono character is about 0.6 of its size, near enough to bring a word far along a line into view.
     if (found) sideways.current?.scrollTo({ x: Math.max(0, (found.column - 12) * codeSize * 0.6), animated: false })
@@ -272,9 +273,8 @@ export function CodeBlock({
         />
       </View>
       {/* Code never wraps: a long line scrolls sideways, keeping its indentation readable. */}
-      <ScrollView
+      <SidewaysScroll
         ref={sideways}
-        horizontal
         showsHorizontalScrollIndicator
         nestedScrollEnabled
         directionalLockEnabled
@@ -296,7 +296,7 @@ export function CodeBlock({
           ) : null}
           {code}
         </View>
-      </ScrollView>
+      </SidewaysScroll>
       {total > COLLAPSE_OVER ? (
         <TouchRow
           height={36}

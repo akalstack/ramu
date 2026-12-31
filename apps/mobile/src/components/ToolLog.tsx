@@ -30,6 +30,7 @@ import { readToolLog } from '../runtime/toolLog'
 import { highlightRead, highlightSections, type Token } from '../runtime/highlight'
 import { CodeTokens } from './Code'
 import { font, radius, space, TEXT_SCALE, useTheme } from '../theme'
+import { SidewaysScroll } from './SidewaysScroll'
 import { Segmented, Sheet, T, tap } from './ui'
 
 export type LogTab = 'output' | 'input'
@@ -176,8 +177,7 @@ function LogPart({
       {preview.prose ? (
         <View style={PART}>{text}</View>
       ) : (
-        <ScrollView
-          horizontal
+        <SidewaysScroll
           // Only a sideways pull on text wider than the box moves it, so the thread scrolls under a finger here too.
           directionalLockEnabled
           nestedScrollEnabled
@@ -191,7 +191,7 @@ function LogPart({
             </T>
           ) : null}
           {text}
-        </ScrollView>
+        </SidewaysScroll>
       )}
       {preview.cut ? (
         <ShowAll label={showAllLabel(preview, say)} hint={say('Show all of {0}', { 0: label })} onPress={onOpen} />

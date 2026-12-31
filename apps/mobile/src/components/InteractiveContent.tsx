@@ -31,6 +31,7 @@ import { Button, Card, IconButton, Row, Sheet, T } from './ui'
 import { useRememberedOpen } from './openRows'
 import InteractiveFrame from './InteractiveFrame'
 import { afterDismissals } from '../runtime/presentation'
+import { SidewaysScroll } from './SidewaysScroll'
 import { useRowResize } from './useRowResize'
 /** An action in the content menu, drawn as a settings row. */
 function ContentAction({ title, disabled, onPress }: Parameters<typeof Button>[0]) {
@@ -300,7 +301,7 @@ export function InteractiveDocumentCard({
     mode === 'code' ? (
       <View style={{ gap: 8 }}>
         {files.length > 1 && (
-          <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+          <SidewaysScroll contentContainerStyle={{ gap: 8 }}>
             {files.map((entry, index) => (
               <Button
                 size="sm"
@@ -311,7 +312,7 @@ export function InteractiveDocumentCard({
                 onPress={() => setFile(index)}
               />
             ))}
-          </ScrollView>
+          </SidewaysScroll>
         )}
         <T tone="text2">{source.path}</T>
         <ScrollView
@@ -655,7 +656,7 @@ export function InteractiveOlderVersion({
   const t = (text: string) => translate(store.language, text)
   const [open, setOpen] = useRememberedOpen(`version:${reference.id}:${reference.version}`)
   const [preview, setPreview] = useState<string | null>(null)
-  useRowResize(`${open}:${!!preview}`)
+  useRowResize(`${open}:${!!preview}`, open)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {

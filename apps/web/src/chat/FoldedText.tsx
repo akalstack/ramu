@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
-import { Button } from '@/components/desktop-button'
-import { ChevronDown } from '@/icons'
+import { ShowMore } from '@/components/show-more'
 import { ReferenceText } from './ChatReferences'
 import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { UNFOLD_EVENT } from './unfold'
-import { t as translate, useLanguage } from '../i18n'
+import { useLanguage } from '../i18n'
 
 /** Up to this many hidden lines show instead: the control under them would take as much room. */
 const SPARE_LINES = 1.5
@@ -15,22 +14,6 @@ const SPARE_LINES = 1.5
  */
 export const worthFolding = (height: number, lineHeight: number, lines: number) =>
   height > (lines + SPARE_LINES) * lineHeight + 1
-
-/** The control under folded words: it opens and closes them in place. */
-export function ShowMore({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      className="-ml-2 gap-1 self-start font-normal text-muted-foreground"
-      aria-expanded={open}
-      onClick={onToggle}
-    >
-      {open ? translate('Show less') : translate('Show more')}
-      <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
-    </Button>
-  )
-}
 
 /**
  * `children`, folded to their first lines when long, with Show more under them. All of it stays on the page, so finding

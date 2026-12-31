@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { phoneList } from './listHarness.mjs'
 
 const HOOK = fileURLToPath(new URL('../src/components/sendScroll.ts', import.meta.url))
+const ROW_RESIZE = fileURLToPath(new URL('../src/components/useRowResize.ts', import.meta.url))
+const HOLD_ROW = fileURLToPath(new URL('../src/components/holdRow.ts', import.meta.url))
 const BOX = 140
 const LINE = 20
 const SLACK = 26
@@ -22,6 +24,8 @@ async function chat(t, { rows: count = 30 } = {}) {
   const { h, React, View } = phone
   const { KeyboardAwareLegendList } = phone.load('@legendapp/list/keyboard')
   const { useSendScroll, FOLLOW_END_THRESHOLD } = phone.file(path.resolve(HOOK))
+  const { useRowResize, RowKey, HoldRowContext } = phone.file(ROW_RESIZE)
+  const { holdRow } = phone.file(HOLD_ROW)
   inset = phone.shared(BOX)
   const list = React.createRef()
   let send
@@ -31,17 +35,34 @@ async function chat(t, { rows: count = 30 } = {}) {
     height: at % 2 ? 300 : 60,
   }))
   let open = false
-  const Row = ({ item }) => h(View, { style: { height: item.height } })
+  // What a row opens in itself, which the list hears of from its layout alone.
+  const openers = new Map()
+  const nodes = new Map()
+  let control = 'foot'
+  const Row = ({ item }) => {
+    const [more, setMore] = React.useState(0)
+    openers.set(item.id, setMore)
+    useRowResize(more, more > 0, control)
+    return h(View, { ref: (node) => nodes.set(item.id, node), style: { height: item.height + more } })
+  }
+  const hold = (key, opens, from) =>
+    holdRow(
+      list.current,
+      rows.map((row) => row.id),
+      key,
+      opens,
+      from,
+    )
   function Screen() {
     const sentRows = React.useRef(0)
     sentRows.current = rows.filter((row) => row.kind === 'user').length
     send = useSendScroll(list, { inset, keyboardHeight: open ? KEYS : 0, keyboardSlack: SLACK }, sentRows)
-    return h(KeyboardAwareLegendList, {
+    const chatList = h(KeyboardAwareLegendList, {
       ref: list,
       data: rows,
       keyExtractor: (row) => row.id,
       getItemType: (row) => row.kind,
-      renderItem: ({ item }) => h(Row, { item }),
+      renderItem: ({ item }) => h(RowKey.Provider, { value: item.id }, h(Row, { item })),
       estimatedItemSize: 260,
       drawDistance: 400,
       keyboardOffset: SLACK,
@@ -58,6 +79,7 @@ async function chat(t, { rows: count = 30 } = {}) {
       contentContainerStyle: { padding: 16 },
       ListFooterComponent: h(View, { style: { height: 30 } }),
     })
+    return h(HoldRowContext.Provider, { value: hold }, chatList)
   }
   const draw = () => phone.render(h(Screen))
   await draw()
@@ -89,6 +111,11 @@ async function chat(t, { rows: count = 30 } = {}) {
       rows = next(rows)
       await draw()
     },
+    grow(id, by, from = 'foot') {
+      control = from
+      return phone.turn(() => openers.get(id)(by))
+    },
+    place: (id) => phone.place(nodes.get(id)),
     addSent: (height = 60) => at.change((all) => [...all, { id: `sent-${all.length}`, kind: 'user', height }]),
   }
   return at
@@ -172,4 +199,56 @@ test('without a send, the keyboard opens and closes with the end at the message 
   steady(await at.type())
   await at.phone.turn(() => void at.phone.keyboard.hide())
   steady(await at.frames(30))
+})
+
+/** Reads frame by frame where a row stands, from the first one after it changed. */
+async function standsStill(at, id, expected, what) {
+  for (let frame = 0; frame < 8; frame++) {
+    const place = at.place(id)
+    assert.deepEqual(place, expected, `${what}, frame ${frame}`)
+    assert.equal(at.place(`r${Number(id.slice(1)) + 1}`).top, place.top + place.height, `${what}: the row below it`)
+    await at.frames(1)
+  }
+}
+
+test('a row opened further up grows down from where it stands, also while a reply streams, and closes to there', async (t) => {
+  const at = await chat(t)
+  await at.readUp(3_000)
+  // A reply in the middle of the screen there.
+  const { top } = at.place('r17')
+  assert.ok(top > 0 && top < 500)
+  await at.grow('r17', 700)
+  await standsStill(at, 'r17', { top, height: 1_000 }, 'opened')
+  for (const streamed of [60, 120]) {
+    await at.change((all) => all.map((row, i) => (i === all.length - 1 ? { ...row, height: 300 + streamed } : row)))
+    await standsStill(at, 'r17', { top, height: 1_000 }, `a reply ${streamed} longer`)
+  }
+  // All lines of its code, then a tool row closed again by its heading.
+  await at.grow('r17', 2_400)
+  await standsStill(at, 'r17', { top, height: 2_700 }, 'its code opened')
+  await at.grow('r17', 0, 'head')
+  await standsStill(at, 'r17', { top, height: 300 }, 'closed by its heading')
+})
+
+test('a row closed from its foot leaves what comes after it, and the control pressed, where they stand', async (t) => {
+  const at = await chat(t)
+  await at.readUp(3_000)
+  await at.grow('r17', 2_400)
+  await at.frames(4)
+  // Down to its foot, where the control is.
+  await at.readUp(at.place('r18').top * -1 + 400)
+  const foot = at.place('r18').top
+  assert.equal(foot, 400)
+  await at.grow('r17', 0)
+  await standsStill(at, 'r17', { top: foot - 300, height: 300 }, 'closed')
+})
+
+test('a message opened at the end of the conversation stays where it was, to read on from there', async (t) => {
+  const at = await chat(t)
+  const { top } = at.place('r29')
+  await at.grow('r29', 900)
+  for (let frame = 0; frame < 8; frame++) {
+    assert.deepEqual(at.place('r29'), { top, height: 1_200 }, `frame ${frame}`)
+    await at.frames(1)
+  }
 })

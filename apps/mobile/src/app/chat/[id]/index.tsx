@@ -179,6 +179,9 @@ import {
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
+import { holdRow } from '../../../components/holdRow'
+import { HoldRowContext, RowKey, type HoldRow } from '../../../components/useRowResize'
+import { threadKind } from '../../../components/ThreadKindMark'
 import { hostStatusText, ThreadSubtitle } from '../../../components/ThreadSubtitle'
 import { OpeningThread } from '../../../components/OpeningThread'
 import { OnceOpen } from '../../../components/OnceOpen'
@@ -731,6 +734,10 @@ function ChatView({
   // the list stops following until they tap Scroll to latest or scroll back down themselves.
   const revealing = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (revealing.current && clearTimeout(revealing.current)), [])
+  const holdOpened = useCallback<HoldRow>(
+    (key, opens, control) => holdRow(scroll.current, shownKeys.current, key, opens, control),
+    [],
+  )
   const revealOpened = useCallback(
     (panel: ComponentRef<typeof View>) => {
       const reveal = () => {
@@ -1554,64 +1561,66 @@ function ChatView({
         : (item as TranscriptItem)
     const date = pending ? (item.id === pendingDate?.id ? pendingDate.date : undefined) : itemMeta.get(item.id)?.date
     const row = (
-      <TranscriptListRow
-        found={found?.id === item.id ? found.at : undefined}
-        mark={found?.id === item.id ? found.mark : undefined}
-        target={found?.id === item.id ? findTarget : undefined}
-        report={placement.report}
-        item={message}
-        chat={chat!}
-        date={date}
-        footer={itemMeta.get(item.id)?.footer}
-        follows={itemMeta.get(item.id)?.follows}
-        // The newest row of a running turn is live: reasoning streams, a tool keeps the height of the group it may become,
-        // a group's headline follows its latest call, and a reply fades in block by block.
-        streaming={
-          ['thinking', 'text', 'tool', 'tools', 'summary'].includes(item.kind) && rowsRunning && item === rows.at(-1)
-        }
-        fresh={fresh && message.kind !== 'user'}
-        waiting={
-          pending
-            ? !outboxDelivering(
-                pending,
-                reach,
-                computer?.access === 'viewer',
-                outboxBlocked(shown.outbox, pending, reach),
-              )
-            : undefined
-        }
-        userFooter={
-          steer ? (
-            <PendingSteerFooter
-              message={steer.message}
-              editing={queuedEdit.edit?.id === steer.message.id}
-              {...(steer.local || viewOnly || offline
-                ? {}
-                : {
-                    onSendNow: () => store.sendQueuedNow(chat!.id, steer.message.id),
-                    ...(steer.message.id === sendAllOn
-                      ? { onSendAll: () => store.sendAllQueued(chat!.id, 'send') }
-                      : {}),
-                    onEdit: () => queuedEdit.open(steer.message),
-                    onRelease: () => store.holdQueued(chat!.id, steer.message.id, false),
-                    onQueue: () => {
-                      releaseSteer(steers.current, steer.key)
-                      store.deferQueued(chat!.id, steer.message.id)
-                    },
-                    onCancel: () => {
-                      forgetSteer(steers.current, steer.key)
-                      store.removeQueued(chat!.id, steer.message.id)
-                    },
-                  })}
-            />
-          ) : item.kind === 'opening' ? (
-            <QueuedOpeningFooter />
-          ) : pending ? (
-            <OutboxFooter item={pending} computer={computer?.name ?? 'the host'} onEdit={editPending} />
-          ) : undefined
-        }
-        visibility={rowVisibility}
-      />
+      <RowKey.Provider value={key}>
+        <TranscriptListRow
+          found={found?.id === item.id ? found.at : undefined}
+          mark={found?.id === item.id ? found.mark : undefined}
+          target={found?.id === item.id ? findTarget : undefined}
+          report={placement.report}
+          item={message}
+          chat={chat!}
+          date={date}
+          footer={itemMeta.get(item.id)?.footer}
+          follows={itemMeta.get(item.id)?.follows}
+          // The newest row of a running turn is live: reasoning streams, a tool keeps the height of the group it may become,
+          // a group's headline follows its latest call, and a reply fades in block by block.
+          streaming={
+            ['thinking', 'text', 'tool', 'tools', 'summary'].includes(item.kind) && rowsRunning && item === rows.at(-1)
+          }
+          fresh={fresh && message.kind !== 'user'}
+          waiting={
+            pending
+              ? !outboxDelivering(
+                  pending,
+                  reach,
+                  computer?.access === 'viewer',
+                  outboxBlocked(shown.outbox, pending, reach),
+                )
+              : undefined
+          }
+          userFooter={
+            steer ? (
+              <PendingSteerFooter
+                message={steer.message}
+                editing={queuedEdit.edit?.id === steer.message.id}
+                {...(steer.local || viewOnly || offline
+                  ? {}
+                  : {
+                      onSendNow: () => store.sendQueuedNow(chat!.id, steer.message.id),
+                      ...(steer.message.id === sendAllOn
+                        ? { onSendAll: () => store.sendAllQueued(chat!.id, 'send') }
+                        : {}),
+                      onEdit: () => queuedEdit.open(steer.message),
+                      onRelease: () => store.holdQueued(chat!.id, steer.message.id, false),
+                      onQueue: () => {
+                        releaseSteer(steers.current, steer.key)
+                        store.deferQueued(chat!.id, steer.message.id)
+                      },
+                      onCancel: () => {
+                        forgetSteer(steers.current, steer.key)
+                        store.removeQueued(chat!.id, steer.message.id)
+                      },
+                    })}
+              />
+            ) : item.kind === 'opening' ? (
+              <QueuedOpeningFooter />
+            ) : pending ? (
+              <OutboxFooter item={pending} computer={computer?.name ?? 'the host'} onEdit={editPending} />
+            ) : undefined
+          }
+          visibility={rowVisibility}
+        />
+      </RowKey.Provider>
     )
     // A message sent from here rises into place, and its row, still the same view once the host's copy has its key,
     // finishes that rise instead of starting another.
@@ -2306,6 +2315,7 @@ function ChatView({
             back
             solid
             title={chat.title}
+            kind={threadKind(chat, tr)}
             subtitle={<ThreadSubtitle chat={chat} onThreads={openLed} />}
             onTitlePress={chat.pending ? undefined : () => setInfoOpen(true)}
             right={
@@ -2558,197 +2568,200 @@ function ChatView({
                     <RowGaps.Provider value={gaps}>
                       <ImageGalleryProvider items={listRows.map((row) => row.id)}>
                         <RevealOpened.Provider value={revealOpened}>
-                          <PageKeyboardLegendList
-                            key={`${chat.id}:${listTry}`}
-                            ref={scroll}
-                            // The list owns its insets: the thread's header keeps its own height above it, so the list starts
-                            // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
-                            // in view itself.
-                            contentInsetAdjustmentBehavior="never"
-                            automaticallyAdjustsScrollIndicatorInsets={false}
-                            scrollIndicatorInsets={{ top: 0, bottom: 0 }}
-                            contentInsetEndAdjustment={endInset}
-                            webEndInset={webEndInset}
-                            keyboardOffset={keyboardSlack}
-                            keyboardLiftBehavior="whenAtEnd"
-                            // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
-                            applyWorkaroundForContentInsetHitTestBug
-                            // A thread with no rows yet shows its first message while its agent waits to start, or how its conversation is loading.
-                            ListEmptyComponent={
-                              parked.data ? (
-                                <ParkedConversation
-                                  parked={parked.data}
-                                  chat={chat}
-                                  readOnly={viewer}
-                                  onSave={parked.edit}
-                                  onRemove={(index) => void parked.unqueue(index)}
-                                />
-                              ) : hostStart.data ? (
-                                <StartingBrief start={hostStart.data} chat={chat} onRetry={hostStart.retry} />
-                              ) : emptyChat ? (
-                                <ChatStartView />
-                              ) : body.over || body.state === 'rows' || body.state === 'start' ? null : (
-                                stated(body.state)
-                              )
-                            }
-                            ListHeaderComponent={
-                              <View style={{ gap: space.s, paddingBottom: space.m }}>
-                                {chat.branchNamingFallback ? (
-                                  <T size={font.caption} tone="text2">
-                                    {t.branchNamingFallback}
-                                  </T>
-                                ) : null}
-                                {hiddenTurns > 0 || earlierLeft ? (
-                                  <Button
-                                    kind="secondary"
-                                    size="sm"
-                                    title={tr('Show earlier turns')}
-                                    busy={readingEarlier}
-                                    onPress={() => {
-                                      tap()
-                                      showEarlier(true)
-                                    }}
-                                    style={{ alignSelf: 'center' }}
+                          <HoldRowContext.Provider value={holdOpened}>
+                            <PageKeyboardLegendList
+                              key={`${chat.id}:${listTry}`}
+                              ref={scroll}
+                              // The list owns its insets: the thread's header keeps its own height above it, so the list starts
+                              // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
+                              // in view itself.
+                              contentInsetAdjustmentBehavior="never"
+                              automaticallyAdjustsScrollIndicatorInsets={false}
+                              scrollIndicatorInsets={{ top: 0, bottom: 0 }}
+                              contentInsetEndAdjustment={endInset}
+                              webEndInset={webEndInset}
+                              keyboardOffset={keyboardSlack}
+                              keyboardLiftBehavior="whenAtEnd"
+                              // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
+                              applyWorkaroundForContentInsetHitTestBug
+                              // A thread with no rows yet shows its first message while its agent waits to start, or how its conversation is loading.
+                              ListEmptyComponent={
+                                parked.data ? (
+                                  <ParkedConversation
+                                    parked={parked.data}
+                                    chat={chat}
+                                    readOnly={viewer}
+                                    onSave={parked.edit}
+                                    onRemove={(index) => void parked.unqueue(index)}
                                   />
-                                ) : null}
-                              </View>
-                            }
-                            data={listRows}
-                            // The rows on their way also read these from the screen.
-                            extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}|${reach ?? ''}|${lasting}`}
-                            viewabilityConfig={contentViewability}
-                            onViewableItemsChanged={contentViewabilityChanged}
-                            // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
-                            maintainVisibleContentPosition
-                            // They come by themselves as the reader nears the top; a list only just opened is not read yet.
-                            onStartReached={() => {
-                              if (away && listReady) showEarlier(false)
-                            }}
-                            onStartReachedThreshold={1}
-                            keyExtractor={rowKey}
-                            renderItem={renderRow}
-                            // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
-                            // A message on its way is measured as the sent message it becomes.
-                            // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
-                            // moving it to another recycled container, which flashed the row as the group formed.
-                            getItemType={(item) =>
-                              item.kind === 'pending' || item.kind === 'steer'
-                                ? 'user'
-                                : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
-                                  ? 'work'
-                                  : // One event row becoming a run of several stays in its place too.
-                                    item.kind === 'updates'
-                                    ? 'note'
-                                    : item.kind === 'events'
-                                      ? item.family === 'started'
-                                        ? 'threads'
-                                        : 'note'
-                                      : item.kind
-                            }
-                            estimatedItemSize={260}
-                            drawDistance={400}
-                            // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
-                            {...(left && leftAt >= 0
-                              ? { initialScrollIndex: { index: leftAt, viewOffset: -left.into } }
-                              : { initialScrollAtEnd: true })}
-                            alignItemsAtEnd
-                            // Stuck to the end without motion while the reader is there: a new row, a row
-                            // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
-                            // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
-                            // at the end, or within a finger's nudge of it (2% of the view), so a reader a few points short of
-                            // the end, where a row's growth or the message box's new size left them, is still followed.
-                            // While finding, a running thread does not pull the reader back from the match.
-                            maintainScrollAtEnd={
-                              finding
-                                ? false
-                                : {
-                                    animated: false,
-                                    on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-                                  }
-                            }
-                            maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
-                            onReady={() => {
-                              if (left && leftAt >= 0) pillEvent({ type: 'move' })
-                              setListReady(true)
-                            }}
-                            ItemSeparatorComponent={RowSeparator}
-                            refreshControl={
-                              chat?.taskId ? (
-                                // A thread not started yet has no history to wait for: a pull reads its place again without spinning.
-                                <PullRefresh
-                                  refreshing={pulling && !parked.data && !hostStart.data}
-                                  onRefresh={pullToRefresh}
-                                />
-                              ) : undefined
-                            }
-                            style={{ flex: 1 }}
-                            contentContainerStyle={{ padding: space.l }}
-                            onScroll={(event) => {
-                              const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
-                              settleReveal()
-                              // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
-                              const gap = feedEndGap({
-                                os: Platform.OS,
-                                contentHeight: contentSize.height,
-                                viewportHeight: layoutMeasurement.height,
-                                scrollOffset: contentOffset.y,
-                                contentInsetBottom: contentInset?.bottom,
-                                endInset: endInset.get(),
-                                keyboardInset: keyboard.height ? Math.max(0, keyboard.height - keyboardSlack) : 0,
-                              })
-                              // The web preview reports no drag, so nothing there could end the hold on the pill.
-                              if (Platform.OS === 'web') pillEvent({ type: 'move' })
-                              pillEvent({ type: 'scroll', gap })
-                              endGap.current = gap
-                              viewportHeight.current = layoutMeasurement.height
-                            }}
-                            scrollEventThrottle={16}
-                            onScrollBeginDrag={() => {
-                              scrollBusy.set(true)
-                              pillEvent({ type: 'move' })
-                              // The reader has taken over: nothing moves them back to the match.
-                              placement.drag()
-                            }}
-                            onScrollEndDrag={(event) => {
-                              if (event.nativeEvent.velocity?.y) return
-                              scrollBusy.set(false)
-                              holdReading()
-                            }}
-                            onMomentumScrollEnd={() => {
-                              scrollBusy.set(false)
-                              holdReading()
-                            }}
-                            keyboardDismissMode="on-drag"
-                            keyboardShouldPersistTaps="handled"
-                            ListFooterComponent={
-                              // The running turn's status at its end, as on the desktop: a shimmering label that keeps its height, so
-                              // the chat does not move as the agent turns from a step to a reply and back.
-                              <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                                <WorkingLine
-                                  inline
-                                  clock={{
-                                    rows: rowVisibility,
-                                    id: clockRow && rowKey(clockRow),
-                                    since: clockRow?.running?.since,
-                                  }}
-                                  callShown={toolCalls === 'hidden'}
-                                  steps={
-                                    workLine !== undefined && clockRow?.id === workLine && clockRow.items.length
-                                      ? {
-                                          open: workOpen,
-                                          toggle: () => openRows.set(`summary:${workLine}`, !workOpen),
-                                        }
-                                      : undefined
-                                  }
-                                  rowButtons={rowButtons}
-                                  chat={chat}
-                                  // Only a message going out now: one in doubt or waiting for a host says so on its own row.
-                                  sending={going.length > 0}
-                                  starting={turnStarting}
-                                />
-                              </View>
-                            }
-                          />
+                                ) : hostStart.data ? (
+                                  <StartingBrief start={hostStart.data} chat={chat} onRetry={hostStart.retry} />
+                                ) : emptyChat ? (
+                                  <ChatStartView />
+                                ) : body.over || body.state === 'rows' || body.state === 'start' ? null : (
+                                  stated(body.state)
+                                )
+                              }
+                              ListHeaderComponent={
+                                <View style={{ gap: space.s, paddingBottom: space.m }}>
+                                  {chat.branchNamingFallback ? (
+                                    <T size={font.caption} tone="text2">
+                                      {t.branchNamingFallback}
+                                    </T>
+                                  ) : null}
+                                  {hiddenTurns > 0 || earlierLeft ? (
+                                    <Button
+                                      kind="secondary"
+                                      size="sm"
+                                      title={tr('Show earlier turns')}
+                                      busy={readingEarlier}
+                                      onPress={() => {
+                                        tap()
+                                        showEarlier(true)
+                                      }}
+                                      style={{ alignSelf: 'center' }}
+                                    />
+                                  ) : null}
+                                </View>
+                              }
+                              data={listRows}
+                              // The rows on their way also read these from the screen.
+                              extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}|${reach ?? ''}|${lasting}`}
+                              viewabilityConfig={contentViewability}
+                              onViewableItemsChanged={contentViewabilityChanged}
+                              // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
+                              maintainVisibleContentPosition
+                              // They come by themselves as the reader nears the top; a list only just opened is not read yet.
+                              onStartReached={() => {
+                                if (away && listReady) showEarlier(false)
+                              }}
+                              onStartReachedThreshold={1}
+                              keyExtractor={rowKey}
+                              renderItem={renderRow}
+                              // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
+                              // A message on its way is measured as the sent message it becomes.
+                              // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
+                              // moving it to another recycled container, which flashed the row as the group formed.
+                              getItemType={(item) =>
+                                item.kind === 'pending' || item.kind === 'steer'
+                                  ? 'user'
+                                  : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
+                                    ? 'work'
+                                    : // One event row becoming a run of several stays in its place too.
+                                      item.kind === 'updates'
+                                      ? 'note'
+                                      : item.kind === 'events'
+                                        ? item.family === 'started'
+                                          ? 'threads'
+                                          : 'note'
+                                        : item.kind
+                              }
+                              estimatedItemSize={260}
+                              drawDistance={400}
+                              // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
+                              {...(left && leftAt >= 0
+                                ? { initialScrollIndex: { index: leftAt, viewOffset: -left.into } }
+                                : { initialScrollAtEnd: true })}
+                              alignItemsAtEnd
+                              // Stuck to the end without motion while the reader is there: a new row, a row
+                              // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
+                              // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
+                              // at the end, or within a finger's nudge of it (2% of the view), so a reader a few points short of
+                              // the end, where a row's growth or the message box's new size left them, is still followed.
+                              // While finding, a running thread does not pull the reader back from the match.
+                              maintainScrollAtEnd={
+                                finding
+                                  ? false
+                                  : {
+                                      animated: false,
+                                      on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+                                    }
+                              }
+                              maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
+                              onReady={() => {
+                                if (left && leftAt >= 0) pillEvent({ type: 'move' })
+                                setListReady(true)
+                              }}
+                              ItemSeparatorComponent={RowSeparator}
+                              refreshControl={
+                                chat?.taskId ? (
+                                  // A thread not started yet has no history to wait for: a pull reads its place again without spinning.
+                                  <PullRefresh
+                                    refreshing={pulling && !parked.data && !hostStart.data}
+                                    onRefresh={pullToRefresh}
+                                  />
+                                ) : undefined
+                              }
+                              style={{ flex: 1 }}
+                              contentContainerStyle={{ padding: space.l }}
+                              onScroll={(event) => {
+                                const { contentOffset, contentSize, layoutMeasurement, contentInset } =
+                                  event.nativeEvent
+                                settleReveal()
+                                // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
+                                const gap = feedEndGap({
+                                  os: Platform.OS,
+                                  contentHeight: contentSize.height,
+                                  viewportHeight: layoutMeasurement.height,
+                                  scrollOffset: contentOffset.y,
+                                  contentInsetBottom: contentInset?.bottom,
+                                  endInset: endInset.get(),
+                                  keyboardInset: keyboard.height ? Math.max(0, keyboard.height - keyboardSlack) : 0,
+                                })
+                                // The web preview reports no drag, so nothing there could end the hold on the pill.
+                                if (Platform.OS === 'web') pillEvent({ type: 'move' })
+                                pillEvent({ type: 'scroll', gap })
+                                endGap.current = gap
+                                viewportHeight.current = layoutMeasurement.height
+                              }}
+                              scrollEventThrottle={16}
+                              onScrollBeginDrag={() => {
+                                scrollBusy.set(true)
+                                pillEvent({ type: 'move' })
+                                // The reader has taken over: nothing moves them back to the match.
+                                placement.drag()
+                              }}
+                              onScrollEndDrag={(event) => {
+                                if (event.nativeEvent.velocity?.y) return
+                                scrollBusy.set(false)
+                                holdReading()
+                              }}
+                              onMomentumScrollEnd={() => {
+                                scrollBusy.set(false)
+                                holdReading()
+                              }}
+                              keyboardDismissMode="on-drag"
+                              keyboardShouldPersistTaps="handled"
+                              ListFooterComponent={
+                                // The running turn's status at its end, as on the desktop: a shimmering label that keeps its height, so
+                                // the chat does not move as the agent turns from a step to a reply and back.
+                                <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
+                                  <WorkingLine
+                                    inline
+                                    clock={{
+                                      rows: rowVisibility,
+                                      id: clockRow && rowKey(clockRow),
+                                      since: clockRow?.running?.since,
+                                    }}
+                                    callShown={toolCalls === 'hidden'}
+                                    steps={
+                                      workLine !== undefined && clockRow?.id === workLine && clockRow.items.length
+                                        ? {
+                                            open: workOpen,
+                                            toggle: () => openRows.set(`summary:${workLine}`, !workOpen),
+                                          }
+                                        : undefined
+                                    }
+                                    rowButtons={rowButtons}
+                                    chat={chat}
+                                    // Only a message going out now: one in doubt or waiting for a host says so on its own row.
+                                    sending={going.length > 0}
+                                    starting={turnStarting}
+                                  />
+                                </View>
+                              }
+                            />
+                          </HoldRowContext.Provider>
                         </RevealOpened.Provider>
                       </ImageGalleryProvider>
                     </RowGaps.Provider>

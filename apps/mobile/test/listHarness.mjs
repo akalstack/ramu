@@ -512,6 +512,12 @@ export async function phoneList({ viewport = 800, keyboardHeight = 336, slack = 
     load,
     file,
     native,
+    /** Where a view stands from the top of the screen, and how high it is. */
+    place(node) {
+      let at = -native.offset
+      for (let each = node; each !== native.node; each = each.parentElement) at += top(each)
+      return { top: Math.round(at), height: height(node) }
+    },
     keyboard: {
       show: () => moveKeys(keyboardHeight),
       hide: () => moveKeys(0),

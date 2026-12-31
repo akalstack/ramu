@@ -30,11 +30,10 @@ test('catching up is a floating pill in that row, not a text strip over the list
   assert.match(sync, /accessibilityLiveRegion="polite"/)
 })
 
-test('the header never shows a status mark without its word', () => {
+test('the header leaves a word out when it does not fit, and still says it aloud', () => {
   const line = readFileSync(new URL('../src/components/ThreadSubtitle.tsx', import.meta.url), 'utf8')
-  const glyph = line.slice(line.indexOf('const headerGlyph'), line.indexOf('  return chat.projectId'))
-  assert.match(glyph, /<StatusGlyph/)
-  // Each mark is followed by its words: the threads it waits on, or its own state.
-  assert.match(glyph, /tr\(headerWaits\.text/)
-  assert.match(glyph, /tr\(rowStateWord\(headerStatus\)/)
+  // A state is the first to get the room, and the screen reader has it whatever the room.
+  assert.match(line, /<StatusGlyph[\s\S]*?word: `\$\{waits\} ·`[\s\S]*?rank: 0/)
+  assert.match(line, /<StatusGlyph[\s\S]*?word: `\$\{state\} ·`[\s\S]*?rank: 0/)
+  assert.equal(line.match(/label=\{\[\.\.\.spoken,/g).length, 2)
 })

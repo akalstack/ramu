@@ -337,7 +337,7 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
   // A layout effect, because the panel's size can arrive before the effect below has run.
   const opening = useRef(false)
   const shown = useRef(open)
-  useRowResize(open)
+  useRowResize(open, open, 'reveals')
   useLayoutEffect(() => {
     opening.current = open && !shown.current
     shown.current = open

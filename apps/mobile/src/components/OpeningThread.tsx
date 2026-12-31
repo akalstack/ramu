@@ -5,6 +5,7 @@ import { useSay } from '../i18n'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { useTheme } from '../theme'
 import { Header, HeaderButton, HeaderMenu, Screen } from './Screen'
+import { threadKind } from './ThreadKindMark'
 import { ThreadSubtitle } from './ThreadSubtitle'
 
 const later = () => {}
@@ -26,6 +27,7 @@ export function OpeningThread({ chat }: { chat: Chat }) {
         back
         solid
         title={chat.title}
+        kind={threadKind(chat, tr)}
         subtitle={<ThreadSubtitle chat={chat} onThreads={later} />}
         right={
           actions ? (
