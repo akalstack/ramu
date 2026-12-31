@@ -350,6 +350,7 @@ import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
 import { adoptSharedServers, askOwnerAboutCall } from './connectors/channels/ownerCalls'
 import { ASKER_PROVIDERS } from './agent/askerLimit'
+import { VoiceNotes } from './voice/voiceNotes'
 import { repositoryServer, type ReadableRepository } from './connectors/channels/repositoryTools'
 import { ACCESS_NOTICE } from '@ramu/shared/chatRepositories'
 import { chatClearedKey, ThreadClear } from './background/threadClear'
@@ -3552,6 +3553,12 @@ const channelBridge = new ChatBridge(
     },
   },
 )
+const voiceNotes = new VoiceNotes(
+  join(userData, 'voice-notes'),
+  (key, fallback) => workspace.getAppState(key, fallback),
+  (key, value) => workspace.setAppState(key, value),
+  () => send('channels:changed', null),
+)
 const channels = new ChannelService(
   channelBridge,
   (key, fallback) => workspace.getAppState(key, fallback),
@@ -3574,6 +3581,7 @@ const channels = new ChannelService(
   undefined,
   undefined,
   (name, bytes) => attachmentStore.save(name, bytes),
+  voiceNotes,
 )
 // People allowed before could have repositories read for them and now can't, so the owner hears it once, until it is read.
 if (workspace.getAppState<string | null>(ACCESS_NOTICE, null) === null)
@@ -3897,6 +3905,7 @@ const dispatcher = createDispatcher(
     remoteThreads,
     workSplits,
     channels,
+    voiceNotes,
     personServers: () => {
       const { policy } = getMcpConnector()
       return policy
@@ -3983,6 +3992,7 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   secretFiles.stop()
   await threads.stop()
   await channels.stop()
+  await voiceNotes.stop()
   // Capture after the scheduler drains, so a chat that finished during that wait is not resumed.
   if (!intentional) agents.prepareForRestart()
   reviews.stop()

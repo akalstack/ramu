@@ -43,6 +43,8 @@ export default defineConfig({
           cli: resolve(__dirname, '../server/src/cli.ts'),
           // Runs on its own thread, so the server loads it by path from beside its own code.
           readWorker: resolve(__dirname, '../server/src/agent/readWorker.ts'),
+          // Runs in a process of its own, loaded by path as well.
+          speechWorker: resolve(__dirname, '../server/src/voice/speechWorker.ts'),
         },
         // Packages in this app's `dependencies` stay external and ship in node_modules; everything else is bundled. So
         // only a package that needs its own files at runtime (native addons, binaries, .wasm, or modules that artifact

@@ -20014,6 +20014,7 @@ test('Chat apps on the phone gives each app a row with its state, and sets one u
       './SettingHighlight': { SettingHighlight: 'SettingHighlight' },
       './SettingRows': { Hint: 'Hint' },
       './LoadingLine': { LoadingLine: 'LoadingLine' },
+      './VoiceNotes': { VoiceNotes: 'VoiceNotes' },
       './ui': proxyUi(),
     })
     const shown = nodes(hooks.render(() => ChatApps({ hostId: 'h' })))
@@ -20037,6 +20038,56 @@ test('Chat apps on the phone gives each app a row with its state, and sets one u
   assert.ok(viewer[0].props.onPress, 'its settings can still be read')
   assert.equal(viewer[1].props.onPress, undefined)
   assert.equal(viewer[1].props.action, undefined)
+})
+
+test('Voice notes on the phone turns on, shows the download, and removes it only after asking', async () => {
+  const calls = [],
+    alerts = []
+  const shown = (status, canAdminister = true) => {
+    const hooks = hookHarness()
+    const { VoiceNotes } = load('components/VoiceNotes.tsx', 'ios', {
+      react: hooks.react,
+      'react-native': { Alert: { alert: (...alert) => alerts.push(alert) }, View: 'View' },
+      '@ramu/shared/voiceNotes': sharedModule('voiceNotes'),
+      '../i18n': fillingSay,
+      '../runtime/feedback': { failed() {} },
+      '../runtime/store': { useStore: () => ({ invoke: async (_host, ...call) => void calls.push(call) }) },
+      './SettingRows': { ChoiceRow: 'ChoiceRow', ToggleRow: 'ToggleRow' },
+      './ui': proxyUi(),
+    })
+    const all = nodes(
+      hooks.render(() =>
+        VoiceNotes({
+          hostId: 'h',
+          canAdminister,
+          status: { on: true, state: 'ready', total: 577_000_000, language: 'auto', ...status },
+        }),
+      ),
+    )
+    return {
+      toggle: all.find((node) => node.type === 'ToggleRow').props,
+      language: all.find((node) => node.type === 'ChoiceRow')?.props,
+      button: all.find((node) => node.props?.onPress)?.props,
+    }
+  }
+  const off = shown({ on: false, state: 'missing' })
+  assert.match(off.toggle.help, /Turning it on downloads 577 MB once\.$/)
+  assert.equal(off.language, undefined)
+  assert.equal(off.button, undefined)
+  off.toggle.onChange(true)
+  assert.match(shown({ state: 'downloading', received: 120_400_000 }).toggle.help, /Downloading, 120 of 577 MB$/)
+  assert.equal(shown({ state: 'missing', error: 'It stopped.' }).button.title, 'Try again')
+  const ready = shown({})
+  ready.language.onChange('id')
+  ready.button.onPress()
+  await settle()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['channels.voiceNotes', { on: true }],
+    ['channels.voiceNotes', { language: 'id' }],
+  ])
+  alerts[0][2][1].onPress()
+  assert.deepEqual(calls.at(-1), ['channels.voiceNotes.remove'])
+  assert.equal(shown({}, false).toggle.disabled, true)
 })
 
 test('managed skills stay off a view-only device, which may not read the learning library', async () => {
