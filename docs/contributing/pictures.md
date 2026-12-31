@@ -57,7 +57,15 @@ gh release create site-media-5 apps/site/public/media/film*.mp4 --verify-tag --p
 
 The tag has an empty commit of its own because publishing a release runs the packaging workflows found at its tag, and an early date because Homebrew's update takes the newest release by that date.
 
-`node scripts/showcase/store.mjs [folder]` puts a caption over each phone and tablet screen, at the sizes the App Store and Google Play take, and draws Google Play's feature graphic. It uploads nothing.
+## The stores
+
+`node scripts/showcase/store.mjs [folder]` puts a caption in English and Indonesian over each phone and tablet screen, at the sizes the App Store and Google Play take, and draws Google Play's feature graphic. It writes them to `store/<language>` in that folder and uploads nothing. The App Store's screens come from [the iPhone app](#the-iphone-app) and Google Play's from `capture.mjs`, so give each its own folder.
+
+A new version keeps the pictures of the one before it. `pnpm release:store-pictures` compares them and fails when the newest iOS version still has the live version's pictures. It needs `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` and `APPLE_API_KEY_P8`, the key itself.
+
+- **App Store:** `pnpm release:store-pictures upload <folder>/store` replaces the pictures of the newest iOS version. Each new picture is ready at Apple before an old one goes, and at the end the order and checksums are compared. If Apple's server fails partway, run it again: it removes what was left. Apple takes new pictures only before a version is submitted, so do this first; a version that waits for review has to be taken out of it and submitted again.
+- **TestFlight** shows testers the pictures of the version that is live in the App Store, so new ones appear there once their version is released.
+- **Google Play:** upload the phone pictures and the feature graphic by hand in the Play Console, under the store listing of each language.
 
 ## What runs
 
@@ -73,6 +81,25 @@ The story moves on when `capture.mjs` says so (`world.cue('receipts:finish')`), 
 
 ## The phone
 
-The phone pictures show the page for browsers at iPhone size. The iPhone app draws its own tab bar, glass and system font, so pictures for the App Store come from the iPhone app itself. A pull request's search field is hidden, because the page for browsers lays it over the buttons below.
+The phone pictures of `capture.mjs` show the page for browsers at iPhone size. The iPhone app draws its own tab bar, glass and system font. A pull request's search field is hidden, because the page for browsers lays it over the buttons below.
+
+### The iPhone app
+
+Pictures for the App Store come from the app itself, in the simulators of a 6.9-inch iPhone and a 13-inch iPad:
+
+```sh
+node scripts/showcase/device.mjs <simulator's id> phone some/folder    # or tablet
+```
+
+It sets the simulator's clock, language and look, prints the link that pairs the app, and then takes commands: `next` moves the story on, `shot <name>` takes a picture and `end` closes everything. Going from screen to screen is up to you.
+
+| After `next` | Take                                                                             |
+| ------------ | -------------------------------------------------------------------------------- |
+| Once         | `started`: the project                                                           |
+| Twice        | `project`, `answer` with the first choice ticked, `pull-request` and `artifact`  |
+| Three times  | `done`: the project, once its question is answered in the app                    |
+
+- On the iPad, first choose **Settings → Multitasking & Gestures → Full Screen Apps**, or a mark for resizing the window shows in the corner.
+- The app shows real time here. Wait with `done` until its message is older than the time it says the work took.
 
 Look through every picture, and the film's stills, before publishing it. Each should show only names from `story.mjs`. The scripts stop when a page shows the real name of your computer or your user.

@@ -128,6 +128,8 @@ The linter's `finish-args-flatpak-spawn-access` finding is expected; it needs Fl
 
 The phone app is built with Expo and EAS; see [its README](../../apps/mobile/README.md#development). `pnpm --filter @ramu/mobile export:ios` and `export:android` bundle the JavaScript for each platform without a native build, a quick check that the app still bundles.
 
+Before you submit an iOS version for review, run `pnpm release:store-pictures`. It fails when the version still shows the live version's pictures. If the app looks different by now, [take and upload new ones](pictures.md#the-stores), and replace Google Play's too: nothing checks those.
+
 ## Browser page
 
 `pnpm --filter @ramu/mobile build:browser` builds [Ramu in a browser](../security-model.md#ramu-in-a-browser) into `apps/mobile/dist/browser`: static files, their policy in `_headers`, and their hashes in `build.json`. The same commit gives the same files on macOS and Linux. After `pnpm build`, `pnpm test:browser-page` tries them against a throwaway host behind a recording tunnel; `BROWSERS=chromium,webkit,firefox` picks the browsers, which Playwright must have installed.
