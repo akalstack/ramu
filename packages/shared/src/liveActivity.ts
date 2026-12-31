@@ -1,4 +1,4 @@
-import type { LiveActivityThreadStatus, LiveActivityTone, MobileLiveActivityContent } from './api'
+import type { LiveActivityThreadStatus, LiveActivityTone, MobileLiveActivityContent, WorkingCounts } from './api'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import type { WorkClock } from './chat/turnPauses'
 
@@ -7,17 +7,21 @@ export const LIVE_ACTIVITY_STALE_MS = 10 * 60_000
 /** How long the finished activity stays on the Lock Screen: long enough to notice, not for the rest of the day. */
 export const LIVE_ACTIVITY_DONE_MS = 4 * 60_000
 
-const ATTENTION: readonly LiveActivityThreadStatus[] = ['approval', 'question', 'input', 'limit']
-/** Most urgent first: what the person must answer, then what broke, then what still runs, then what is over. */
-const URGENCY: readonly LiveActivityThreadStatus[] = [...ATTENTION, 'failed', 'working', 'done']
+const ATTENTION: readonly LiveActivityThreadStatus[] = ['approval', 'question', 'input']
+/** Nothing of these runs now, and they go on by themselves. */
+const HELD: readonly LiveActivityThreadStatus[] = ['limit', 'waiting']
+/** Most urgent first: what the person must answer, what broke, what runs, what waits, then what is over. */
+const URGENCY: readonly LiveActivityThreadStatus[] = [...ATTENTION, 'failed', 'working', ...HELD, 'done']
 
 const liveActivityNeedsPerson = (status: LiveActivityThreadStatus) => ATTENTION.includes(status)
 /** Whether a thread in this state keeps the stretch of work, and so the activity, going. */
 export const liveActivityOngoing = (status: LiveActivityThreadStatus) =>
-  status === 'working' || liveActivityNeedsPerson(status)
+  status === 'working' || HELD.includes(status) || liveActivityNeedsPerson(status)
 
-function tone(counts: { running: number; waiting: number; failed: number }): LiveActivityTone {
-  return counts.waiting ? 'attention' : counts.failed ? 'failed' : counts.running ? 'working' : 'done'
+function tone(counts: { running: number; held: number; waiting: number; failed: number }): LiveActivityTone {
+  if (counts.waiting) return 'attention'
+  if (counts.failed) return 'failed'
+  return counts.running > counts.held ? 'working' : counts.held ? 'waiting' : 'done'
 }
 
 /** Threads most urgent first; among threads in the same state the given order is kept. */
@@ -56,7 +60,8 @@ export function liveActivityContent(
   const count = (match: (status: LiveActivityThreadStatus) => boolean) =>
     threads.filter((thread) => match(thread.status)).length
   const counts = {
-    running: count((s) => s === 'working'),
+    running: count((s) => s === 'working' || HELD.includes(s)),
+    held: count((s) => HELD.includes(s)),
     waiting: count(liveActivityNeedsPerson),
     failed: count((s) => s === 'failed'),
     done: count((s) => s === 'done'),
@@ -66,6 +71,7 @@ export function liveActivityContent(
     MobileLiveActivityContent['need'] | undefined
   return {
     running: counts.running,
+    ...(counts.held ? { held: counts.held } : {}),
     waiting: counts.waiting,
     ...base,
     tone: tone(counts),
@@ -84,15 +90,21 @@ export function liveActivityContent(
 
 /** The content a host pushes: counts only, since a push travels through Apple and possibly Ramu Link. */
 export function liveActivityCountsContent(
-  counts: { running: number; needsInput: number },
+  counts: WorkingCounts,
   base: Pick<MobileLiveActivityContent, 'startedAt' | 'still' | 'updatedAt' | 'locale'>,
   ended: boolean,
 ): MobileLiveActivityContent {
   const shown = ended
-    ? { running: 0, waiting: 0, failed: 0 }
-    : { running: counts.running, waiting: counts.needsInput, failed: 0 }
+    ? { running: 0, held: 0, waiting: 0, failed: 0 }
+    : {
+        running: counts.running,
+        held: Math.min(counts.held ?? 0, counts.running),
+        waiting: counts.needsInput,
+        failed: 0,
+      }
   return {
     running: shown.running,
+    ...(shown.held ? { held: shown.held } : {}),
     waiting: shown.waiting,
     ...base,
     tone: tone(shown),

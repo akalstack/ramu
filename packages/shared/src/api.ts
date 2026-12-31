@@ -235,10 +235,22 @@ export interface BackgroundTerminalInfo {
   capabilities: { inspect: true; stop: boolean; forceStop: boolean; input: boolean }
 }
 
-/** Where one thread of the current stretch of work stands, as the Live Activity names it. */
-export type LiveActivityThreadStatus = 'working' | 'approval' | 'question' | 'limit' | 'input' | 'failed' | 'done'
-/** What draws the eye: someone is needed, something failed, work goes on, or all of it is over. */
-export type LiveActivityTone = 'attention' | 'failed' | 'working' | 'done'
+/** How many of a host's threads have a turn going and how many wait on the person. */
+export interface WorkingCounts {
+  running: number
+  needsInput: number
+  /** How many of `running` stand still, on room on the host or a usage limit; absent from older hosts. */
+  held?: number
+}
+
+/**
+ * Where one thread of the current stretch of work stands, as the Live Activity names it. `limit` and `waiting` go on by
+ * themselves; the rest but `working`, `failed` and `done` need the person.
+ */
+export type LiveActivityThreadStatus =
+  'working' | 'waiting' | 'approval' | 'question' | 'limit' | 'input' | 'failed' | 'done'
+/** What draws the eye: someone is needed, something failed, work goes on, all of it waits, or it is over. */
+export type LiveActivityTone = 'attention' | 'failed' | 'working' | 'waiting' | 'done'
 
 /**
  * What the phone's work Live Activity shows. Never prompts, paths, host names or credentials. `rows` holds thread
@@ -246,7 +258,10 @@ export type LiveActivityTone = 'attention' | 'failed' | 'working' | 'done'
  * carry counts only.
  */
 export interface MobileLiveActivityContent {
+  /** Threads under way; `held` of them wait and go on by themselves. */
   running: number
+  held?: number
+  /** Threads waiting on the person. */
   waiting: number
   startedAt: number
   /** How long the work has gone on ("14m 37s"), while all of it waits and its time stands still. */
@@ -255,7 +270,7 @@ export interface MobileLiveActivityContent {
   locale: 'en' | 'id'
   tone: LiveActivityTone
   /** What the most urgent waiting thread needs, while `tone` is `attention`. */
-  need?: 'approval' | 'question' | 'limit' | 'input'
+  need?: 'approval' | 'question' | 'input'
   failed?: number
   done?: number
   /** Up to three threads of this stretch, the most urgent first. */
@@ -1222,7 +1237,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Quits and reopens the desktop app; the background service keeps running. */
   'app.relaunch'(): void
   /** Chats working or waiting for the user. */
-  'agent.counts'(): { running: number; needsInput: number }
+  'agent.counts'(): WorkingCounts
   /** Notices waiting on a person, shared by every device paired with this computer. */
   'notices.list'(): import('./chat/notices').NeedsYouNotice[]
   'notices.dismiss'(id: string): void

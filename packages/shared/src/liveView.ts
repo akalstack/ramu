@@ -1,3 +1,5 @@
+import { threadStanding } from './chat/threadStatus'
+
 // A live view watches one thread's Browser, Computer or test device from wherever the person puts it. It adds no authority.
 
 export type LiveSurface = { kind: 'computer' } | { kind: 'device' } | { kind: 'browser'; tabId: string; host: boolean }
@@ -90,12 +92,15 @@ export function liveSurface(
 }
 
 /** The view's state line, in words, so a glance says whether the agent needs the person. */
-export function liveState(status: string | undefined): 'needs-you' | 'working' | 'finished' | 'failed' | 'idle' {
-  if (status === 'needs-input') return 'needs-you'
-  if (status === 'running') return 'working'
-  if (status === 'failed') return 'failed'
-  if (status === 'ready-for-review') return 'finished'
-  return 'idle'
+export function liveState(
+  task: Parameters<typeof threadStanding>[0] | undefined,
+  goal?: Parameters<typeof threadStanding>[1],
+): 'needs-you' | 'working' | 'waiting' | 'finished' | 'failed' | 'idle' {
+  if (!task) return 'idle'
+  if (task.status === 'failed') return 'failed'
+  const standing = threadStanding(task, goal)
+  if (standing === 'needs-you' || standing === 'working' || standing === 'waiting') return standing
+  return task.status === 'ready-for-review' ? 'finished' : 'idle'
 }
 
 /**

@@ -392,6 +392,13 @@ export function useWorkspacesOf(hosts: readonly string[]): (WorkspaceApi | null)
   return useMemo(() => (key ? key.split('\n') : []).map((host) => published.get(host)), [key, version])
 }
 
+/** What `select` reads across hosts' stores, drawn again only when that changes: return a primitive. */
+export function useWorkspacesSelect<T extends string | number | boolean>(
+  select: (storeOf: (host: string) => WorkspaceApi | null) => T,
+): T {
+  return useSyncExternalStore(subscribePublished, () => select((host) => published.get(host)))
+}
+
 /** What the shell needs from a host's store, so the one shell can follow whichever host is on screen. */
 interface HostShell {
   api: WorkspaceApi

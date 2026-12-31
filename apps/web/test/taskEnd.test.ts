@@ -75,9 +75,11 @@ it('leaves unread to the title: a finished result not yet viewed draws no icon',
   expect(stateOf(firstLine(task(), { unread: true }))).toBeUndefined()
 })
 
-it('draws a thread waiting its turn in the running colour, softened, and one that ended in grey', () => {
+it('draws a waiting thread with a grey clock and how long it has waited, never in the colour of work', () => {
   const held = end(task({ hold: { kind: 'room', host: 'mac', why: 'memory', position: 1, since: 1 } }))
-  expect(held).toMatch(/task-time[^"]*text-\(--run\) opacity-70[^>]*>Waiting · \{2\}</)
+  expect(held).toMatch(/task-time[^"]*text-muted-foreground[^>]*>Waiting for memory · \d+h/)
+  expect(stateOf(firstLine(task({ waitingUntil: 5 })))).toBe('held')
+  expect(held).not.toContain('--run')
   const stopped = end(task({ executionState: 'stopped' }))
   expect(stopped).toMatch(/task-time[^"]*text-muted-foreground/)
   expect(stopped).not.toContain('--run')
@@ -103,17 +105,15 @@ it('does not read a blocked goal as Needs you', () => {
   expect(stateOf(html)).not.toBe('needs-you')
 })
 
-it('says a thread waiting on threads at work with the working mark, never with a menu’s three dots', () => {
-  const svg = (html: string) => html.slice(html.indexOf('<svg'), html.indexOf('</svg>'))
+it('says a thread waiting on threads at work with the clock of a wait, never the mark of work', () => {
   const waits = firstLine(
     task({
       waitsOn: { threadId: 'a' },
       waitingOn: [{ threadId: 'a', title: 'Docs', state: 'working' }],
     } as Partial<Task>),
   )
-  expect(stateOf(waits)).toBe('running')
-  expect(svg(waits)).toBe(svg(firstLine(task({ status: 'running' }))))
-  // Only its name tells the two apart.
+  expect(stateOf(waits)).toBe('held')
+  expect(waits).not.toContain('--run')
   expect(waits).toMatch(/task-mark.*aria-label="Waiting on \{0\}"/)
 })
 

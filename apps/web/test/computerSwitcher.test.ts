@@ -16,6 +16,12 @@ vi.mock('react', async (original) => ({
     return snapshot()
   },
 }))
+vi.mock('../src/workspace/hostWork', () => ({
+  useHostWork: (computers: { id: string; running?: number }[]) => (id: string) => ({
+    working: computers.find((computer) => computer.id === id)?.running ?? 0,
+    waiting: 0,
+  }),
+}))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/ipc', () => ({ invoke: state.invoke, ramu: { on: vi.fn() } }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))

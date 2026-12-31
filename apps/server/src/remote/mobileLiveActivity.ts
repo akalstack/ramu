@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createPrivateKey, sign } from 'node:crypto'
 import { connect, constants } from 'node:http2'
-import type { MobileLiveActivityRegistration } from '@ramu/shared/api'
+import type { MobileLiveActivityRegistration, WorkingCounts } from '@ramu/shared/api'
 import type { WorkClock } from '@ramu/shared/chat/turnPauses'
 import {
   LIVE_ACTIVITY_DONE_MS,
@@ -18,9 +18,7 @@ import {
 } from '@ramu/shared/ramuLink'
 
 /** What a host's threads are doing, with the turn clocks of the ones at work. */
-interface WorkCounts {
-  running: number
-  needsInput: number
+interface WorkCounts extends WorkingCounts {
   clocks?: WorkClock[]
 }
 
@@ -292,6 +290,7 @@ export class MobileLiveActivities {
       const normalized = {
         running: bounded(counts.running),
         needsInput: bounded(counts.needsInput),
+        held: bounded(counts.held ?? 0),
         clocks: counts.clocks,
       }
       const working = normalized.running + normalized.needsInput > 0
@@ -304,6 +303,7 @@ export class MobileLiveActivities {
       const signature = JSON.stringify([
         normalized.running,
         normalized.needsInput,
+        normalized.held,
         liveActivityClock(normalized.clocks ?? [], 0),
       ])
       for (const r of [...this.registrations]) {

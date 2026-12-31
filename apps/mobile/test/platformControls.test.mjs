@@ -539,7 +539,15 @@ function load(file, os, given = {}, globals = {}) {
           ToolLogSheet: 'ToolLogSheet',
           toolLogParts: ({ failed }) => [{ type: 'LogPart', props: { failed } }],
         }
-      if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
+      if (
+        [
+          '@ramu/shared/workGroups',
+          '@ramu/shared/chat/threadBoard',
+          '@ramu/shared/resources',
+          '@ramu/shared/providers/presetOrder',
+        ].includes(id)
+      )
+        return sharedModule(id.slice('@ramu/shared/'.length))
       // A chat row's preview line as the app builds it; the text it previews is taken as already plain.
       if (id === '@ramu/shared/chat/lastMessagePreview')
         return load(
@@ -9336,7 +9344,7 @@ for (const os of ['ios', 'android']) {
       '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value, delay) => (delay === 0 ? value : null) },
       '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os, {
         '../workspaceDefaults': workspaceDefaults,
-        '../i18n': { ordinal: (position) => ({ ordinal: position }) },
+        './threadStatus': status,
       }),
       '@ramu/shared/tokens': load('../../../packages/shared/src/tokens.ts', os),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
@@ -9475,14 +9483,16 @@ for (const os of ['ios', 'android']) {
     assert.equal(clocks(queued())[0].props.tone, 'text2')
     host = 'online'
     // A turn just sent reads as work; one that has waited for room a while says so.
-    const waits = (since) =>
-      nodes(
+    const waits = (since) => {
+      const row = nodes(
         ChatRow({
           chat: { ...chat, inputSummary: undefined, hold: { kind: 'room', host: 'mac', next: true, since } },
         }),
-      ).find((node) => node.type === 'StatusGlyph').props.status
-    assert.equal(waits(Date.now()), 'running')
-    assert.equal(waits(Date.now() - 60_000), 'idle')
+      )
+      return [row.some((node) => node.type === 'StatusGlyph'), row.some((node) => node.type === 'Clock')]
+    }
+    assert.deepEqual(waits(Date.now()), [true, false])
+    assert.deepEqual(waits(Date.now() - 60_000), [false, true])
     host = 'offline'
     tree = ChatRow({ chat })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Offline · last-known activity/)
@@ -9747,8 +9757,8 @@ for (const os of ['ios', 'android']) {
     assert.ok(!nodes(tree).some((node) => node.type === 'SummaryLine'))
     assert.ok(says('Approval'))
     threads = []
-    // Waiting on threads it started, the row says it with the waiting mark alone, as the desktop does: VoiceOver reads
-    // the words that name them, and the row opens the thread. One that needs the person or failed says it in words.
+    // Waiting on threads it started, the row names them in grey under a clock, as the desktop does. One that needs the
+    // person or failed says it in its colour.
     const waiting = {
       ...placed,
       inputSummary: undefined,
@@ -9756,16 +9766,19 @@ for (const os of ['ios', 'android']) {
       lastMessagePreview: { by: 'agent', text: 'Started two threads.' },
     }
     const waitWords = (text) => nodes(tree).find((node) => node.type === 'T' && node.props.children === text)
-    const glyph = () => nodes(tree).find((node) => node.type === 'StatusGlyph')?.props
+    const stateMarks = () =>
+      nodes(tree)
+        .map((node) => node.type)
+        .filter((type) => type === 'StatusGlyph' || type === 'Clock')
     tree = ChatRow({
       chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Plugins index', state: 'working' }] },
       inChats: true,
     })
-    assert.equal(waitWords('Waiting on Plugins index'), undefined)
+    assert.equal(waitWords('Waiting on Plugins index').props.tone, 'text2')
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on Plugins index/)
     assert.ok(!says('Started two threads.') && !says('Waiting on another thread'))
-    // The working mark, as on the desktop: three dots only ever mean a menu.
-    assert.deepEqual([glyph().status, glyph().held], ['running', false])
+    // Never the mark of work, nor three dots, which only ever mean a menu.
+    assert.deepEqual(stateMarks(), ['Clock'])
     tree = ChatRow({
       chat: {
         ...waiting,
@@ -9776,7 +9789,7 @@ for (const os of ['ios', 'android']) {
       },
       inChats: true,
     })
-    assert.equal(waitWords('2 threads working'), undefined)
+    assert.equal(waitWords('2 threads working').props.tone, 'text2')
     assert.match(find(tree, 'Row').props.accessibilityLabel, /2 threads working/)
     // Every thread it waited on ended without reporting yet: the row no longer says it waits.
     tree = ChatRow({
@@ -9809,10 +9822,10 @@ for (const os of ['ios', 'android']) {
     )
     tree = ChatRow({ chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Tests', state: 'failed' }] } })
     assert.equal(waitWords('Tests failed')?.props.tone, 'bad')
-    assert.equal(glyph().status, 'failed')
-    // A host that sends no list still says it with the mark, and VoiceOver reads the plain words.
+    assert.equal(nodes(tree).find((node) => node.type === 'StatusGlyph').props.status, 'failed')
+    // A host that sends no list still says what it waits on, only without a name.
     tree = ChatRow({ chat: waiting, inChats: true })
-    assert.ok(!says('Waiting on another thread'))
+    assert.equal(waitWords('Waiting on another thread').props.tone, 'text2')
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on another thread/)
   })
 }

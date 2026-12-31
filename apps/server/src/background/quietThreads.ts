@@ -48,7 +48,8 @@ export interface QuietWaits {
 /**
  * Tells a thread that started another when that one goes quiet: it is mid-turn and has recorded nothing for a long
  * while, or it waits at a usage limit with nothing to fall back to. Without this the starting thread waits for a report
- * that may be hours away. Only the starting thread hears, once per stall; nothing here asks anything of the person.
+ * that may be hours away. Only the starting thread hears, once per stall, and not while it is at a usage limit itself;
+ * nothing here asks anything of the person.
  */
 export class QuietThreads {
   waits?: QuietWaits
@@ -100,6 +101,8 @@ export class QuietThreads {
     if (['failed', 'stopped'].includes(source.state)) return
     const starter = this.workspace.getTask(source.taskId)
     if (starter.doneAt || starter.status === 'archived') return
+    // At a usage limit itself, a turn to read this would only fail. It hears once it can run, if this is still so then.
+    if (this.agents.providerWait(source.id) || this.agents.startLimit(source.settings, source.taskId)) return
 
     const { title } = this.workspace.getTask(taskId)
     const minutes = Math.round(found.forMs / MINUTE)

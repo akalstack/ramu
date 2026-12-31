@@ -1,3 +1,4 @@
+import { WAIT_SHOW_DELAY_MS } from '@ramu/shared/chat/delayedStatus'
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { streamTurns } from './agent/streamShare'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
@@ -826,7 +827,11 @@ const threadRowsChanged = () => send('workspace:changed', { scope: 'threads' })
 const holdsMoved = () => {
   agents.holdsChanged()
   threadRowsChanged()
+  // A wait only just begun still reads as work, so the lists are read once more when it is worth saying.
+  clearTimeout(waitSaid)
+  waitSaid = setTimeout(threadRowsChanged, WAIT_SHOW_DELAY_MS + 100).unref()
 }
+let waitSaid: NodeJS.Timeout | undefined
 const newInstall = !existsSync(join(userData, 'ramu.db'))
 const db = (() => {
   const failure = startFailurePath(userData)

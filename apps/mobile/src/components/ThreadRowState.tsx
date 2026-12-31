@@ -1,5 +1,5 @@
 import { threadTime } from '@ramu/shared/doneThreads'
-import { rowEmphasis, rowStateWord, showsStateWord, threadRowState } from '@ramu/shared/chat/threadRowFact'
+import { rowEmphasis, rowStateWords, showsStateWord, threadRowState } from '@ramu/shared/chat/threadRowFact'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadStatus, turnWait, WORKING_STATUS } from '@ramu/shared/chat/threadStatus'
 import { waitDelay } from '@ramu/shared/chat/delayedStatus'
@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { ago, useSay, useT, type Strings } from '../i18n'
 import { Check, CircleHelp, Clock, GitPullRequest } from '../icons'
+import { momentText } from '../runtime/momentText'
 import { rowGoal } from '../runtime/rowGoal'
 import { useDelayedStatus } from '../runtime/useDelayedStatus'
 import type { Chat } from '../runtime/types'
@@ -19,9 +20,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { T } from './ui'
 
 /** A row's colour by how it reads (`rowEmphasis`), the same on its mark, its time and its word. */
-const EMPHASIS_TONE = { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
-/** Waiting its turn is not done, so it keeps the running colour, drawn softer than work under way. */
-const HELD_OPACITY = 0.7
+const EMPHASIS_TONE = { ongoing: 'accent', held: 'text2', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
 
 /** Each status's word on the detail line, and the full phrase VoiceOver reads. */
 const SHORT = {
@@ -30,7 +29,6 @@ const SHORT = {
   'turn-limit': ['threadTurnLimit', 'threadTurnLimitFull'],
   approval: ['threadApproval', 'threadApprovalFull'],
   input: ['threadInput', 'threadInputFull'],
-  limit: ['threadLimit', 'threadLimitFull'],
   failed: ['threadFailed', 'threadFailedFull'],
   stopped: ['threadStopped', 'threadStoppedFull'],
   finished: ['threadFinished', 'threadFinishedFull'],
@@ -52,13 +50,21 @@ export function useThreadRowState(chat: Chat, { unread, done }: { unread: boolea
         : threadStatus(chat, unread && (chat.status === 'idle' || chat.status === 'ready-for-review'), rowGoal(chat))
   // While its agent waits on threads still at work it names them or counts them, in the colour of what they ask.
   const waits = status ? waitedThreadsLine(threadLifecycle(chat, rowGoal(chat)).waiting, chat.waitingOn) : null
-  // A wait for the host names what it waits for and its place in line, so it is worded from its values.
+  const now = useMinute(status && (status.since ?? status.until))
+  // A wait names what it waits for and until when or for how long, so it is worded from its values.
   const [shortText, fullText] = !status
     ? []
     : waits
       ? [say(waits.text, waits.values), say(waits.text, waits.values)]
-      : status.kind === 'waiting' || status.kind === 'checks' || status.kind === 'paused' || status.kind === 'blocked'
-        ? [say(rowStateWord(status), status.values), say(status.full, status.values)]
+      : status.kind === 'waiting' ||
+          status.kind === 'limit' ||
+          status.kind === 'checks' ||
+          status.kind === 'paused' ||
+          status.kind === 'blocked'
+        ? [
+            rowStateWords(status, say, momentText, now),
+            status.kind === 'limit' ? rowStateWords(status, say, momentText, now) : say(status.full, status.values),
+          ]
         : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
   const working = status?.kind === 'working' || status?.kind === 'goal'
   const emphasis = chat.pending ? 'quiet' : rowEmphasis(status, waits)
@@ -72,11 +78,21 @@ export function useThreadRowState(chat: Chat, { unread, done }: { unread: boolea
     emphasis,
     // A blocked goal asks nothing, so it is not emphasised, but its word is amber as in the thread.
     tone: status?.kind === 'blocked' ? 'need' : EMPHASIS_TONE[emphasis],
-    /** Waiting its turn: the running colour, softened. */
-    soft: emphasis === 'held' ? { opacity: HELD_OPACITY } : null,
     // What the row's state icon says, as on the desktop; unread is the title's weight, never this icon.
     mark: chat.pending ? null : threadRowState({ status, waits, pullRequest: chat.pullRequest, done }),
   }
+}
+
+/** The time now, moving by the minute while a row says how long it has waited or until when. */
+function useMinute(moment: number | null | undefined): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!moment) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [moment])
+  return now
 }
 
 type ThreadRowState = ReturnType<typeof useThreadRowState>
@@ -107,16 +123,9 @@ export function ThreadRowMark({
     )
   const pull = mark === 'checks-failed' || mark === 'checks-running'
   if (!mark || (hidePull && pull)) return null
-  if (mark === 'running' || mark === 'failed' || mark === 'held')
-    return (
-      <StatusGlyph
-        status={mark === 'held' ? 'idle' : mark}
-        held={mark === 'held'}
-        goal={status?.kind === 'goal'}
-        label={fullText ?? say('Agent working')}
-      />
-    )
-  const GlyphIcon = mark === 'needs-you' ? CircleHelp : pull ? GitPullRequest : Check
+  if (mark === 'running' || mark === 'failed')
+    return <StatusGlyph status={mark} goal={status?.kind === 'goal'} label={fullText ?? say('Agent working')} />
+  const GlyphIcon = mark === 'needs-you' ? CircleHelp : mark === 'held' ? Clock : pull ? GitPullRequest : Check
   return (
     <View
       accessible
@@ -124,11 +133,13 @@ export function ThreadRowMark({
       accessibilityLabel={
         mark === 'needs-you'
           ? (fullText ?? say('Needs you'))
-          : mark === 'checks-failed'
-            ? say('Checks failed')
-            : mark === 'checks-running'
-              ? say('Checks running')
-              : say('Done')
+          : mark === 'held'
+            ? (fullText ?? say('Waiting'))
+            : mark === 'checks-failed'
+              ? say('Checks failed')
+              : mark === 'checks-running'
+                ? say('Checks running')
+                : say('Done')
       }
       style={mark === 'done' ? { opacity: 0.55 } : null}
     >
@@ -144,7 +155,7 @@ export function ThreadRowMark({
 /** A thread at work says how long its turn has run; every other one says when it last moved. */
 export function ThreadRowTime({
   chat,
-  state: { working, status, tone, soft },
+  state: { working, status, tone },
   online,
 }: {
   chat: Chat
@@ -157,7 +168,7 @@ export function ThreadRowTime({
       <RunTime startedAt={chat.turnStartedAt} paused={chat.turnPaused} tone={tone} goal={status?.kind === 'goal'} />
     ) : null
   return (
-    <T size={font.caption} tone={tone} style={[{ fontVariant: ['tabular-nums'] }, soft]}>
+    <T size={font.caption} tone={tone} style={{ fontVariant: ['tabular-nums'] }}>
       {ago(threadTime(chat))}
     </T>
   )

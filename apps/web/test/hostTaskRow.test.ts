@@ -86,6 +86,7 @@ vi.mock('../src/Menu', () => ({
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
+  WaitWords: ({ status }: { status: { short: string } }) => status.short,
   useStateIconIsPullRequest: () => false,
   TaskEnd: ({ children }: { children: (end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode }) => {
     const time = createElement('span', { key: 'time', className: 'task-time' }, 'time')
@@ -375,7 +376,7 @@ it('reads a row’s second line as project or chat app · host, then its branch,
   expect(html).not.toContain('No project')
 })
 
-it('leaves a thread waiting its turn or on another to its mark, keeping its branch on the line', () => {
+it('says in grey what a thread waits for, keeping its branch on the line', () => {
   const branch = 'feat/payments-v2'
   for (const [name, extra] of [
     ['waiting on a thread', { executionState: undefined, waitsOn: { threadId: 'x', title: 'A long title' } }],
@@ -384,9 +385,9 @@ it('leaves a thread waiting its turn or on another to its mark, keeping its bran
     const html = renderToStaticMarkup(
       TaskRow({ task: { ...task, branch, ...extra } as Task, projectName: 'ramu', wide: true }),
     )
-    expect(html, name).not.toContain('task-state-word')
-    expect(html, name).not.toContain('Waiting')
-    expect(html, name).toMatch(/task-detail.*ramu.*task-branch/)
+    expect(html, name).toMatch(
+      /task-detail.*ramu.*task-branch.*task-state-word[^"]*text-\(--text-2\)[^>]*>Waiting (on|for)/,
+    )
   }
   // Checks and a usage limit still say what holds the thread, beside the branch.
   for (const [extra, word, tone] of [
@@ -395,7 +396,7 @@ it('leaves a thread waiting its turn or on another to its mark, keeping its bran
       /Checks running · \{0\}/,
       'text-(--run)',
     ],
-    [{ waitingUntil: Date.now() + 60_000 }, /Limit reached/, 'text-(--run) opacity-70'],
+    [{ waitingUntil: Date.now() + 60_000 }, /Limit reached/, 'text-(--text-2)'],
   ] as [Partial<Task>, RegExp, string][]) {
     const html = renderToStaticMarkup(
       TaskRow({ task: { ...task, branch, ...extra } as Task, projectName: 'ramu', wide: true }),
@@ -631,7 +632,7 @@ it('titles a row bright while at work, softer once idle and dimmest once done, w
   expect(rowClass({ ...task, executionState: 'idle' } as Task)).not.toMatch(/ done( |$)/)
 })
 
-it('leaves threads a row waits on to its mark while they work, and names one that asks or failed', () => {
+it('names the threads a row waits on in grey while they work, and one that asks or failed in its colour', () => {
   const waiting: Task = {
     ...task,
     executionState: 'idle',
@@ -640,7 +641,7 @@ it('leaves threads a row waits on to its mark while they work, and names one tha
   }
   const draw = (own: Task, inChats = true) => renderToStaticMarkup(TaskRow({ task: own, wide: true, inChats }))
   const one = draw({ ...waiting, waitingOn: [{ threadId: 'a', title: 'Plugins index', state: 'working' }] })
-  expect(one).not.toContain('task-state-word')
+  expect(one).toMatch(/task-state-word[^"]*text-\(--text-2\)[^>]*>Waiting on Plugins index</)
   expect(one).not.toContain('Started two threads.')
   const many = draw({
     ...waiting,
@@ -649,7 +650,7 @@ it('leaves threads a row waits on to its mark while they work, and names one tha
       { threadId: 'b', title: 'Docs', state: 'waiting' },
     ],
   })
-  expect(many).not.toMatch(/threads working|Waiting on/)
+  expect(many).toMatch(/task-state-word[^"]*text-\(--text-2\)[^>]*>2 threads working</)
   // One needing the person or failing takes the row's words in its tone; the whole row opens the thread.
   const needs = draw({
     ...waiting,

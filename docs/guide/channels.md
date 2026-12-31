@@ -49,7 +49,8 @@ The threads a project started or follows, and those they started, list beside th
 
 - **Needs you:** it asks a question, waits for an approval or failed.
 - **Ready for review:** its pull request is open.
-- **Working:** it is running, or waits in line, on another thread or for a usage limit to end; its row says which.
+- **Working:** its agent, a sub-agent or a command it waits on runs right now.
+- **Waiting:** nothing runs and it goes on by itself: at a usage limit, in line for room, on another thread or for a set time. Its row says what for and until when. A blocked goal is listed here first.
 - **Merging:** its pull request merges by itself once its checks pass.
 - **Finished:** it ended by itself and is not marked done.
 - **Idle:** you stopped or paused it, or it has not started.

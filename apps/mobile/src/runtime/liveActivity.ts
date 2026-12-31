@@ -2,21 +2,24 @@ import type { LiveActivityThreadStatus } from '@ramu/shared/api'
 import { liveActivityClock, liveActivityOngoing } from '@ramu/shared/liveActivity'
 import { workClock } from '@ramu/shared/chat/turnPauses'
 import { isLimitHold } from '@ramu/shared/chat/goalHold'
+import { threadStanding } from '@ramu/shared/chat/threadStatus'
 import type { Chat } from './types'
 
-type LiveChat = Pick<Chat, 'id' | 'sessionId' | 'title' | 'status' | 'items' | 'goal' | 'lastActiveAt'> &
-  Partial<Pick<Chat, 'waitingUntil' | 'inputSummary' | 'helperSummary' | 'channel'>>
+type LiveChat = Pick<Chat, 'id' | 'sessionId' | 'title' | 'status' | 'items' | 'goal' | 'lastActiveAt'> & Partial<Chat>
 
 /** Where one thread stands, as the Live Activity names it; null for one that is archived. */
 export function liveThreadStatus(chat: LiveChat): LiveActivityThreadStatus | null {
   if (chat.status === 'archived') return null
   if (chat.status === 'failed') return 'failed'
   const limited = !!chat.waitingUntil || isLimitHold(chat.goal)
-  if (chat.status === 'running') return limited ? 'limit' : 'working'
+  // Under way, though nothing of it may run now: it waits for room, or on checks elsewhere.
+  const going = (): LiveActivityThreadStatus =>
+    limited ? 'limit' : threadStanding(chat as Chat, chat.goal) === 'waiting' ? 'waiting' : 'working'
+  if (chat.status === 'running') return going()
   // A turn that ended while its sub-agents or the commands it waits on still run continues by itself when they finish,
   // and an active goal starts its next turn by itself.
   if (chat.status !== 'needs-input')
-    return chat.helperSummary?.active || chat.goal?.status === 'active' ? (limited ? 'limit' : 'working') : 'done'
+    return chat.helperSummary?.active || chat.goal?.status === 'active' ? going() : 'done'
   const open = chat.items.filter(
     (item) =>
       (item.kind === 'permission' && item.decision === undefined) ||
@@ -54,7 +57,9 @@ export function liveActivityTime(
   threads: readonly { id: string; status: LiveActivityThreadStatus }[],
   startedAt: number,
 ) {
-  const working = new Set(threads.filter((thread) => thread.status === 'working').map((thread) => thread.id))
+  const working = new Set(
+    threads.filter(({ status }) => status === 'working' || status === 'waiting').map((thread) => thread.id),
+  )
   return liveActivityClock(
     chats.flatMap((chat) =>
       working.has(chat.id) && chat.turnStartedAt ? [workClock(chat.turnStartedAt, chat.turnPaused)] : [],

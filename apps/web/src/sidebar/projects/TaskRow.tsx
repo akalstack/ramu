@@ -57,11 +57,11 @@ import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
 import { ICON_BUTTON_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
-import { TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
+import { TaskEnd, useStateIconIsPullRequest, WaitWords } from './TaskStateIcon'
 import { useRowStatus, useRowWaiting } from './useRowStatus'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
-import type { ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
+import { chatRowStands, type ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
 import { AgentStack } from './AgentStack'
 import { PullRequestIcon, PullRequestStateMark } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
@@ -76,7 +76,7 @@ import { whileInSight } from '../../lib/whileInSight'
 import { rowRequest, rowRequestText } from './rowRequest'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
-import { statusKind, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
+import { statusKind, statusStanding, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -534,10 +534,11 @@ export function TaskRow({
   const titleTone = rowTitleBright(emphasis)
     ? 'text-foreground'
     : cn(done ? 'text-(--text-3)' : 'text-(--text-2)', '[.task-row.active_&]:text-foreground')
-  // A chat's line says how the threads under it stand; its own state word joins it only when the chat itself asks or
-  // failed, since the line already counts a thread of it that does.
+  // A chat's line says how the threads under it stand; its own state word joins it only when the chat itself asks,
+  // failed or stands at a usage limit, since the line already counts a thread of it that does.
+  const stands = summary && chatRowStands(summary, status)
   const ownWord =
-    state?.word && (!summary || (!waits && (state.tone === 'need' || state.tone === 'bad'))) ? state : null
+    state?.word && (!stands || stands.own || (!waits && (state.tone === 'need' || state.tone === 'bad'))) ? state : null
   // The end of the first line is one slot as wide as the wider of its two contents, so the title keeps its width and
   // nothing moves as they swap (`swap-row`). A screen reader on the row still hears the mark and time.
   const lineEnd = (rest: ReactNode) => (
@@ -631,7 +632,7 @@ export function TaskRow({
                   {ownWord.word}
                 </span>
               )}
-              {summary && <StatusLine parts={summary} />}
+              {!!stands?.parts.length && <StatusLine parts={stands.parts} />}
               <span className="task-marks flex flex-none items-center gap-1 empty:hidden">{markers}</span>
             </span>
           </span>
@@ -840,16 +841,14 @@ const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | unde
           : tone === 'run'
             ? 'text-(--run)'
             : tone === 'held'
-              ? // Waiting its turn is not done: the running colour, softened.
-                'text-(--run) opacity-70'
+              ? 'text-(--text-2)'
               : 'text-muted-foreground'
 
 /**
  * The state word at the end of a thread row's second line, coloured when the thread needs the person, failed or works,
  * with what it is about (the request, the step) in its tooltip. A finished thread's heavier title says it all, and an idle
- * one says nothing, as on the phone. A thread waiting its turn, or on threads it started that are still at work, says it
- * with its mark alone, whose tooltip gives its place in line or what it waits on, so a list of waiting threads does not
- * repeat one word; one of those threads asking the person or failing is said in words.
+ * one says nothing, as on the phone. A waiting thread says what for, and until when or for how long, in grey; its place
+ * in line is in the tooltip.
  */
 function wideState(
   task: Task,
@@ -857,13 +856,14 @@ function wideState(
   request: ThreadInputRequest | null,
   line: { text: string; tone?: 'bad' } | null | undefined,
   waits: WaitedThreadsLine | null,
-): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent'; title?: string } {
+): { word?: ReactNode; tone?: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent'; title?: string } {
   if (line) return { word: line.text, tone: line.tone, title: line.text }
-  if (waits && waits.tone !== 'quiet') {
+  if (waits) {
     const word = t(waits.text, waits.values)
-    return { word, tone: waits.tone, title: word }
+    return { word, tone: waits.tone === 'quiet' ? 'held' : waits.tone, title: word }
   }
-  if (waits || status?.kind === 'waiting') return {}
+  if (status && statusStanding(status) === 'waiting')
+    return { word: <WaitWords status={status} />, tone: 'held', title: t(status.full, status.values) }
   const kind = status ? statusKind(status) : null
   const tone =
     kind === 'needs-you' || status?.kind === 'blocked'
@@ -872,9 +872,7 @@ function wideState(
         ? 'bad'
         : kind === 'running'
           ? 'run'
-          : rowEmphasis(status, waits) === 'held'
-            ? 'held'
-            : undefined
+          : undefined
   const step = kind === 'running' && status?.kind !== 'checks' ? task.step : null
   // The row says the same word as the phone's ("Working"); the live step it is on is in the tooltip.
   const word = showsStateWord(status) ? t(status.short, status.values) : undefined
@@ -889,14 +887,15 @@ function wideState(
 }
 
 /** Each count's colour on a chat's status line: the running colour, amber for needs you. */
-const SUMMARY_TONE: Record<'working' | 'needs-you' | 'review', string> = {
+const SUMMARY_TONE: Record<ThreadBoardCount['group'], string> = {
   working: 'text-(--run)',
+  waiting: 'text-muted-foreground',
   'needs-you': 'text-need',
   review: 'text-muted-foreground',
 }
 
 /** A chat's status line: how the threads under it stand, each count in its state's colour, "4 working · 1 needs you". */
-function StatusLine({ parts }: { parts: ThreadBoardCount[] }) {
+function StatusLine({ parts }: { parts: readonly ThreadBoardCount[] }) {
   useLanguage()
   return (
     <span className="task-summary flex min-w-0 items-center gap-1 overflow-hidden font-medium whitespace-nowrap">

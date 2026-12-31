@@ -1,3 +1,4 @@
+import type { WorkingCounts } from '@ramu/shared/api'
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
 import { randomUUID } from 'node:crypto'
@@ -1168,13 +1169,14 @@ export class AgentService {
   }
 
   /**
-   * Threads at work and threads waiting on the person, for the Live Activity. A thread whose turn ended while its
+   * Threads at work and threads waiting on the person, for the Live Activity; `held` of those at work stand still on
+   * room on the host or a usage limit. A thread whose turn ended while its
    * sub-agents or the commands it waits on still run is at work: it continues by itself when they finish, so the
    * Lock Screen does not say the work is done between its turns. So is one whose goal's next turn is about to start.
    */
   /** Threads at work and waiting on the person; a `quiet` thread (a chat) counts only while it waits on the person. */
-  counts(quiet?: (taskId: string) => boolean): { running: number; needsInput: number } {
-    const base = this.parts.store.counts(quiet)
+  counts(quiet?: (taskId: string) => boolean): Required<WorkingCounts> {
+    const base = this.parts.store.counts(quiet, (id) => this.parts.pauses.held(id))
     const { live, runners } = this.parts.registry
     const helping = new Set(this.commandWakes?.tasks() ?? [])
     const continuing = new Set(this.parts.goals.continuing())
@@ -1187,7 +1189,7 @@ export class AgentService {
     for (const taskId of helping)
       if (!quiet?.(taskId) && !this.parts.store.list(taskId).some((session) => counted.includes(session.state)))
         waiting++
-    return { running: base.running + waiting, needsInput: base.needsInput }
+    return { ...base, running: base.running + waiting }
   }
 
   /** The turn clocks of the threads at work, for the Live Activity's time; a `quiet` thread (a chat) has none there. */

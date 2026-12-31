@@ -161,7 +161,7 @@ export function ProjectAskRows({ taskId }: { taskId: string }) {
   )
 }
 
-const TOTAL_TONE = { working: 'text-(--run)', 'needs-you': 'text-need', review: '' }
+const TOTAL_TONE = { working: 'text-(--run)', waiting: '', 'needs-you': 'text-need', review: '' }
 
 /** How the threads stand, at the end of the group's heading: "1 working · 2 to review". */
 export function ThreadTotals({ taskId }: { taskId: string }) {

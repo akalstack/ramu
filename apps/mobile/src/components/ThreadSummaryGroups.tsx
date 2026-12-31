@@ -144,7 +144,7 @@ function SummaryThreadRow({ chat, named, onPress }: { chat: Chat; named: boolean
             <ThreadRowMark chat={chat} state={state} />
           )}
           {state.word ? (
-            <T size={font.caption} weight="500" tone={state.tone} style={state.soft}>
+            <T size={font.caption} weight="500" tone={state.tone}>
               {state.word}
             </T>
           ) : (

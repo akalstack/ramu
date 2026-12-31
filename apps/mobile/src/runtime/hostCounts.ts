@@ -1,13 +1,15 @@
 import { needsYouBlocker } from '@ramu/shared/needsYou'
+import { standingCounts } from '@ramu/shared/chat/threadBoard'
+import { rowGoal } from './rowGoal'
+import type { Chat } from './types'
 
-type Counted = Parameters<typeof needsYouBlocker>[0]
-
-/** How many of a host's threads work and how many wait for the person, counted as Needs you counts them. */
-export function counts(chats: readonly Counted[], computerId: string) {
+/** How many of a host's threads work, wait and need the person, counted as their rows and Needs you count them. */
+export function counts(chats: readonly Chat[], computerId: string) {
   const mine = chats.filter((c) => c.computerId === computerId && !c.pending && c.status !== 'archived')
-  const asks = (c: Counted) => !c.doneAt && needsYouBlocker(c) !== null
-  return {
-    running: mine.filter((c) => c.status === 'running' && !asks(c)).length,
-    waiting: mine.filter(asks).length,
-  }
+  const asks = (c: Chat) => !c.doneAt && needsYouBlocker(c) !== null
+  const { working, waiting } = standingCounts(
+    mine.filter((chat) => !asks(chat)),
+    rowGoal,
+  )
+  return { running: working, waiting, needsYou: mine.filter(asks).length }
 }

@@ -3238,6 +3238,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop and let me decide': 'Berhenti dan biarkan saya memutuskan',
   'Switch, then stop if none has room': 'Beralih, lalu berhenti jika tidak ada yang punya kuota',
   'Limit reached · resumes around {0}': 'Batas tercapai · lanjut sekitar {0}',
+  'Limit reached · resumes {0}': 'Batas tercapai · lanjut {0}',
+  'Limit reached · resets {0}': 'Batas tercapai · direset {0}',
   '{0} · Limit reached': '{0} · Batas tercapai',
   'Limit has reset': 'Batas sudah direset',
   'Still limited': 'Masih dibatasi',

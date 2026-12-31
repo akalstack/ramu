@@ -7,7 +7,6 @@
  * - running: a violet dot in a soft halo that breathes on the shared pulse; Reduce Motion holds it still. No spinner: a thread at work is not loading.
  * - needs-you: an amber dot with a still halo.
  * - failed: a red dot. done: a green check. idle: a hollow grey circle.
- * - `held` on idle: the hollow circle in the running colour, for a thread that is not done but waits its turn.
  * Every state draws in the same `size` box, so swapping a row's state never moves anything. Colour always comes with
  * a shape, so the states read without colour too. `label` replaces the state's spoken name; pass `label={null}` when
  * the words beside the glyph already say it.
@@ -65,12 +64,9 @@ export function StatusGlyph({
   size = 14,
   label,
   goal,
-  held,
   still,
 }: {
   status: StatusKind
-  /** An idle mark for a thread that is not done (it waits its turn): the running colour, softened. */
-  held?: boolean
   /** A running thread that works toward a goal: a ring around the breathing dot, its goal's target, as on the desktop. */
   goal?: boolean
   /** A running mark that does not breathe, for a list of items where many would move at once. */
@@ -80,7 +76,7 @@ export function StatusGlyph({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const color = held && status === 'idle' ? statusColor(c, 'running') : statusColor(c, status)
+  const color = statusColor(c, status)
   const spoken = label === null ? undefined : (label ?? say(NAMES[status]))
   return (
     <View

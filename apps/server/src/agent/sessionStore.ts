@@ -1,3 +1,4 @@
+import type { WorkingCounts } from '@ramu/shared/api'
 import { TURN_OUTPUT_KINDS, currentStep, type AgentStep } from '@ramu/shared/chat/agentActivity'
 import type { NewestRows } from '@ramu/shared/chat/missedRows'
 import type { SourceCall, SourceCallDetail } from '@ramu/shared/chat/threadSources'
@@ -152,18 +153,20 @@ export class SessionStore {
 
   /** Top-level chats that are working or waiting for the user, for the computer switcher. */
   /** Top-level sessions that run or wait; `quiet` threads count only while they need the person. */
-  counts(quiet?: (taskId: string) => boolean): { running: number; needsInput: number } {
+  counts(quiet?: (taskId: string) => boolean, held?: (id: string) => boolean): Required<WorkingCounts> {
     const rows = this.db
       .prepare(
-        "SELECT task_id, state FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting', 'running', 'needs-input')",
+        "SELECT id, task_id, state FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting', 'running', 'needs-input')",
       )
-      .all() as unknown as { task_id: string; state: AgentSessionState }[]
-    let running = 0,
-      needsInput = 0
+      .all() as unknown as { id: string; task_id: string; state: AgentSessionState }[]
+    const counts = { running: 0, needsInput: 0, held: 0 }
     for (const row of rows)
-      if (row.state === 'needs-input') needsInput++
-      else if (!quiet?.(row.task_id)) running++
-    return { running, needsInput }
+      if (row.state === 'needs-input') counts.needsInput++
+      else if (!quiet?.(row.task_id)) {
+        counts.running++
+        if (held?.(row.id)) counts.held++
+      }
+    return counts
   }
 
   /** Every thread's main session at work now. */

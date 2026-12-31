@@ -22,6 +22,7 @@ let sessions: Map<string, AgentSessionInfo>
 let sent: { id: string; text: string; from: MessageOrigin }[]
 let wait: { retryAt: number; updatedAt: number; cause?: 'network' } | null
 let autoResume: boolean
+let ownLimit: 'waits' | 'full' | null
 let questions: number
 let waits: { held: boolean; heavy: boolean; commands: BackgroundTerminalInfo[] }
 let seq: number
@@ -48,6 +49,7 @@ beforeEach(async () => {
   sent = []
   wait = null
   autoResume = true
+  ownLimit = null
   questions = 0
   waits = { held: false, heavy: false, commands: [] }
   const session = (id: string, taskId: string) => ({ id, taskId, state: 'running', parentId: null }) as AgentSessionInfo
@@ -66,7 +68,8 @@ beforeEach(async () => {
   const agents = {
     list: (taskId: string) => [...sessions.values()].filter((entry) => entry.taskId === taskId),
     get: (id: string) => sessions.get(id)!,
-    providerWait: (id: string) => (id === 'child' ? wait : null),
+    providerWait: (id: string) => (id === 'child' ? wait : ownLimit === 'waits' ? { retryAt: clock } : null),
+    startLimit: () => (ownLimit === 'full' ? { until: null } : null),
     autoResumeOf: () => autoResume,
     nextRoute: async () => ({ state: 'stays', noFallback: 'signed-out' }),
     isRecoveryPending: () => false,
@@ -222,6 +225,32 @@ describe('a started thread at a usage limit', () => {
     hold(180)
     await pass(120)
     expect(sent).toHaveLength(1)
+  })
+
+  it.each(['waits', 'full'] as const)(
+    'holds the word back while the starting thread is at its own limit (%s), and tells it after',
+    async (own) => {
+      sessions.get('child')!.state = 'idle'
+      ownLimit = own
+      hold(180)
+      await pass(60)
+      expect(sent).toEqual([])
+      ownLimit = null
+      await pass(1)
+      expect(sent).toHaveLength(1)
+    },
+  )
+
+  it('drops it when the thread went on before the starting thread could read it', async () => {
+    sessions.get('child')!.state = 'idle'
+    ownLimit = 'waits'
+    hold(180)
+    await pass(60)
+    wait = null
+    record({ kind: 'provider-wait', retryAt: null, updatedAt: clock })
+    ownLimit = null
+    await pass(5)
+    expect(sent).toEqual([])
   })
 
   it('leaves a short wait alone until it has lasted', async () => {

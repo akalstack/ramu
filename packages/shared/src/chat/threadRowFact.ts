@@ -1,4 +1,6 @@
 import { branchForTitle } from '../workspaceDefaults'
+import type { Ordinal } from '../i18n'
+import { statusStanding, waitDuration, type ThreadStatus } from './threadStatus'
 
 /**
  * The one fact a thread row's second line shows after its project, the same on the desktop and the phone: its pull
@@ -49,47 +51,48 @@ export function showsStateWord<Status extends { kind: string }>(status: Status |
 /**
  * How a thread row reads at a glance, the same on the desktop and the phone, so work still under way never looks like
  * work that ended:
- * - `ongoing`: its agent works, runs its checks or follows a goal, or the threads it started work. Bright title, the
- *   running colour on its mark, time and word.
- * - `held`: not done, waiting its turn (room on the host, a paused host, a line, another thread, remote work). Bright
- *   title, the running colour softened.
+ * - `ongoing`: its agent works, runs its checks or follows a goal. Bright title, the running colour on its mark, time
+ *   and word.
+ * - `held`: nothing of it runs, but it is not done: it waits (room on the host, a usage limit, another thread, remote
+ *   work) or its goal is blocked. Bright title, everything else grey, with a clock.
  * - `needs-you` and `failed` keep their own colours.
  * - `quiet`: finished, stopped, paused by the person or idle. Dim title, grey words; unread shows as its dot alone.
  */
 export type RowEmphasis = 'ongoing' | 'held' | 'needs-you' | 'failed' | 'quiet'
 
-const ASKS = new Set(['approval', 'input', 'turn-limit'])
-const WORKS = new Set(['working', 'goal', 'checks'])
-
 export function rowEmphasis(
-  status: { kind: string } | null | undefined,
+  status: Pick<ThreadStatus, 'kind'> | null | undefined,
   waits?: { tone: 'quiet' | 'need' | 'bad' } | null,
 ): RowEmphasis {
-  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'ongoing'
-  if (!status) return 'quiet'
-  if (status.kind === 'failed') return 'failed'
-  if (ASKS.has(status.kind)) return 'needs-you'
-  if (WORKS.has(status.kind)) return 'ongoing'
-  return status.kind === 'waiting' || status.kind === 'limit' ? 'held' : 'quiet'
+  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'held'
+  if (status?.kind === 'failed') return 'failed'
+  const standing = statusStanding(status)
+  if (standing === 'needs-you') return 'needs-you'
+  if (standing === 'working') return 'ongoing'
+  return standing === 'waiting' || standing === 'blocked' ? 'held' : 'quiet'
 }
 
 /** Whether the row's title is drawn bright: everything not done yet, and what asks the person or failed. */
 export const rowTitleBright = (emphasis: RowEmphasis): boolean => emphasis !== 'quiet'
 
-const SHORT_WORDS: Record<string, string> = {
-  'Waiting for room': 'Waiting',
-  'Waiting for memory': 'Waiting · {2}',
-  'Waiting for the processor': 'Waiting · {2}',
-  'Waiting for disk space': 'Waiting · {2}',
-  'Waiting for space on {3}': 'Waiting · {2}',
-}
-
 /**
- * A status's word at the end of a row, kept short so rows line up: "Waiting · 1st" for a wait for room, whose
- * reason stays in the tooltip and for VoiceOver. A catalog key with the status's own values.
+ * A status's words on a row: what it waits for, and until when or for how long ("Limit reached · resumes 2:30 AM",
+ * "Waiting for memory · 3m"); its place in line stays in the tooltip and for VoiceOver. `time` writes a moment the way
+ * the reader's device does.
  */
-export function rowStateWord<Status extends { short: string }>(status: Status): string {
-  return SHORT_WORDS[status.short] ?? status.short
+export function rowStateWords(
+  status: ThreadStatus,
+  say: (text: string, values?: Record<string, string | number | Ordinal>) => string,
+  time: (at: number) => string,
+  now = Date.now(),
+): string {
+  if (status.kind === 'limit' && status.until && status.until > now)
+    return say(status.stops ? 'Limit reached · resets {0}' : 'Limit reached · resumes {0}', { 0: time(status.until) })
+  // A disk's own name may be long; the tooltip names it.
+  const words =
+    status.short === 'Waiting for space on {3}' ? say('Waiting for disk space') : say(status.short, status.values)
+  const waited = status.since !== undefined && now - status.since >= 60_000 ? waitDuration(status.since, now) : null
+  return waited ? `${words} · ${waited}` : words
 }
 
 /** Whether rows name the host each thread runs on: only with more than one, or every row would say the same. */
@@ -145,23 +148,22 @@ export function threadRowState({
   pullRequest,
   done,
 }: {
-  status: { kind: string; short?: string } | null | undefined
+  status: (Pick<ThreadStatus, 'kind'> & Partial<Pick<ThreadStatus, 'short'>>) | null | undefined
   waits?: { tone: 'quiet' | 'need' | 'bad' } | null
   pullRequest?: { state: string; stage: string; checks?: string; checksCancelled?: boolean } | null
   /** The thread is marked done, which its list goes by too: nothing else gives or takes the check mark. */
   done: boolean
 }): RowState | null {
   if (done) return 'done'
-  // Waiting on threads at work is work under way: the working mark, whose label says what it waits on.
-  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'running'
+  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'held'
   if (status) {
-    if (ASKS.has(status.kind)) return 'needs-you'
     if (status.kind === 'failed') return 'failed'
-    if (status.kind === 'working' || status.kind === 'goal') return 'running'
+    const standing = statusStanding(status)
+    if (standing === 'needs-you') return 'needs-you'
+    if (standing === 'working' && status.kind !== 'checks') return 'running'
     // A thread waiting only on its open pull request's checks defers to the pull request mark/chip below.
     const waitsOnPrChecks = status.kind === 'waiting' && status.short === 'Waiting for checks'
-    if ((status.kind === 'waiting' || status.kind === 'limit') && !(waitsOnPrChecks && pullRequest?.state === 'open'))
-      return 'held'
+    if (standing === 'waiting' && !(waitsOnPrChecks && pullRequest?.state === 'open')) return 'held'
   }
   if (pullRequest?.state === 'open') {
     // Older hosts send no `checks`, only the stage.

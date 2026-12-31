@@ -139,7 +139,7 @@ function Body({
   const pointer =
     surface?.kind === 'browser' ? (tabs.find((tab) => tab.id === surface.tabId)?.pointer ?? null) : screenPointer
   const online = host.status === 'connected'
-  const state = liveState(task?.status)
+  const state = liveState(task, task?.goalState)
   const hostName = computers?.computers.find((entry) => entry.id === host.id)?.name ?? ''
   const stopAgent = async () => {
     try {
@@ -155,11 +155,13 @@ function Body({
       ? t('Needs you')
       : state === 'working'
         ? t('Working')
-        : state === 'failed'
-          ? t('Failed')
-          : state === 'finished'
-            ? t('Finished')
-            : t('Idle')
+        : state === 'waiting'
+          ? t('Waiting')
+          : state === 'failed'
+            ? t('Failed')
+            : state === 'finished'
+              ? t('Finished')
+              : t('Idle')
   const surfaces: { key: string; label: string; icon: ReactNode; surface: LiveSurface; selected: boolean }[] = [
     ...(
       [

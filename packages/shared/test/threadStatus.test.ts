@@ -1,4 +1,3 @@
-import { rowStateWord } from '../src/chat/threadRowFact'
 import { describe, expect, it } from 'vitest'
 import { englishOrdinal, translate } from '../src/i18n'
 import {
@@ -104,7 +103,6 @@ describe('threadStatus', () => {
     expect(translate('en', placed.short, placed.values)).toBe('Waiting for space on Drive')
     expect(translate('en', placed.full, placed.values)).toBe('Waiting for space on Drive · 2nd in line')
     expect(translate('id', placed.full, placed.values)).toBe('Menunggu ruang di Drive · antrean ke-2')
-    expect(translate('en', rowStateWord(placed), placed.values)).toBe('Waiting · 2nd')
     // A host that still counts agents says only that it waits, and where.
     const older = holdStatus({ kind: 'room', host: 'mac', why: 'agents', position: 1 })
     expect(translate('en', older.full, older.values)).toBe('Waiting for room · 1st in line')
@@ -260,11 +258,13 @@ it('says where a title came from and whether Ramu may still change it', () => {
 })
 
 describe('statusTone', () => {
-  it('tints what waits on the person or a limit amber, a failure red, and the rest quiet', () => {
+  it('tints what waits on the person amber, a failure red, and the rest quiet', () => {
     const tones = (kinds: ThreadStatus['kind'][]) => kinds.map((kind) => statusTone({ kind, short: '', full: '' }))
-    expect(tones(['limit', 'approval', 'input', 'turn-limit'])).toEqual(Array(4).fill('warn'))
+    expect(tones(['approval', 'input', 'turn-limit'])).toEqual(Array(3).fill('warn'))
     expect(tones(['failed'])).toEqual(['bad'])
-    expect(tones(['working', 'goal', 'paused', 'stopped', 'finished', 'blocked'])).toEqual(Array(6).fill('neutral'))
+    expect(tones(['working', 'goal', 'paused', 'stopped', 'finished', 'blocked', 'limit'])).toEqual(
+      Array(7).fill('neutral'),
+    )
   })
 })
 
@@ -380,6 +380,7 @@ describe('heavy commands waiting for room', () => {
     expect(holdWaitText(start, say('en'), now)).toEqual({
       line: 'Waiting for memory · 1st in line · 12m',
       compact: 'Waiting for memory · 12m',
+      full: 'Waiting for memory · 1st in line · 12m',
     })
     expect(holdWaitText(start, say('id'), now).line).toBe('Menunggu memori · antrean ke-1 · 12m')
     // A script is named by what it does, else by its heavy part, never by its opening `set -e`.
@@ -387,7 +388,11 @@ describe('heavy commands waiting for room', () => {
       ...hold,
       commands: [{ id: 'q', command: 'set -e\ncd app\npnpm test', ahead: 0, description: 'Run the app tests' }],
     }
-    expect(holdWaitText(script, say('en'), now).line).toBe('Waiting for the processor: Run the app tests · 1st in line')
+    expect(holdWaitText(script, say('en'), now)).toEqual({
+      line: 'Waiting for the processor · 1st in line',
+      compact: 'Waiting for the processor',
+      full: 'Waiting for the processor: Run the app tests · 1st in line',
+    })
     expect(waitDuration(undefined, now)).toBeNull()
     expect(waitDuration(now - 500, now)).toBeNull()
   })

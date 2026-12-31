@@ -215,7 +215,7 @@ type Translate = (key: string, values?: TranslationValues) => string
 const PHASES: Record<StartedPhase, { glyph: StatusKind; tone: ReportTone; status: string }> = {
   starting: { glyph: 'running', tone: 'accent', status: 'Starting' },
   working: { glyph: 'running', tone: 'accent', status: 'Working' },
-  waiting: { glyph: 'idle', tone: 'accent', status: 'Waiting' },
+  waiting: { glyph: 'idle', tone: 'muted', status: 'Waiting' },
   'needs-you': { glyph: 'needs-you', tone: 'warn', status: 'Needs you' },
   finished: { glyph: 'done', tone: 'good', status: 'Finished' },
   failed: { glyph: 'failed', tone: 'bad', status: 'Failed' },
@@ -281,16 +281,22 @@ export function startedView(
       return view('blocked', goal?.reason ? say('Blocked: {0}', { 0: goal.reason }) : say(PERSON_REASONS[wait.why]))
     return view(asksPerson(wait) ? 'needs-you' : 'stopped', say(PERSON_REASONS[wait.why]))
   }
+  // Its own commands run now, so it works; checks elsewhere are only waited for.
+  const own = wait?.on === 'checks' && !!wait.commands
   if (wait && 'goal' in wait && wait.goal) {
     const { label, values } = goalWaitWords(wait.goal)
-    return view('waiting', say(label, values))
+    return view(own ? 'working' : 'waiting', say(label, values))
   }
-  if (wait?.on === 'room') return view('waiting', holdReason(wait.hold, say), holdWaitText(wait.hold, say, now).line)
+  if (wait?.on === 'room') return view('waiting', holdReason(wait.hold, say), holdWaitText(wait.hold, say, now).full)
   if (wait?.on === 'thread')
     return view('waiting', wait.title ? say('Waiting for “{0}”', { 0: wait.title }) : say('Waiting for another thread'))
   if (wait?.on === 'limit') return view('waiting', say('Waiting for usage to reset'))
   if (wait?.on === 'checks')
-    return view('waiting', say('Waiting for checks'), wait.names?.length ? wait.names.join(', ') : undefined)
+    return view(
+      own ? 'working' : 'waiting',
+      say('Waiting for checks'),
+      wait.names?.length ? wait.names.join(', ') : undefined,
+    )
   // Where delivered work went is said by the card's delivery line, once; only a verified thread keeps its reason.
   if (lifecycle.state === 'delivered') return view('finished')
   if (lifecycle.state === 'verified') {

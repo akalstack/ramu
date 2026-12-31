@@ -143,7 +143,8 @@ export function RoomLine({ task, readOnly }: { task: Task | undefined; readOnly:
       icon={<Clock size={14} />}
       title={wait.line}
       detail={t(waiting.next!)}
-      tooltip={`${wait.line} ${t(waiting.next!)}`}
+      tooltip={`${wait.full} ${t(waiting.next!)}`}
+      details={commands ? wait.full : undefined}
       actions={
         <>
           {!readOnly && <StartNowButton taskId={task.id} action={action} size="xs" />}
