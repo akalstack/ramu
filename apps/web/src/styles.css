@@ -2027,12 +2027,9 @@ html[data-workspace-hidden] * {
   animation: none !important;
 }
 
-/* A full-screen card inside the transcript covers the window only while what holds it lets go (escapeContainers). */
-[data-holds-expanded] {
-  contain: none !important;
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
-  animation: none !important;
+/* A card that covers the window (interactive/WholeWindow.tsx) stands beside the app, over every layer inside it. */
+body:has(> [data-whole-window]) > #root {
+  isolation: isolate;
 }
 
 /* A virtualized list paints each row inside its own box (LegendList sets contain: paint for speed), which cut a card's

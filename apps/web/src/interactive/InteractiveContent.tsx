@@ -2,14 +2,15 @@ import { errorText } from '../lib/errors'
 import { useOptionalWorkspace } from '../workspace/workspace'
 import { isWorkspaceCtx } from '../workspace/workspaceModel'
 import { ContentFrame } from './ContentFrame'
-import { escapeContainers } from './escapeContainers'
+import { WholeWindow } from './WholeWindow'
+import { usePaneShown } from '../workspace/paneShown'
 import { observeContentVisibility } from './contentVisibility'
 import { useContentDocument } from './useContentDocument'
 import { interactiveExport } from '@ramu/shared/interactiveExport'
 import { interactiveVersions, canCopyInteractiveState } from '@ramu/shared/interactiveVersions'
 import { t, useLanguage } from '../i18n'
 import { claimInteractive } from '@ramu/shared/interactiveLease'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { InteractiveDocument, InteractiveReference, InteractiveState } from '@ramu/shared/interactive'
 import { interactiveFollowup, readInteractiveState } from '@ramu/shared/interactive'
 import { interactiveStorage } from '@ramu/shared/interactiveStorage'
@@ -71,6 +72,7 @@ function InteractiveDocumentCard({
   const ws = useOptionalWorkspace()
   // A kept artifact opens as a tab beside this thread; from anywhere else it opens under Artifacts.
   const openKept = (info: ArtifactInfo) => {
+    collapsing.current()
     const thread = ws?.ui.activeTaskId
     if (ws && thread && !isWorkspaceCtx(thread) && ws.task(thread))
       ws.openView(thread, { kind: 'artifact', artifactId: info.id, title: info.title })
@@ -98,6 +100,10 @@ function InteractiveDocumentCard({
   const loaded = useRef('')
   const frame = useRef<HTMLIFrameElement>(null)
   const root = useRef<HTMLElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const inPlace = useRef(height)
+  const collapsing = useRef(() => {})
+  const shown = usePaneShown()
   const state = useRef(cache.state(reference.id, reference.version))
   const [comparing, setComparing] = useState(false)
   const [carried, setCarried] = useState<
@@ -207,6 +213,8 @@ function InteractiveDocumentCard({
         heights.set(key, next)
         setHeight(next)
       }
+      // A key pressed in the document never reaches the window around it.
+      if (m.type === 'escape') collapsing.current()
       // A script error is reported but the document keeps running; Reset reloads the saved version.
       if (m.type === 'error') setError(t('An interaction failed. Reset or ask the agent to revise this version.'))
     }
@@ -229,15 +237,22 @@ function InteractiveDocumentCard({
     })
   }, [instance])
   useEffect(() => (live ? claimInteractive(() => setEvicted(true), LIVE_LIMIT) : undefined), [live])
-  useLayoutEffect(() => (expanded && root.current ? escapeContainers(root.current) : undefined), [expanded])
-  useEffect(() => {
+  const resize = () => {
+    if (!expanded) inPlace.current = height
+    // The window's width gave the document another height; its own place gets back the one it had there.
+    else setHeight(inPlace.current)
+    setExpanded(!expanded)
+  }
+  const collapse = () => {
     if (!expanded) return
-    const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setExpanded(false)
-    }
-    window.addEventListener('keydown', close)
-    return () => window.removeEventListener('keydown', close)
-  }, [expanded])
+    resize()
+    toggle.current?.focus({ preventScroll: true })
+  }
+  collapsing.current = collapse
+  // Another thread or page came on screen, which it would go on covering.
+  useEffect(() => {
+    if (!shown) collapsing.current()
+  }, [shown])
   const restart = () => {
     setError('')
     setFailed(false)
@@ -280,7 +295,8 @@ function InteractiveDocumentCard({
     else capture(run)
   }
   // The thread's composer shows this as a chip and sends the text as hidden context with the next message.
-  const stage = (detail: string, text: string) =>
+  const stage = (detail: string, text: string) => {
+    collapse()
     window.dispatchEvent(
       new CustomEvent<InteractiveFollowupDetail>(INTERACTIVE_FOLLOWUP_EVENT, {
         detail: {
@@ -290,6 +306,7 @@ function InteractiveDocumentCard({
         },
       }),
     )
+  }
   const reset = () => {
     state.current = null
     cache.saveState(reference.id, reference.version, null)
@@ -362,13 +379,16 @@ function InteractiveDocumentCard({
     ),
   ]
   return (
-    <>
+    <WholeWindow open={expanded} onClose={collapse} className="my-1.5">
       <section
         ref={root}
-        // Expanding restyles this same element, so the live frame and its state stay as they are.
+        role={expanded ? 'dialog' : undefined}
+        aria-modal={expanded || undefined}
+        // Expanding restyles this same element, so the live frame and its state stay as they are. It starts below the
+        // title bar, where the system draws its window buttons over the page.
         className={
           expanded
-            ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-(--surface) shadow-2xl [-webkit-app-region:no-drag]'
+            ? 'fixed inset-4 top-12 z-40 flex flex-col overflow-hidden rounded-xl bg-(--surface) shadow-2xl [-webkit-app-region:no-drag]'
             : 'my-1.5 overflow-hidden rounded-(--radius-m) border border-(--line) bg-(--surface)'
         }
         id={onClose ? undefined : interactiveAnchor(reference.id)}
@@ -428,13 +448,14 @@ function InteractiveDocumentCard({
               </div>
             )}
             <Button
+              ref={toggle}
               variant="ghost"
               size="icon-sm"
               className={GHOST_ICON_BUTTON_CLASS}
               aria-label={expanded ? t('Collapse') : t('Expand')}
               title={expanded ? t('Collapse (Esc)') : t('Expand')}
               aria-pressed={expanded}
-              onClick={() => setExpanded((value) => !value)}
+              onClick={resize}
             >
               {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
             </Button>
@@ -587,8 +608,7 @@ function InteractiveDocumentCard({
           </p>
         )}
       </section>
-      {expanded && <div aria-hidden className="fixed inset-0 z-40 bg-black/50" onClick={() => setExpanded(false)} />}
-    </>
+    </WholeWindow>
   )
 }
 
