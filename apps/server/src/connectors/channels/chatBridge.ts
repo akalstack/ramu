@@ -1,4 +1,5 @@
 import {
+  DEFAULT_AGENT_SETTINGS,
   NO_PROJECT,
   type ActionPlace,
   type AgentQuestion,
@@ -94,7 +95,10 @@ export interface ChannelHost {
   clearConversation(place: ConversationPlace): Promise<boolean>
   /** A chat app was unlinked: its conversations' threads become ordinary threads the person can archive or delete. */
   releaseConversations(channelId: string): void
-  /** Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work. */
+  /**
+   * Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work.
+   * Throws `CannotAnswerOthers` when no agent here can be held to what such a sender may reach.
+   */
   readOnlyThread(
     title: string,
     brief: string,
@@ -151,6 +155,9 @@ export interface ChannelHost {
   /** A thread's title, for a notice about it in the owner's direct messages. */
   threadTitle?(taskId: string): string | null
 }
+
+/** No agent on this host can answer a Can ask sender: only a provider that keeps their limit may (`askerLimit.ts`). */
+export class CannotAnswerOthers extends Error {}
 
 /** What a thread asks the person, with the one-tap answers it takes. */
 export interface ChannelActionRequest {
@@ -277,13 +284,19 @@ export class ChatBridge implements ChannelHost {
     origin: MessageOrigin,
     attachments: Attachment[] = [],
   ) {
+    // The provider is named here and nothing falls back past those that keep the limit (see FallbackRouter).
+    try {
+      await this.agents.validateSettings(DEFAULT_AGENT_SETTINGS)
+    } catch (error) {
+      throw new CannotAnswerOthers(error instanceof Error ? error.message : String(error))
+    }
     const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
     markReadOnly(this.db, task.id)
     markChannelThread(this.db, task.id, channel)
     const session = (await this.invoke('agent.start', [
       task.id,
       brief,
-      undefined,
+      DEFAULT_AGENT_SETTINGS,
       attachments.map((file) => file.id),
       undefined,
       origin,

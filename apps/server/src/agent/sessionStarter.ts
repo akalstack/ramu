@@ -26,6 +26,7 @@ import type { FallbackRouter } from './fallbackRouter'
 import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
+import { answersAsker } from '../workspace/channelThreads'
 
 /** What SessionStarter needs from the rest of the service. */
 export interface SessionStarterHost
@@ -307,12 +308,14 @@ export class SessionStarter {
       goal && (sendPolicy ? goalInstructions(this.host.goalPreferences(), goal, s.provider) : goalState(goal))
     const withGoal = goalText ? `${text}\n\n<ramu-goals>\n${goalText}\n</ramu-goals>` : text
     // A slash command keeps its message to itself, so the note waits for the next one.
-    const note = !s.parentId && !text.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
+    // Someone who may only ask is answered without the owner's notes and rules (see askerLimit.ts).
+    const asker = answersAsker(this.db, s.taskId)
+    const note = !asker && !s.parentId && !text.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
     const withNote = note ? `${withGoal}\n\n${note}` : withGoal
     // A running session keeps the rules it started with; a runtime without a system slot is handed the changed set here.
     let rulesText: string | undefined
     try {
-      rulesText = this.host.rulesInstructions()?.(s)
+      rulesText = asker ? undefined : this.host.rulesInstructions()?.(s)
     } catch {
       // An oversize set blocks a launch; a running session just keeps what it has.
     }

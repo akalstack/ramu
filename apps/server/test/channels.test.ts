@@ -941,9 +941,9 @@ describe('channels', () => {
     )
     expect(host.chat).toEqual([])
     expect(host.threads).toHaveLength(1)
-    expect(host.threads[0]!.brief).toContain('You can only read here')
+    expect(host.threads[0]!.brief).toContain('You can reach only what is in this message')
     // The servers the owner let others use here are the one exception the thread is told about.
-    expect(host.threads[0]!.brief).toContain('except with any shared_mcp tools you have')
+    expect(host.threads[0]!.brief).toContain('any shared_mcp tools you have')
     expect(host.threads[0]!.brief).toContain('push the fix')
 
     host.outcome['thread-1'] = {
@@ -956,8 +956,11 @@ describe('channels', () => {
     expect(toBudi.text).not.toContain('NEEDS OWNER')
     expect(toBudi.text).toContain('I asked the owner')
     expect(host.notes).toHaveLength(1)
-    expect(host.notes[0]).toMatchObject({ taskId: 'task-1', body: 'push the branch fix-login' })
+    // The card says who asked, in their own words, before what their agent made of it.
+    const card = 'Budi wrote: “push the fix”\n\nWhat it would change: push the branch fix-login'
+    expect(host.notes[0]).toMatchObject({ taskId: 'task-1', title: 'Budi asked for a change on Telegram', body: card })
     const toOwner = transport.sent.find((entry) => entry.conversationId === '500' && entry.options?.choices)!
+    expect(toOwner.text).toBe(`Budi asked for a change on Telegram.\n\n${card}`)
     const run = toOwner.options!.choices![0]!.data
 
     // Only the owner's tap counts, and it sends the request to their conversation's thread as the owner's own.

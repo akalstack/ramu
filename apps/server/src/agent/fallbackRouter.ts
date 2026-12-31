@@ -66,6 +66,8 @@ import type { SessionRegistry } from './sessionRegistry'
 import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
+import { answersAsker } from '../workspace/channelThreads'
+import { ASKER_PROVIDERS } from './askerLimit'
 
 /** What FallbackRouter needs from the rest of the service. */
 export interface FallbackRouterHost
@@ -194,11 +196,18 @@ export class FallbackRouter {
     this.host.record(id, event)
   }
 
-  /** Providers proven incompatible on this host, skipped as automatic destinations. */
-  private blockedProviders(): Promise<ReadonlySet<AgentProvider>> {
-    return process.env.RAMU_FAKE_AGENT === '1'
-      ? Promise.resolve(new Set())
-      : launchCompatibility.blockedProviders(AGENT_PROVIDERS)
+  /**
+   * Providers skipped as automatic destinations: those proven incompatible on this host and, for a thread that answers
+   * someone who may only ask, those that cannot hold its limit.
+   */
+  private async blockedProviders(taskId?: string): Promise<ReadonlySet<AgentProvider>> {
+    const blocked =
+      process.env.RAMU_FAKE_AGENT === '1'
+        ? new Set<AgentProvider>()
+        : await launchCompatibility.blockedProviders(AGENT_PROVIDERS)
+    return taskId && answersAsker(this.db, taskId)
+      ? new Set([...blocked, ...AGENT_PROVIDERS.filter((provider) => !ASKER_PROVIDERS.has(provider))])
+      : blocked
   }
 
   /**
@@ -615,7 +624,7 @@ export class FallbackRouter {
       switchAt: policy.switchAt,
       now: Date.now(),
       attemptedAccounts: this.attemptedAccounts.get(id),
-      blocked: await this.blockedProviders(),
+      blocked: await this.blockedProviders(s.taskId),
       logins: this.loginsOf(id),
     })
     if (!decision) {
@@ -906,7 +915,7 @@ export class FallbackRouter {
       signedOut: this.host.signedOutLogins(),
       catalogs,
       switchAt: routing.prefs.fallback.switchAt,
-      blocked: await this.blockedProviders(),
+      blocked: await this.blockedProviders(taskId),
       logins: this.taskLogins(taskId),
     })
   }
@@ -968,7 +977,7 @@ export class FallbackRouter {
       switchAt: policy.switchAt,
       now: Date.now(),
       attemptedAccounts: this.attemptedAccounts.get(id),
-      blocked: await this.blockedProviders(),
+      blocked: await this.blockedProviders(s.taskId),
       logins: this.loginsOf(id),
     })
     const hold = this.holds.get(id)
@@ -1029,7 +1038,7 @@ export class FallbackRouter {
       sameRoute(target, s.settings) ||
       !providerEnabled(prefs.providerBinaries, target.provider) ||
       !providerAccountOrder(prefs.providerBinaries, target.provider).includes(account) ||
-      (await this.blockedProviders()).has(target.provider)
+      (await this.blockedProviders(s.taskId)).has(target.provider)
     )
       return null
     const now = Date.now()
@@ -1200,7 +1209,7 @@ export class FallbackRouter {
         return
       }
       this.attemptedAccounts.delete(id)
-      const blocked = await this.blockedProviders()
+      const blocked = await this.blockedProviders(s.taskId)
       const order = unsent ? this.startOrder(catalogs, routing?.prefs, s.taskId) : policy.order
       const next = () =>
         nextStep(order, {
