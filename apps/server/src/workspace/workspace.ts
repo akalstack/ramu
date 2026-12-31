@@ -9,6 +9,7 @@ import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
 import {
+  askerThreadKey,
   channelThreadKey,
   conversationThreadKey,
   isConversationThread,
@@ -113,7 +114,12 @@ const PLACE_KEY = 'thread-place:'
 /** The group the person put a project in, kept as its place is and for the same reason. */
 const GROUP_KEY = 'project-group:'
 
-const CHANNEL = `(SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel`
+// An asker's thread names the thread of the conversation it is listed beside, which can start after it.
+const CHANNEL = `(SELECT CASE WHEN json_extract(a.value, '$.asksIn') IS NULL THEN a.value
+      ELSE json_patch(json_remove(a.value, '$.asksIn'), json_object('beside',
+        (SELECT json_extract(c.value, '$') FROM app_state c
+          WHERE c.key = 'channel-conversation:' || json_extract(a.value, '$.asksIn')))) END
+    FROM app_state a WHERE a.key = 'channel-thread:' || t.id) AS channel`
 
 const STARTED_FROM = `(SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
@@ -1305,7 +1311,7 @@ export class Workspace {
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
       this.db
-        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(
           `branch-fallback:${id}`,
           `thread-subject:${id}`,
@@ -1316,6 +1322,7 @@ export class Workspace {
           GROUP_KEY + id,
           folderNamingKey(id),
           channelThreadKey(id),
+          askerThreadKey(id),
           conversationThreadKey(id),
           chatInstructionsKey(id),
           chatContextKey(id),

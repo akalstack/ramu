@@ -364,7 +364,7 @@ export interface Task {
    * runs, and from a host that cannot pause.
    */
   paused?: boolean
-  /** The channel whose **Can ask** sender asked for this thread; absent for every other thread. */
+  /** The channel this thread belongs to: a conversation's own, or a **Can ask** sender's; absent for every other thread. */
   channel?: TaskChannel
   /**
    * Who started this thread, when an agent, a continuation or a terminal did: the starting thread, or null when it
@@ -418,6 +418,8 @@ export interface TaskChannel {
   kept?: true
   /** A chat with Ramu inside the app rather than in a chat app (`IN_APP_CHAT_ID`); nothing is sent anywhere. */
   inApp?: true
+  /** On a **Can ask** sender's thread: the thread of the conversation they write in, which it is listed beside. */
+  beside?: string
 }
 
 export interface ThreadOrigin {

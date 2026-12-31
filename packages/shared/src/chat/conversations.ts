@@ -40,6 +40,8 @@ export interface ConversationGroup<T> {
   tasks: T[]
   /** The threads reporting to each chat (by its task id), started from it or following it, listed under it. */
   work: Record<string, T[]>
+  /** Each asking person's thread and the listed conversation it stands beside, by task id. */
+  beside?: Record<string, string>
 }
 
 /** A group's rows: each chat with the threads that report to it right under it. */
@@ -90,6 +92,11 @@ export function chatsSection<T extends ListedTask>(
     groups.set(key, group)
     chats.set(`${host}:${idOf(task)}`, { group, id: task.id })
   }
+  for (const group of apps.values())
+    for (const task of group.tasks) {
+      const chat = task.channel?.beside && chats.get(`${group.host}:${task.channel.beside}`)
+      if (chat && chat.group === group) (group.beside ??= {})[task.id] = chat.id
+    }
   // Which thread started each one that runs on another host, by its id there, which no other thread shares.
   const elsewhere = new Map(
     tasks.flatMap((task) => (task.startedElsewhere ?? []).map((id) => [id, `${hostOf(task)}:${idOf(task)}`] as const)),
@@ -155,6 +162,17 @@ export interface ProjectGroupPart<T> {
   count: number
 }
 
+/** Keeps the threads of the people who ask in a conversation right under it, all where the first of them stands. */
+function besideTheirs<T extends Pick<Task, 'id'>>(tasks: readonly T[], beside: Record<string, string>): T[] {
+  const lead = (task: T) => beside[task.id] ?? task.id
+  const placed = new Map<string, T[]>()
+  for (const task of tasks) placed.set(lead(task), [...(placed.get(lead(task)) ?? []), task])
+  return [...placed].flatMap(([id, together]) => [
+    ...together.filter((task) => task.id === id),
+    ...together.filter((task) => task.id !== id),
+  ])
+}
+
 /**
  * The Chats section's parts, the same on the desktop and the phone. `own`: every host's chats in the app as one list
  * with no heading, the most recently active first, but those the person put in a group (`groups`, in their order). A
@@ -171,7 +189,8 @@ export function chatsParts<
     const chats = list.flatMap((group) => group.tasks.map((task) => ({ task, work: group.work[task.id] ?? [] })))
     const work = new Map(chats.map((chat) => [chat.task, chat.work]))
     const recent = chats.map((chat) => chat.task).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-    return listOrder(recent, sort).flatMap((task) => [
+    const beside = Object.assign({}, ...list.map((group) => group.beside)) as Record<string, string>
+    return besideTheirs(listOrder(recent, sort), beside).flatMap((task) => [
       { task, depth: 0 },
       ...work.get(task)!.map((thread) => ({ task: thread, depth: 1 })),
     ])

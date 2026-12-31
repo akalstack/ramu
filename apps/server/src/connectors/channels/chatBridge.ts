@@ -14,17 +14,20 @@ import type { AgentService } from '../../agent'
 import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
 import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
-import { markReadOnly } from '../../agent/readOnlyThreads'
+import { isReadOnlyThread, markReadOnly } from '../../agent/readOnlyThreads'
+import { ASKER_PROVIDERS } from '../../agent/askerLimit'
 import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import { questionKey } from '@ramu/shared/chat/questions'
 import { readInputSummaries } from '../../agent/inputSummaries'
 import {
+  askerThread,
   conversationThread,
-  markChannelThread,
+  markAskerThread,
   keepThread,
   markConversationThread,
   openConversationThreads,
   releaseConversationThreads,
+  type AskerPlace,
   type ConversationPlace,
 } from '../../workspace/channelThreads'
 import type { ThreadClear } from '../../background/threadClear'
@@ -39,6 +42,13 @@ export interface Conversation {
   title: string
   /** The owner's direct messages with the app, whose thread is kept while the app is linked. */
   kept: boolean
+}
+
+/** A Can ask sender in a conversation, whose requests there share one read-only thread. */
+export interface Asker {
+  place: AskerPlace
+  channel: { id: string; name: string }
+  title: string
 }
 
 /** The most answers offered as buttons; every app takes this many in a row. */
@@ -96,21 +106,30 @@ export interface ChannelHost {
   /** A chat app was unlinked: its conversations' threads become ordinary threads the person can archive or delete. */
   releaseConversations(channelId: string): void
   /**
-   * Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work.
+   * Sends a Can ask sender's request to their own read-only thread for that conversation, made the first time with no
+   * project and never the conversation's own thread; its answer is in the turn that reads it, after `after`.
    * Throws `CannotAnswerOthers` when no agent here can be held to what such a sender may reach.
    */
-  readOnlyThread(
-    title: string,
-    brief: string,
-    channel: { id: string; name: string },
+  toAsker(
+    text: string,
     /** The sender, so the request shows as theirs and not as the person's. */
     origin: MessageOrigin,
+    asker: Asker,
     attachments?: Attachment[],
-  ): Promise<{ taskId: string; sessionId: string }>
-  /** Sends a message on to a thread already working, such as an edit of its request; its answer comes after `after`. */
+  ): Promise<{ taskId: string; sessionId: string; after: number }>
+  /** Whether that thread already holds something of the conversation. */
+  knowsAsker(place: AskerPlace): boolean
+  /** Sends a message on to an asker's thread, such as an edit of a request; its answer comes after `after`. */
   toThread(sessionId: string, text: string, origin: MessageOrigin): Promise<{ after: number }>
-  /** Takes back a channel message still waiting in a thread's queue, found by what the sender wrote; false once sent. */
-  withdraw(sessionId: string, detail: string): boolean
+  /**
+   * Takes back a channel message still waiting in a thread's queue, found by what the sender wrote, and gives the files
+   * it carried; null once sent.
+   */
+  withdraw(sessionId: string, detail: string): Attachment[] | null
+  /** Lets a thread go on with the messages still waiting after a turn of it failed. */
+  goOn(sessionId: string): void
+  /** The seq of a thread's latest event; lower than before once it was cleared. */
+  revision(sessionId: string): number
   /** Stops a thread's turn, as **Stop** in the app does. */
   stop(sessionId: string): Promise<void>
   /** Every conversation's own thread, so a reply reaches its app whatever started the turn. */
@@ -119,11 +138,12 @@ export interface ChannelHost {
   turns(sessionId: string, after: number): FinishedTurn[]
   /**
    * Whether the message reached the thread and how its turn came out, with its latest reply since then and the inline
-   * cards it showed.
+   * cards it showed. With `detail`, only what came from the message in which a chat app sender wrote that.
    */
   progress(
     sessionId: string,
     after: number,
+    detail?: string,
   ): {
     delivered: boolean
     status: ThreadOutcome
@@ -179,6 +199,8 @@ function channelDetails(from: MessageOrigin | undefined): string[] {
 export class ChatBridge implements ChannelHost {
   /** Conversation threads being made, so two first messages at once share one thread. */
   private readonly making = new Map<string, Promise<string>>()
+  /** Each asker's request being handed over, so two at once share one session and keep their order. */
+  private readonly handing = new Map<string, Promise<unknown>>()
 
   constructor(
     private readonly db: Db,
@@ -277,50 +299,114 @@ export class ChatBridge implements ChannelHost {
     if (earlierDay || full) await this.agents.startFresh(sessionId)
   }
 
-  async readOnlyThread(
-    title: string,
-    brief: string,
-    channel: { id: string; name: string },
-    origin: MessageOrigin,
-    attachments: Attachment[] = [],
-  ) {
+  knowsAsker(place: AskerPlace): boolean {
+    const taskId = askerThread(this.db, place)
+    const session = taskId && this.mainSession(taskId)
+    return !!session && this.revision(session) > 0
+  }
+
+  toAsker(text: string, origin: MessageOrigin, asker: Asker, attachments: Attachment[] = []) {
+    const key = JSON.stringify(asker.place)
+    const turn = (this.handing.get(key) ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => this.handToAsker(text, origin, asker, attachments))
+    this.handing.set(key, turn)
+    const done = () => {
+      if (this.handing.get(key) === turn) this.handing.delete(key)
+    }
+    void turn.then(done, done)
+    return turn
+  }
+
+  private async handToAsker(text: string, origin: MessageOrigin, asker: Asker, attachments: Attachment[]) {
     // The provider is named here and nothing falls back past those that keep the limit (see FallbackRouter).
     try {
       await this.agents.validateSettings(DEFAULT_AGENT_SETTINGS)
     } catch (error) {
       throw new CannotAnswerOthers(error instanceof Error ? error.message : String(error))
     }
-    const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
-    markReadOnly(this.db, task.id)
-    markChannelThread(this.db, task.id, channel)
-    const session = (await this.invoke('agent.start', [
-      task.id,
-      brief,
+    const found = this.usableAsker(asker.place)
+    const session = found && this.mainSession(found)
+    // The person moved it to an agent that can't keep the limit: that thread stays theirs.
+    const able = !session || ASKER_PROVIDERS.has(this.agents.get(session).provider)
+    if (found && session && able)
+      try {
+        this.reopen(found)
+        const after = this.revision(session)
+        await this.agents.submit(session, text, 'queue', attachments, undefined, true, origin)
+        return { taskId: found, sessionId: session, after }
+      } catch (error) {
+        // A thread that can't go on is left as it is, and the request starts a new one.
+        console.error('Channel:', error instanceof Error ? error.message : error)
+      }
+    const taskId = found && !session ? found : await this.makeAsker(asker)
+    this.reopen(taskId)
+    const started = (await this.invoke('agent.start', [
+      taskId,
+      text,
       DEFAULT_AGENT_SETTINGS,
       attachments.map((file) => file.id),
       undefined,
       origin,
     ])) as AgentSessionInfo
-    return { taskId: task.id, sessionId: session.id }
+    return { taskId, sessionId: started.id, after: 0 }
+  }
+
+  private async makeAsker({ place, channel, title }: Asker): Promise<string> {
+    const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
+    // Read-only before anything runs in it, and named as a manual title, so automatic naming keeps who it is.
+    markReadOnly(this.db, task.id)
+    markAskerThread(this.db, task.id, channel, place)
+    this.workspace.renameTask(task.id, title)
+    return task.id
+  }
+
+  /** The asker's thread, unless the person put it away; one only cleanup archived goes on where it was. */
+  private usableAsker(place: AskerPlace): string | null {
+    const taskId = askerThread(this.db, place)
+    if (!taskId || !isReadOnlyThread(this.db, taskId)) return null
+    const task = this.workspace.getTask(taskId)
+    return task.status === 'archived' && task.archivedBy?.kind !== 'ramu' ? null : taskId
+  }
+
+  /** Brings a thread back that cleanup archived or that was marked done. */
+  private reopen(taskId: string): void {
+    if (this.workspace.getTask(taskId).status === 'archived') this.workspace.setArchived(taskId, false)
+    this.workspace.setDone(taskId, false)
+  }
+
+  private mainSession(taskId: string): string | null {
+    return (
+      this.agents
+        .list(taskId)
+        .filter((entry) => !entry.parentId)
+        .at(-1)?.id ?? null
+    )
   }
 
   async toThread(sessionId: string, text: string, origin: MessageOrigin) {
+    this.reopen(this.agents.get(sessionId).taskId)
     const after = this.revision(sessionId)
-    await this.agents.submit(sessionId, text, 'queue', [], undefined, false, origin)
+    // An answer someone in the chat waits for, so it goes through in a thread that was stopped or marked done.
+    await this.agents.submit(sessionId, text, 'queue', [], undefined, true, origin)
     return { after }
   }
 
-  withdraw(sessionId: string, detail: string): boolean {
+  goOn(sessionId: string): void {
+    if (this.agents.queued(sessionId).length) this.agents.resumeQueue(sessionId)
+  }
+
+  withdraw(sessionId: string, detail: string): Attachment[] | null {
     const waiting = this.agents
       .queued(sessionId)
       .find((message) => message.from?.kind === 'channel-message' && message.from.detail === detail)
-    if (!waiting) return false
+    if (!waiting) return null
     try {
       this.agents.removeQueued(sessionId, waiting.id)
-      return true
+      return waiting.attachments ?? []
     } catch {
       // It was sent to the agent meanwhile.
-      return false
+      return null
     }
   }
 
@@ -433,7 +519,13 @@ export class ChatBridge implements ChannelHost {
     return { seq: first.seq, text: event.text.trim() }
   }
 
-  progress(sessionId: string, after: number) {
+  progress(sessionId: string, since: number, detail?: string) {
+    let after = since
+    if (detail !== undefined) {
+      const own = this.messageWith(sessionId, since, detail)
+      // Everything from its own message on, and nothing while that has not been read.
+      after = own === null ? this.revision(sessionId) : own - 1
+    }
     const delivered = Boolean(
       this.db
         .prepare(
@@ -552,7 +644,21 @@ export class ChatBridge implements ChannelHost {
     }
   }
 
-  private revision(sessionId: string): number {
+  /** The seq of the first message after `after` in which a chat app sender wrote `detail`. */
+  private messageWith(sessionId: string, after: number, detail: string): number | null {
+    const rows = this.db
+      .prepare(
+        "SELECT seq, event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'user' ORDER BY seq",
+      )
+      .all(sessionId, after) as { seq: number; event: string }[]
+    for (const row of rows) {
+      const event = JSON.parse(row.event) as AgentEvent
+      if (event.kind === 'user' && channelDetails(event.from).includes(detail)) return row.seq
+    }
+    return null
+  }
+
+  revision(sessionId: string): number {
     const row = this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(sessionId) as
       { seq: number | null } | undefined
     return row?.seq ?? 0

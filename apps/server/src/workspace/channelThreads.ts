@@ -28,9 +28,20 @@ export interface ConversationPlace {
   thread: string
 }
 
+const placeId = (place: ConversationPlace) => `${place.channelId}:${place.conversationId}:${place.thread}`
+
 /** Finds a conversation's thread by its place; kept beside the thread so both go together. */
-const placeKey = (place: ConversationPlace) =>
-  `channel-conversation:${place.channelId}:${place.conversationId}:${place.thread}`
+const placeKey = (place: ConversationPlace) => `channel-conversation:${placeId(place)}`
+
+/** One **Can ask** sender in one conversation, whose requests there share a read-only thread. */
+export interface AskerPlace extends ConversationPlace {
+  senderId: string
+}
+
+/** The **Can ask** sender and conversation whose lasting read-only thread this is. */
+export const askerThreadKey = (taskId: string) => `channel-asker-thread:${taskId}`
+
+const askerKey = (place: AskerPlace) => `channel-asker:${JSON.stringify([placeId(place), place.senderId])}`
 
 const put = (db: Db, key: string, value: unknown) =>
   db
@@ -53,6 +64,31 @@ export function markConversationThread(
   put(db, conversationThreadKey(taskId), place)
   put(db, placeKey(place), taskId)
   if (kept) keepThread(db, taskId)
+}
+
+/**
+ * Makes `taskId` the read-only thread of one sender in one conversation. It is never the conversation's own thread,
+ * which has the owner's access: lists only show it beside that one.
+ */
+export function markAskerThread(
+  db: Db,
+  taskId: string,
+  channel: Omit<TaskChannel, 'kept' | 'beside'>,
+  place: AskerPlace,
+): void {
+  put(db, channelThreadKey(taskId), { ...channel, asksIn: placeId(place) })
+  put(db, askerThreadKey(taskId), place)
+  put(db, askerKey(place), taskId)
+}
+
+/** The sender's thread in that conversation, when it still exists. */
+export function askerThread(db: Db, place: AskerPlace): string | null {
+  return existingThread(db, askerKey(place))
+}
+
+/** Whether the thread is a **Can ask** sender's lasting one. */
+export function isAskerThread(db: Db, taskId: string): boolean {
+  return !!db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(askerThreadKey(taskId))
 }
 
 /** Makes `taskId` one of the person's chats in the app. A chat already marked keeps its place. */
@@ -91,8 +127,11 @@ export function keepThread(db: Db, taskId: string): void {
 
 /** The conversation's own thread, when it has one that still exists. */
 export function conversationThread(db: Db, place: ConversationPlace): string | null {
-  const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(placeKey(place)) as
-    { value: string } | undefined
+  return existingThread(db, placeKey(place))
+}
+
+function existingThread(db: Db, key: string): string | null {
+  const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(key) as { value: string } | undefined
   const taskId = row ? (JSON.parse(row.value) as string) : null
   if (!taskId) return null
   return db.prepare('SELECT 1 FROM tasks WHERE id = ?').get(taskId) ? taskId : null
@@ -115,11 +154,21 @@ export function releaseConversationThreads(db: Db, channelId: string): void {
     remove.run(placeKey(place))
     remove.run(keptThreadKey(row.key.slice('channel-conversation-thread:'.length)))
   }
+  const askers = db.prepare("SELECT key, value FROM app_state WHERE key LIKE 'channel-asker-thread:%'").all() as {
+    key: string
+    value: string
+  }[]
+  for (const row of askers) {
+    const place = JSON.parse(row.value) as AskerPlace
+    if (place.channelId !== channelId) continue
+    remove.run(row.key)
+    remove.run(askerKey(place))
+  }
 }
 
 /**
  * The chat app a thread answers, from the host's own record, and whether it answers the app's owner: a conversation's own
- * thread takes only the owner's messages, and a Can ask sender's request runs in a read-only thread of its own.
+ * thread takes only the owner's messages, and a Can ask sender's requests run in a read-only thread of their own.
  */
 export function threadChatApp(db: Db, taskId: string): { id: string; owner: boolean } | null {
   const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(channelThreadKey(taskId)) as
