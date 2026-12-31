@@ -26,7 +26,8 @@ function link(owner: string | null, watch: (cwd: string, repoId: string, url: st
   let following = owner
   const watches = {
     watchCreated: vi.fn(),
-    status: () => ({ sessionId: following, threads: [] }),
+    heldBy: () => following,
+    endFor: vi.fn(),
     watch: vi.fn(async (cwd: string, repoId: string, prUrl: string, sessionId: string) => {
       await watch(cwd, repoId, prUrl, sessionId)
       following = sessionId
@@ -100,7 +101,7 @@ function opening(access: 'full' | 'edits', allowed = true, repos = ['web'], avai
     agents,
     workspace,
     { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
-    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), watchCreated: vi.fn() },
+    { heldBy: () => null, endFor: vi.fn(), watch: vi.fn(), watchCreated: vi.fn() },
     {
       draft: async () => ({ title: 'x', body: 'y', base: 'main', branch: 'fix-login', issue: null }),
       create,
@@ -210,7 +211,8 @@ function tooling(role: 'author' | 'reviewer', service: 'github' | 'bitbucket' = 
     { getTask: () => ({ id: 'task' }) } as unknown as Workspace,
     { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
     {
-      status: () => ({ sessionId: null, threads: [] }),
+      heldBy: () => null,
+      endFor: vi.fn(),
       watch: vi.fn(),
       watchCreated: vi.fn(),
       drafts: { postedIds: () => [] },
@@ -348,7 +350,7 @@ it('lists pull requests by state, words and a limit per repository, all open one
     {} as unknown as AgentService,
     {} as unknown as Workspace,
     { withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
-    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), watchCreated: vi.fn() },
+    { heldBy: () => null, endFor: vi.fn(), watch: vi.fn(), watchCreated: vi.fn() },
   )
   const pr = (number: number, state: string, title: string, author: string) => ({
     number,
@@ -441,7 +443,7 @@ function stacking(access: 'full' | 'edits', allowed = true) {
       projectIdOf: () => 'project',
     } as unknown as Workspace,
     { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
-    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), watchCreated: vi.fn() },
+    { heldBy: () => null, endFor: vi.fn(), watch: vi.fn(), watchCreated: vi.fn() },
     { draft: vi.fn(), create: vi.fn(), stack, rebaseStack, mergeStack },
   )
   const call = async (name: string, args: Record<string, unknown>) => {

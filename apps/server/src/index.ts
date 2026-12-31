@@ -3,7 +3,7 @@ import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { streamTurns } from './agent/streamShare'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { ReadPool } from './agent/readPool'
-import { ShellPushes } from './agent/shellPushes'
+import { ranIn, ShellPushes } from './agent/shellPushes'
 import { ToolTokens } from './agent/toolTokens'
 import { followPush } from './workspace/followPush'
 import {
@@ -385,6 +385,7 @@ import { IssueIndex, hostIssueSources, trackerIssueOf } from './background/issue
 import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
 import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
+import { linkPastWork } from './background/pullRequestPastWork'
 import { MergeWaits } from './background/mergeWaits'
 import { ChecksReruns } from './background/checksReruns'
 import { registerPullRequestTools } from './background/pullRequestTools'
@@ -1342,10 +1343,10 @@ for (const project of workspace.listProjects())
 // A `git push` an agent runs itself is followed from the checkout it ran in, as Source Control's push is; after it, or
 // after a `gh pr` command, the checkout's pull request is read again and every client shows the change at once. A pull
 // request the agent opened is followed by its thread, as one created in Source Control is.
-const shellPushes = new ShellPushes((sessionId, change) => {
+const shellPushes = new ShellPushes((sessionId, change, command) => {
   const session = agents.get(sessionId)
   for (const binding of workspace.listBindings(session.taskId))
-    if (!binding.folderOnly && binding.cwd === session.cwd) {
+    if (!binding.folderOnly && ranIn(command, binding.cwd, session.cwd)) {
       if (change === 'push') {
         followPush(pullRequestWatches, session.taskId, binding.cwd, binding.repoId)
       }
@@ -2513,6 +2514,9 @@ const followReview = (sessionId: string, cwd: string, repoId: string, url: strin
   void pullRequestWatches.watch(cwd, repoId, url, sessionId, 'reviewer').catch(() => {})
 }
 pullRequestWrites.reviewed = followReview
+// An author's work on a pull request makes it the thread's: its row, its header, and what it hears about it.
+pullRequestWrites.worked = (sessionId, cwd, repoId, url) =>
+  pullRequestWatches.work(agents.get(sessionId).taskId, cwd, repoId, url)
 pullRequestDrafts.reviewed = followReview
 // The author answered from Ramu: every row of the pull request says so now, not at the next look.
 pullRequestDrafts.answered = (repoId, url, threads, author) =>
@@ -3385,6 +3389,10 @@ threads.quiet.waits = {
     admission.waiting(taskId) || !!threadHolds({ computer, admission, agents, commandQueue, pauser })(taskId),
   runningHeavy: (taskId) => commandQueue.runningTasks().has(taskId),
   commands: (taskId) => terminals.listBackground(taskId),
+}
+threads.startedOn = async (taskId, subject) => {
+  const place = await pullRequestWrites.placeOfSubject(taskId, subject)
+  if (place?.role === 'author') await pullRequestWatches.work(taskId, place.cwd, place.repoId, place.url)
 }
 threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
 pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(sessionId)
@@ -5778,6 +5786,11 @@ const sleepWatch = new SleepWatch((from, to) => {
   }
 })
 sleepWatch.start()
+// Not in the way of the first minute, when every window and thread is read.
+setTimeout(
+  () => void linkPastWork(workspace, agents, pullRequestWrites, pullRequestWatches).catch(console.error),
+  60_000,
+).unref()
 const tick = setInterval(() => {
   void agents.resumeInterruptedChats().catch(console.error)
   void afterWake.then(() => routines.tick()).catch(console.error)

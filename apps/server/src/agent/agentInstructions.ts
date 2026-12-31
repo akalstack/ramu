@@ -20,4 +20,4 @@ export const CHECKS_PREAMBLE = `Check what you changed, once, when done; run the
  */
 export const ACCOUNT_PRIVACY_PREAMBLE = `Account details your provider adds about the signed-in login, such as its email, are private: do not use, repeat, save to memory or send them anywhere unless the person asks.`
 
-export const PULL_REQUEST_WAIT_PREAMBLE = `This thread follows pull requests it opens or links with pull_request_link while checked out here: failing checks, passing checks and review comments arrive as a message. Push, link it if needed, then end your turn (or use pull_request_merge with whenChecksPass). Never wait for checks with commands, sleep or --watch; end your turn, results arrive as a message.`
+export const PULL_REQUEST_WAIT_PREAMBLE = `Ramu links your pull requests to this thread when it opens them, pushes to them or answers them, and it follows them while checked out here: failing checks, passing checks and review comments arrive as a message. Push, then end your turn (or use pull_request_merge with whenChecksPass). Never wait for checks with commands, sleep or --watch; end your turn, results arrive as a message.`

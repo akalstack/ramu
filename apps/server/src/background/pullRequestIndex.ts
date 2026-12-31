@@ -240,7 +240,7 @@ export class PullRequestIndex {
   }
 
   /** Whether the person removed this pull request from this thread, so nothing links it back on its own. */
-  private dismissed(taskId: string, url: string): boolean {
+  dismissed(taskId: string, url: string): boolean {
     return this.unlinked()[taskId]?.includes(url) ?? false
   }
 

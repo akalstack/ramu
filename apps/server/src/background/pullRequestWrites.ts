@@ -31,6 +31,7 @@ import * as forge from '../workspace/forge'
 import { MergeRefused, type MergeWaits } from './mergeWaits'
 import { rerunText, type ChecksReruns } from './checksReruns'
 import { WAIT_EXPIRY } from './pullRequestWaits'
+import type { PullRequestWorkLink } from './pullRequestWatches'
 import { git } from '../workspace/git'
 
 const KEY = 'pull-request-writes'
@@ -61,6 +62,12 @@ const NO_REPOSITORY =
 
 const usable = (bindings: RepositoryBinding[]) => bindings.filter(({ folderOnly, notGit }) => !folderOnly && !notGit)
 
+/** The hosting services' repositories a checkout has as remotes. */
+const remotesOf = async (cwd: string) =>
+  (await git(cwd, ['remote', '-v']).catch(() => ''))
+    .split('\n')
+    .flatMap((line) => parseForgeRemote(line.split(/\s+/)[1] ?? '') ?? [])
+
 /** The checkout with a remote naming the pull request's repository. */
 async function matching(bindings: RepositoryBinding[], url: string): Promise<RepositoryBinding | null> {
   let link: URL
@@ -71,13 +78,9 @@ async function matching(bindings: RepositoryBinding[], url: string): Promise<Rep
   }
   const path = decodeURIComponent(link.pathname).toLowerCase()
   for (const binding of bindings) {
-    const remotes = (await git(binding.cwd, ['remote', '-v']).catch(() => ''))
-      .split('\n')
-      .map((line) => parseForgeRemote(line.split(/\s+/)[1] ?? ''))
     if (
-      remotes.some(
+      (await remotesOf(binding.cwd)).some(
         (remote) =>
-          remote &&
           link.host.toLowerCase().endsWith(remote.origin.replace(/:\d+$/, '').replace(/^ssh\./, '')) &&
           path.includes(`/${remote.owner.toLowerCase()}/${remote.repo.toLowerCase()}/`),
       )
@@ -172,6 +175,16 @@ const UNDOABLE = new Set<PullRequestWrite['kind']>([
 
 /** Writes that can change whose turn a review thread is. */
 const ANSWERS = new Set<PullRequestWrite['kind']>(['comment', 'reply', 'replies', 'thread-status'])
+
+/**
+ * What only someone at work on their own pull request does, so the thread that did it has it as its work. Plain
+ * comments, reactions, edits of comments, and closing or reopening are also made in passing.
+ */
+export function isAuthorsWork(write: PullRequestWrite): boolean {
+  if (write.kind === 'action')
+    return ['merge', 'auto-merge', 'ready', 'draft', 'update-branch'].includes(write.action.kind)
+  return ['reply', 'replies', 'thread-status', 'update', 'reviewers', 'rerun-checks'].includes(write.kind)
+}
 
 /** Sends one write to the service. Returns the id of a posted comment, so Undo can delete it, or a batch's ids. */
 export async function performWrite(
@@ -334,6 +347,8 @@ interface Requested {
   cardId: string
   role: PullRequestRole
   duplicate?: boolean
+  /** What it changed for the thread: the pull request is now linked to it, or linked and followed. */
+  work?: PullRequestWorkLink
 }
 
 /**
@@ -389,6 +404,41 @@ export class PullRequestWrites {
 
   /** Set by the server: something was written in the conversations of the person's own pull request. */
   answered: (repoId: string, cwd: string, url: string) => void = () => {}
+
+  /** Set by the server: a thread did an author's work on a pull request, which is then linked to it. */
+  worked: (sessionId: string, cwd: string, repoId: string, url: string) => Promise<PullRequestWorkLink | null> =
+    async () => null
+
+  /** Links the thread to the pull request its write went to. Never fails the write, which is already out. */
+  private async linkWork(
+    {
+      sessionId,
+      cwd,
+      repoId,
+      url,
+      role,
+    }: Pick<PullRequestWriteCard, 'sessionId' | 'repoId' | 'url' | 'role'> & {
+      cwd: string
+    },
+    items: readonly Pick<PullRequestWriteItem, 'write' | 'state'>[],
+  ): Promise<PullRequestWorkLink | null> {
+    if (role !== 'author' || !items.some((item) => item.state === 'posted' && isAuthorsWork(item.write))) return null
+    return this.worked(sessionId, cwd, repoId, url).catch((error: unknown) => {
+      console.error('Could not link the pull request to its thread:', error)
+      return null
+    })
+  }
+
+  /** The author's writes threads posted before those linked anything, newest first, one for each pull request. */
+  pastWork(): Pick<PullRequestWriteCard, 'sessionId' | 'repoId' | 'url'>[] {
+    const done = this.list()
+      .filter(
+        ({ role, items }) =>
+          role === 'author' && items.some((item) => item.state === 'posted' && isAuthorsWork(item.write)),
+      )
+      .toReversed()
+    return [...new Map(done.map((card) => [`${card.sessionId} ${card.url}`, card])).values()]
+  }
 
   /** Writes on their way out, so the same one asked for again meanwhile joins the first. */
   private readonly going = new Map<string, Promise<Requested>>()
@@ -507,6 +557,29 @@ export class PullRequestWrites {
     }
     if (refused) throw refused
     return null
+  }
+
+  /**
+   * The pull request a thread's subject names: its link, or `pr:` with its number, after the repository's name where
+   * there are several (`pr:app-165`). Null when the subject is about something else.
+   */
+  async placeOfSubject(taskId: string, subject: string): Promise<PullRequestPlace | null> {
+    const words = subject.trim().replace(/^pr:\s*/i, '')
+    const bindings = usable(this.workspace.listBindings(taskId))
+    if (/^https?:\/\//i.test(words)) return (await matching(bindings, words)) ? this.placeIn(bindings, words) : null
+    const named = /^pr:/i.test(subject.trim()) ? /^(?:(.+?)[-#/ ]+)?#?(\d{1,9})$/.exec(words) : null
+    if (!named) return null
+    const [, repository, number] = named
+    const name = repository?.trim().toLowerCase()
+    const chosen: RepositoryBinding[] = []
+    for (const binding of bindings)
+      if (
+        !name ||
+        binding.repoName.toLowerCase() === name ||
+        (await remotesOf(binding.cwd)).some((r) => r.repo.toLowerCase() === name)
+      )
+        chosen.push(binding)
+    return chosen.length === 1 ? this.placeIn(chosen, number!) : null
   }
 
   /** A pull request of any of a thread's repositories, by its link or number, for linking it to the thread. */
@@ -726,8 +799,8 @@ export class PullRequestWrites {
     }
     // Full access posts every write at once, decisions and words on someone else's pull request included.
     const atOnce = this.agents.get(sessionId).settings.access === 'full'
-    const { card, item } = retry
-      ? { card: atOnce ? await this.post(retry.card.id, [retry.item.id]) : retry.card, item: retry.item }
+    const { card, item, work } = retry
+      ? { card: atOnce ? await this.post(retry.card.id, [retry.item.id]) : retry.card, item: retry.item, work: null }
       : await this.settle(sessionId, place, newItem(write), atOnce)
     const after = card.items.find((entry) => entry.id === item.id)!
     return {
@@ -738,6 +811,7 @@ export class PullRequestWrites {
       cardId: card.id,
       role: place.role,
       ...(retry ? { duplicate: true } : {}),
+      ...(work ? { work } : {}),
     }
   }
 
@@ -746,7 +820,7 @@ export class PullRequestWrites {
    * asks the person for something already decided.
    */
   private async settle(sessionId: string, place: PullRequestPlace, item: PullRequestWriteItem, atOnce: boolean) {
-    if (!atOnce) return { card: this.add(sessionId, place, item), item }
+    if (!atOnce) return { card: this.add(sessionId, place, item), item, work: null }
     try {
       await this.guard(place.taskId, place.cwd, POSTING)
     } catch (error) {
@@ -757,7 +831,8 @@ export class PullRequestWrites {
     const { change, answered } = await this.perform({ ...place, sessionId }, item.write)
     const card = this.add(sessionId, place, { ...item, ...change })
     if (answered) this.answered(place.repoId, place.cwd, place.url)
-    return { card, item }
+    const work = await this.linkWork({ ...place, sessionId }, [{ ...item, ...change }])
+    return { card, item, work }
   }
 
   private cwdOf(card: PullRequestWriteCard): { cwd: string; taskId: string } {
@@ -801,6 +876,10 @@ export class PullRequestWrites {
       answered ||= done.answered
     }
     if (answered) this.answered(card.repoId, cwd, card.url)
+    await this.linkWork(
+      { ...card, cwd },
+      latest.items.filter(({ id }) => chosen.some((item) => item.id === id)),
+    )
     return latest
   }
 

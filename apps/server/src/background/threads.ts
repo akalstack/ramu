@@ -1077,7 +1077,7 @@ const thread = z.object({
     .max(200)
     .optional()
     .describe(
-      'What the thread is about, such as "pr:491" or "review:auth-refresh". A later thread_start with the same subject continues that thread when it still fits (same provider and access, room in its context) instead of starting another.',
+      'What the thread is about, such as "pr:491", a pull request’s link, or "review:auth-refresh". Your own pull request is linked to the thread from the start. A later thread_start with the same subject continues that thread when it still fits (same provider and access, room in its context) instead of starting another.',
     ),
   goal: z
     .string()
@@ -1381,6 +1381,8 @@ export class ThreadService {
 
   /** Removes a thread's clean worktree, keeping any branch that holds commits of its own; false when it stays. */
   releaseWorktree?: (taskId: string) => Promise<boolean>
+  /** Supplied by the host: links a new thread to the pull request its subject names. */
+  startedOn: (taskId: string, subject: string) => Promise<void> = () => Promise.resolve()
   /** Supplied by the host: whether this session follows a pull request that is still open. */
   followsPullRequest?: (sessionId: string) => boolean
   /**
@@ -7268,7 +7270,14 @@ With continue (the default), a thread with no repository moves into this reposit
         if (entry.readOnly) markReadOnly(this.db, task.id)
         if (entry.helper) markHelper(this.db, task.id)
         if (entry.scope?.length) saveScope(this.workspace, task.id, entry.scope)
-        if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
+        if (entry.subject) {
+          this.workspace.setAppState(subjectKey(task.id), entry.subject)
+          // Work on a pull request is its thread's from the start; a thread that only reads is reviewing it.
+          if (!entry.readOnly)
+            void this.startedOn(task.id, entry.subject).catch((error: unknown) =>
+              console.error('Could not link the thread to the pull request it is about:', error),
+            )
+        }
         if (entry.fork) this.agents.forkOnStart(task.id, entry.fork)
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''

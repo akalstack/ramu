@@ -45,7 +45,7 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { matchesWords } from '@ramu/shared/search/matchWords'
-import { currentBranch, git } from '../git'
+import { currentBranch, git, publishedBranch } from '../git'
 import { pushRunningHooks } from '../pushHooks'
 import {
   FILES_PAGE,
@@ -370,8 +370,9 @@ export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[]): Pul
 async function findPullRequest(a: Access, url?: string): Promise<RawPullRequest | null> {
   const id = url ? /\/pull-requests\/(\d+)/.exec(url)?.[1] : undefined
   if (id) return repoApi<RawPullRequest>(a, `/pullrequests/${id}`)
-  const branch = await currentBranch(a.cwd)
-  if (!branch) return null
+  const local = await currentBranch(a.cwd)
+  if (!local) return null
+  const branch = await publishedBranch(a.cwd, local)
   const query = q(`source.branch.name="${branch.replaceAll('"', '\\"')}"`)
   const states = ['OPEN', 'MERGED', 'DECLINED'].map((state) => `state=${state}`).join('&')
   const page = await repoApi<{ values: RawPullRequest[] }>(

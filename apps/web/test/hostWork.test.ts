@@ -2,9 +2,12 @@ import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
 
 const stores = vi.hoisted(() => new Map<string, { tasks: unknown[] }>())
-vi.mock('../src/workspace/workspace', () => ({
-  useWorkspacesSelect: (select: (of: (host: string) => unknown) => unknown) =>
-    select((host) => stores.get(host) ?? null),
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
+}))
+vi.mock('../src/workspace/hostStores', () => ({
+  hostStores: { subscribe: () => () => {}, get: (host: string) => stores.get(host) ?? null },
 }))
 const { useHostWork } = await import('../src/workspace/hostWork')
 

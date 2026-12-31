@@ -1377,18 +1377,8 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, url: string) => {
         const task = workspace.getTask(taskId)
         if (!ctx.pullRequestIndex) throw new Error('Pull requests are unavailable.')
-        const linked = ctx.pullRequestIndex.linksOf(task).find((entry) => entry.url === url)
-        // A watch this thread keeps on it ends too, so it no longer reports to a thread it was taken from.
-        const watches = ctx.pullRequestWatches
-        if (linked && watches)
-          await (async () => {
-            const cwd = gitCwdOf(taskId, linked.repoId)
-            const watching = watches.status(cwd, url).sessionId
-            if (watching && agents.list(taskId).some((session) => session.id === watching))
-              await watches.watch(cwd, linked.repoId, url, null)
-          })().catch(() => {
-            // A repository the thread no longer has keeps no watch here to end.
-          })
+        // Nothing about it is delivered to a thread it was taken from.
+        ctx.pullRequestWatches?.endFor(taskId, url)
         ctx.pullRequestIndex.unlink(taskId, url)
         return ctx.pullRequestIndex.linksOf(task)
       },

@@ -1,6 +1,7 @@
 import { standingCounts } from '@ramu/shared/chat/threadBoard'
 import type { Computer, Task } from '@ramu/shared/types'
-import { useWorkspacesSelect } from './workspace'
+import { useSyncExternalStore } from 'react'
+import { hostStores } from './hostStores'
 
 export type HostWork = ReturnType<typeof standingCounts>
 
@@ -17,11 +18,11 @@ const workOf = (tasks: readonly Task[]): HostWork => {
  * does not hold gives the turns it counts itself.
  */
 export function useHostWork(computers: readonly Pick<Computer, 'id' | 'running'>[]): (id: string) => HostWork {
-  const read = useWorkspacesSelect((storeOf) =>
+  const read = useSyncExternalStore(hostStores.subscribe, () =>
     JSON.stringify(
       Object.fromEntries(
         computers.map(({ id, running }) => {
-          const store = storeOf(id)
+          const store = hostStores.get(id)
           return [id, store ? workOf(store.tasks) : { working: running, waiting: 0 }]
         }),
       ),

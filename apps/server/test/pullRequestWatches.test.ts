@@ -12,7 +12,7 @@ import {
   REVIEW_PUSH_QUIET_MS,
   REVIEW_QUIET_MS,
 } from '../src/background/pullRequestWatches'
-import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/git'
+import { commitBranchInfo, currentBranch, git, headOid, publishedBranch, pushedBranches } from '../src/workspace/git'
 import {
   commitChecks,
   commitChecksFeedback,
@@ -30,6 +30,8 @@ vi.mock('../src/workspace/git', () => ({
   currentBranch: vi.fn(),
   commitBranchInfo: vi.fn(),
   headOid: vi.fn(),
+  publishedBranch: vi.fn(),
+  pushedBranches: vi.fn(),
   git: vi.fn(),
 }))
 vi.mock('../src/workspace/forge/mergeBase', () => ({ folderOf: vi.fn(async () => null) }))
@@ -37,6 +39,7 @@ vi.mock('../src/workspace/forge', () => ({
   pullRequestMarks: vi.fn(),
   commitChecks: vi.fn(),
   commitChecksFeedback: vi.fn(),
+  listPullRequests: vi.fn(),
   mergeQueueRemoval: vi.fn(async () => null),
   noVerdictChecks: vi.fn(async () => []),
   pullRequestConflicts: vi.fn(async () => false),
@@ -137,6 +140,8 @@ beforeEach(() => {
     checks: [{ name: 'Build', state: 'failure', url: 'https://github.com/o/r/actions/runs/1/job/1' }],
   }
   vi.mocked(currentBranch).mockResolvedValue('fix')
+  vi.mocked(publishedBranch).mockImplementation(async (_cwd, branch) => branch)
+  vi.mocked(pushedBranches).mockResolvedValue([])
   vi.mocked(pullRequestStatus).mockImplementation(async () => ({
     availability: 'ready',
     pullRequest: structuredClone(pr),

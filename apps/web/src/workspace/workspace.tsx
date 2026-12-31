@@ -131,6 +131,7 @@ import { deletedOpenThreads, sayThreadGone } from '../navigation/findThread'
 import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { onHostChanges } from './hostChanges'
+import { hostStores } from './hostStores'
 import { createPublishedStores } from './publishedStores'
 import { rereadBindings } from './rereadBindings'
 
@@ -341,8 +342,7 @@ const runtimes = createRuntimeRegistry((host) =>
 )
 const mountRequests = hotState('mountRequests', createMountRequests)
 
-// Every loaded store's API by host, for views that show a host other than the active one (the sidebar, selection).
-const published = createPublishedStores<WorkspaceApi>('stores')
+const published = hostStores
 export const subscribePublished = published.subscribe
 /** A host's loaded store, read at call time (for code that runs after a render, like applying a selection). */
 export const publishedStore = (host: string): WorkspaceApi | null => published.get(host)
@@ -390,13 +390,6 @@ export function useWorkspacesOf(hosts: readonly string[]): (WorkspaceApi | null)
   const version = useSyncExternalStore(subscribePublished, published.version)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` changes whenever a published store does.
   return useMemo(() => (key ? key.split('\n') : []).map((host) => published.get(host)), [key, version])
-}
-
-/** What `select` reads across hosts' stores, drawn again only when that changes: return a primitive. */
-export function useWorkspacesSelect<T extends string | number | boolean>(
-  select: (storeOf: (host: string) => WorkspaceApi | null) => T,
-): T {
-  return useSyncExternalStore(subscribePublished, () => select((host) => published.get(host)))
 }
 
 /** What the shell needs from a host's store, so the one shell can follow whichever host is on screen. */

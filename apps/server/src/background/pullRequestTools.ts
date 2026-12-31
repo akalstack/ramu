@@ -128,7 +128,7 @@ export function registerPullRequestTools(
   agents: AgentService,
   workspace: Workspace,
   index: PullRequestIndex,
-  watches: Pick<PullRequestWatchService, 'status' | 'watch' | 'watchCreated'> & {
+  watches: Pick<PullRequestWatchService, 'heldBy' | 'watch' | 'watchCreated' | 'endFor'> & {
     drafts?: { postedIds(url: string): string[] } | null
   },
   opener?: PullRequestOpener,
@@ -154,6 +154,14 @@ export function registerPullRequestTools(
           : 'Waiting in the card for the person to post it. Nothing was sent yet.'),
     ...(outcome.duplicate
       ? { note: 'The same write was asked for a moment ago or is already on the pull request; nothing new was sent.' }
+      : {}),
+    ...(outcome.work
+      ? {
+          work:
+            outcome.work === 'followed'
+              ? 'Ramu linked this pull request to this thread, which now follows it: new failing checks and review comments arrive here as a message.'
+              : 'Ramu linked this pull request to this thread. Its checks and comments arrive here once its branch is checked out here and pushed, unless another thread follows it.',
+        }
       : {}),
   })
   const write = (
@@ -542,7 +550,7 @@ export function registerPullRequestTools(
     'pull_request_link',
     {
       description:
-        'Links a pull request to this thread, by its link or number, so the thread’s row, Needs you and Ramu’s pull request page show it as this thread’s work; its branch need not be checked out. When it is open, checked out here and no other thread follows it, this thread also follows it: new failing checks and review comments arrive here. Without a pull request it only lists the ones linked. Returns the thread’s linked pull requests. Link one when the person asks, or when this thread works on a pull request Ramu did not link already.',
+        'Links a pull request to this thread, by its link or number, so the thread’s row, Needs you and Ramu’s pull request page show it as this thread’s work. Ramu links your own by itself when this thread opens it, pushes to its branch, or replies, resolves, updates, re-runs checks or merges with these tools, so call this only when the person asks or to link one before that. When it is open, checked out here and no other thread at work follows it, this thread also follows it: new failing checks and review comments arrive here. Without a pull request it only lists the ones linked. Returns the thread’s linked pull requests.',
       inputSchema: { pullRequest: reference.optional() },
     },
     ({ pullRequest }) =>
@@ -552,16 +560,16 @@ export function registerPullRequestTools(
         const place = await writes.place(sessionId, pullRequest)
         index.link(taskId, place.repoId, { url: place.url, number: place.number, title: place.title })
         // A pull request another thread follows stays with that thread; one not checked out here cannot be followed.
-        if (watches.status(place.cwd, place.url).sessionId === null)
+        if (watches.heldBy(place.url) === null)
           await watches.watch(place.cwd, place.repoId, place.url, sessionId).catch(() => {})
-        return { linked: linked(), following: watches.status(place.cwd, place.url).sessionId === sessionId }
+        return { linked: linked(), following: watches.heldBy(place.url) === sessionId }
       }),
   )
   server.registerTool(
     'pull_request_unlink',
     {
       description:
-        'Removes a pull request from this thread, by its link or number, and keeps the thread’s branch from linking it back. Use it when the person says the thread no longer works on it. Returns the thread’s linked pull requests.',
+        'Removes a pull request from this thread, by its link or number, ends its following it here, and keeps Ramu from linking it back by itself. Use it when the person says the thread no longer works on it. Returns the thread’s linked pull requests.',
       inputSchema: { pullRequest: reference.unwrap() },
     },
     ({ pullRequest }) =>
@@ -573,6 +581,7 @@ export function registerPullRequestTools(
           .find((pr) => pr.url === pullRequest.trim() || String(pr.number) === wanted)
         if (!match) throw new Error('That pull request is not linked to this thread.')
         index.unlink(taskId, match.url)
+        watches.endFor(taskId, match.url)
         return { linked: linked() }
       }),
   )
