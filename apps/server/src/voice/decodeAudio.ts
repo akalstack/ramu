@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny'
+import type { EncodedPacketSink } from 'mediabunny'
 
 const run = promisify(execFile)
 export const SPEECH_RATE = 16_000
@@ -146,6 +146,7 @@ async function decodeBySystem(path: string, limit: number): Promise<Float32Array
 /** An audio file as speech engines take it: one channel at 16 kHz, no longer than `limit` seconds. */
 export async function decodeAudio(path: string, limit: number): Promise<Float32Array> {
   const bytes = new Uint8Array(await readFile(path))
+  const { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } = await import('mediabunny')
   let sound: Float32Array | null = null
   try {
     const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
