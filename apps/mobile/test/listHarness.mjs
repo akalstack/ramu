@@ -186,17 +186,24 @@ export async function phoneList({
 
   // ---- The UI thread: shared values, and what watches them.
   const watchers = new Set()
+  /** Set while JS runs: what it gives a shared value reaches that after the turn, and it reads the old one until then. */
+  let inJs = false
   const shared = (initial) => {
     const value = { current: initial }
+    const give = (next) => {
+      const set = () => (value.current = typeof next === 'function' ? next(value.current) : next)
+      if (inJs) uiQueue.push(set)
+      else set()
+    }
     return {
       get value() {
         return value.current
       },
       set value(next) {
-        value.current = next
+        give(next)
       },
       get: () => value.current,
-      set: (next) => (value.current = typeof next === 'function' ? next(value.current) : next),
+      set: give,
     }
   }
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -451,12 +458,14 @@ export async function phoneList({
   }
   const jsScroll = (scroll) => native.props.onScroll?.(scroll)
   async function turn(work) {
+    inJs = true
     await act(async () => {
       work?.()
       const due = jsQueue.filter((job) => job.at <= now)
       jsQueue.splice(0, jsQueue.length, ...jsQueue.filter((job) => job.at > now))
       for (const job of due) job.run()
     })
+    inJs = false
     // A shared value set in the turn reaches the UI thread ahead of the turn's layout and commands.
     ui()
     for (const update of updates.splice(0)) update()
