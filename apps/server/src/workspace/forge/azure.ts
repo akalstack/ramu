@@ -1463,7 +1463,11 @@ export function azureMergeOptions(
     // Nothing requires a review: whoever was asked and has not voted is only waited for.
     const from = reviewDecision(pr.reviewers) === 'review-required' ? names(waitingOn) : []
     if (!from.length) return options
-    return { ...options, asked: from, ...(settled && !blockers.length ? { missingReview: { from, base, head } } : {}) }
+    return {
+      ...options,
+      asked: from,
+      ...(settled && !blockers.length ? { missingReview: { from, optional: true, base, head } } : {}),
+    }
   }
   // Bypassing skips every policy at once, so it is offered only when none but the review is left.
   if (!settled || blockers.length > 1) return options

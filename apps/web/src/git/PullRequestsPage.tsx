@@ -150,6 +150,8 @@ export function showPullRequests(ws: ReturnType<typeof useWorkspace>, repo: Repo
   ws.setSidebar('pulls')
 }
 
+const OVERVIEW_EVERY = 300_000
+
 /** Every repository's pull requests on each listed host, refreshed while the window has focus. */
 function useHostsPullRequests(includeClosed: boolean, enabled = true) {
   const hosts = useScopedHosts()
@@ -163,9 +165,22 @@ function useHostsPullRequests(includeClosed: boolean, enabled = true) {
       ...keptPullRequestRead(host.id, 'forge.allPullRequests', includeClosed),
       // An offline host is named on the page instead; it lists again once it is back.
       enabled: enabled && host.status === 'connected',
-      refetchInterval: () => (document.hasFocus() ? 300_000 : false),
+      refetchInterval: () => (document.hasFocus() ? OVERVIEW_EVERY : false),
     })),
   })
+  // The timer rests while the window is in the background, so coming back to a list older than that reads it then.
+  const latest = useRef(results)
+  latest.current = results
+  useEffect(() => {
+    if (!enabled) return
+    const back = () => {
+      for (const query of latest.current)
+        if (query.isSuccess && Date.now() - query.dataUpdatedAt > OVERVIEW_EVERY)
+          void query.refetch({ cancelRefetch: false })
+    }
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [enabled])
   const shown = useShownWrites()
   return hosts.map((host, index) => ({
     host,
@@ -318,6 +333,16 @@ export function PullRequestsPage() {
     setAsking(wanted.askReviewers ? wantedRow.pr.url : null)
     setWanted(null)
   }, [wanted, wantedRow, state, listsArrived])
+
+  // One opened while only an account's search had it moves to its project once the project lists it.
+  const place = selected?.outside
+    ? allRows
+        .find((row) => row.pr.url === selected.pr.url)
+        ?.sources.find((row) => row.host === selected.host && !row.outside)
+    : undefined
+  useEffect(() => {
+    if (place) setSelected((now) => (now?.pr.url === place.pr.url ? { ...now, ...place } : now))
+  }, [place?.repoId, place?.pr.url]) // eslint-disable-line react-hooks/exhaustive-deps -- once per place found
 
   const pendingKey = pending
     ? repositories.find((repo) => repo.host === pending.host && repo.repoId === pending.repoId)

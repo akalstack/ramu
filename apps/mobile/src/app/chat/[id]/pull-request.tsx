@@ -12,6 +12,7 @@ import {
   writePlace,
 } from '@ramu/shared/shownWrites'
 import { shownWrites, useShownWrites } from '../../../runtime/shownWrites'
+import { readRows } from '../../../runtime/readRows'
 import { pullRequestOpening, readOnePullRequest, type OneRead } from '@ramu/shared/pullRequestOpening'
 import { throughDrops } from '@ramu/shared/throughDrops'
 import { readErrorKey } from '@ramu/shared/pullRequestAccess'
@@ -84,6 +85,8 @@ import {
   outsidePlace,
   outsideRepository,
   pullRequestMergeOffer,
+  HELD_ELSEWHERE,
+  type PullRequestMergeOffer,
   pullRequestRef,
   pullRequestStage,
   stackedPullRequests,
@@ -181,7 +184,14 @@ import { PullRequestStackCard } from '../../../components/PullRequestStack'
 import { PullRefresh } from '../../../components/PullRefresh'
 import { afterDismissals } from '../../../runtime/presentation'
 import { useHostChanges } from '../../../runtime/useHostChanges'
-import { MERGE_WITHOUT_REVIEW, missingReviewNote, offeredByMergeWait } from '@ramu/shared/mergeWait'
+import {
+  MERGE_WITHOUT_REVIEW,
+  mergeLaterChoice,
+  mergesLater,
+  missingReviewNote,
+  offeredByMergeWait,
+  REVIEW_OPTIONAL,
+} from '@ramu/shared/mergeWait'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from '../../../components/MergeWaitNotice'
 import { confirmMergeWithoutReview, useMergeWithoutReview } from '../../../components/MergeWithoutReview'
 import { showError } from '../../../runtime/toast'
@@ -259,6 +269,11 @@ export default function PullRequestScreen() {
   const taskId = chat?.taskId ?? (params.computer ? `project:${params.project ?? ''}` : '')
   const projectId = chat?.projectId ? rawId(chat.projectId) : params.project || null
   const outside = outsideRepository(repoId)
+  // A project here has the repository, but the account it uses cannot read it now.
+  const heldBy = outside
+    ? pullRequestCopy.read(computerId, 'forge.allPullRequests', false, false)?.find((entry) => entry.repoId === repoId)
+        ?.heldBy
+    : undefined
   // The person's own review: line comments waiting to go out together, kept as a draft so leaving the pull request
   // or closing the app never loses them.
   const draftKey = reviewDraftKey(computerId, url)
@@ -434,6 +449,7 @@ export default function PullRequestScreen() {
       const whole = (closed: boolean, skipCache: boolean) =>
         store.invoke(computerId, 'forge.pullRequests', taskId, repoId, closed, skipCache)
       setOne((current) => ({ ...current, reading: true }))
+      const began = Date.now()
       const row = await readPullRequest(
         url,
         inList.current,
@@ -459,6 +475,11 @@ export default function PullRequestScreen() {
           // Read alone, it is in no list: the next read asks for it by its link at once.
           inList.current = !!answer.pr && !answer.one.data
           if (answer.list) setList(answer.list)
+          // The lists this screen was opened from say what it just read, without a read of their own.
+          for (const from of [answer.list, answer.one.fresh ? answer.one.data : null]) {
+            const read = from?.pullRequests.find((entry) => entry.url === url)
+            if (read) readRows.add({ host: computerId, pr: read, viewer: from?.viewer ?? null, at: began })
+          }
           if (answer.pr) {
             setPr(answer.pr)
             setError(null)
@@ -1125,7 +1146,7 @@ export default function PullRequestScreen() {
             }
           : open && canWrite && stepAction
             ? { key: step, icon: STEP_ICON[step], title: say(stepAction), onPress: takeStep }
-            : open && canWrite && outside
+            : open && canWrite && outside && !heldBy
               ? { key: 'clone', icon: RepositoryGlyph, title: say('Clone'), onPress: cloneAsProject }
               : open && canWrite && mergeOffer !== 'none'
                 ? { key: 'merge', icon: GitMerge, title: mergeTitle, onPress: () => setMerging(true) }
@@ -1418,10 +1439,12 @@ export default function PullRequestScreen() {
               ) : null}
               {outside && open ? (
                 <PullRequestNote icon={RepositoryGlyph}>
-                  {say(
-                    '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.',
-                    { 0: outside },
-                  )}
+                  {heldBy
+                    ? say(HELD_ELSEWHERE, { 0: outside, 1: heldBy })
+                    : say(
+                        '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.',
+                        { 0: outside },
+                      )}
                 </PullRequestNote>
               ) : null}
               {pr.fork && !mine && open && !outside ? (
@@ -1604,7 +1627,7 @@ export default function PullRequestScreen() {
                             },
                           ]
                         : []),
-                      outside && canWrite && primary?.key !== 'clone'
+                      outside && !heldBy && canWrite && primary?.key !== 'clone'
                         ? {
                             key: 'clone',
                             icon: RepositoryGlyph,
@@ -2066,7 +2089,8 @@ export default function PullRequestScreen() {
             repoId={repoId}
             url={url}
             service={service}
-            whenReady={mergeOffer === 'when-ready'}
+            offer={mergeOffer}
+            checks={pr.checks}
             holds={held.holds}
             threadTaskId={thread?.taskId ?? null}
             onClose={(merged) => {
@@ -2110,7 +2134,8 @@ function MergeSheet({
   repoId,
   url,
   service,
-  whenReady,
+  offer,
+  checks,
   holds,
   threadTaskId,
   onClose,
@@ -2120,8 +2145,9 @@ function MergeSheet({
   repoId: string
   url: string
   service: ForgeService
-  /** The service will not take a merge yet, so the sheet opens on leaving it to merge on its own. */
-  whenReady: boolean
+  /** The service will not take a merge yet when `when-ready`, so the sheet opens on leaving it to merge on its own. */
+  offer: PullRequestMergeOffer
+  checks: PullRequestSummary['checks']
   /** The host holds a merge itself where the service will not. */
   holds: boolean
   threadTaskId: string | null
@@ -2150,11 +2176,16 @@ function MergeSheet({
   const missing = options?.missingReview
   // With a review missing nothing else blocks it, and the review is said on its own line.
   const blockers = missing ? [] : (options?.blockers ?? [])
-  const whenChecksPass = checksPass ?? (whenReady || (!!missing && holds))
-  const mergeNow = useMergeWithoutReview(computerId, taskId, repoId, url)
   // A merge queue picks the method, merges in its turn and takes a pull request whose checks have not finished.
   const queue = !!options?.queue
+  const standing = { offer, checks, missing }
+  const laterChoice =
+    (holds || supportsPullRequest(service, 'auto-merge')) && !queue ? mergeLaterChoice(standing) : null
+  const whenChecksPass = !!laterChoice && (checksPass ?? mergesLater(standing))
   const later = whenChecksPass || queue
+  // The one button: past a review nobody has to give, unless the person chose to wait for it.
+  const skips = !later && !missing?.refused ? missing : undefined
+  const mergeNow = useMergeWithoutReview(computerId, taskId, repoId, url)
 
   const readOptions = () => store.invoke(computerId, 'forge.mergeOptions', taskId, repoId, url).then(setOptions)
 
@@ -2206,11 +2237,11 @@ function MergeSheet({
                 : busy
                   ? say('Merging…')
                   : whenChecksPass
-                    ? say('Merge when checks pass')
-                    : say('Merge')
+                    ? say('Merge when ready')
+                    : say(skips ? MERGE_WITHOUT_REVIEW : 'Merge')
             }
-            disabled={busy || (!chosen && !queue) || ((!!blockers.length || !!missing) && !later)}
-            onPress={() => void merge()}
+            disabled={busy || (!chosen && !queue) || ((!!blockers.length || !!missing?.refused) && !later)}
+            onPress={() => (skips ? confirmMergeWithoutReview(say, skips, () => void merge(true)) : void merge())}
           />
         </>
       }
@@ -2239,21 +2270,11 @@ function MergeSheet({
         </View>
       ) : null}
       {missing ? (
-        <View style={{ marginHorizontal: space.l, gap: space.s, alignItems: 'flex-start' }}>
-          <T size={font.control} tone="text2">
-            {say(missingReviewNote(missing).text, missingReviewNote(missing).values)}
-            {missing.refused ? ` ${say(missing.refused)}` : ''}
-          </T>
-          {missing.refused ? null : (
-            <Button
-              size="sm"
-              kind="secondary"
-              title={say(MERGE_WITHOUT_REVIEW)}
-              disabled={busy || !chosen}
-              onPress={() => confirmMergeWithoutReview(say, missing, () => void merge(true))}
-            />
-          )}
-        </View>
+        <T size={font.control} tone="text2" style={{ marginHorizontal: space.l }}>
+          {say(missingReviewNote(missing).text, missingReviewNote(missing).values)}
+          {missing.optional ? ` ${say(REVIEW_OPTIONAL)}.` : ''}
+          {missing.refused ? ` ${say(missing.refused)}` : ''}
+        </T>
       ) : null}
       {options?.problems?.map((problem) => (
         <ForgeProblemNote
@@ -2280,16 +2301,16 @@ function MergeSheet({
           ))}
         </SheetGroup>
       ) : null}
-      {!queue && (options?.canDeleteBranch || threadTaskId || holds || supportsPullRequest(service, 'auto-merge')) ? (
+      {!queue && (options?.canDeleteBranch || threadTaskId || laterChoice) ? (
         <SheetGroup>
-          {holds || supportsPullRequest(service, 'auto-merge') ? (
+          {laterChoice ? (
             <SheetOption
-              title={say('Merge automatically once required checks pass')}
+              title={say(laterChoice)}
               trailing={
                 <Toggle
                   value={whenChecksPass}
                   onValueChange={setWhenChecksPass}
-                  accessibilityLabel={say('Merge automatically once required checks pass')}
+                  accessibilityLabel={say(laterChoice)}
                 />
               }
             />

@@ -2,7 +2,7 @@ import { createElement, type ComponentProps, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { MergeWait, MissingReview } from '@ramu/shared/types'
-import { missingReviewNote, REVIEW_REFUSED } from '@ramu/shared/mergeWait'
+import { mergeLaterChoice, mergesLater, missingReviewNote, REVIEW_REFUSED } from '@ramu/shared/mergeWait'
 import { MergeWaitNotice } from '../src/git/PullRequestMergeWait'
 import { MergeBlock, type MergeForm } from '../src/git/PullRequestMerge'
 
@@ -53,7 +53,7 @@ const card = () =>
       onRetry: async () => {},
     }),
   )
-const form = (review: MissingReview) =>
+const form = (review: MissingReview, over: Partial<MergeForm> = {}) =>
   renderToStaticMarkup(
     createElement(MergeBlock, {
       button: 'default',
@@ -63,6 +63,7 @@ const form = (review: MissingReview) =>
         methods: ['squash'],
         chosen: 'squash',
         missing: review,
+        ...over,
       } as unknown as MergeForm,
     }),
   )
@@ -87,4 +88,30 @@ it('offers the same openly among the merge choices', () => {
   const refused = form({ ...missing, required: true, refused: REVIEW_REFUSED.gitlab })
   expect(refused).toContain(REVIEW_REFUSED.gitlab)
   expect(refused).not.toContain('Merge without review')
+})
+
+it('leaves one button on a page that already says who is waited for', () => {
+  const page = form(missing, { waitSaidAbove: true })
+  expect(page).not.toContain('Waiting for a review')
+  expect(page.match(/<button/g)).toHaveLength(1)
+  expect(page).toContain('Merge without review')
+  // Chosen to wait: the same button leaves the merge to happen by itself.
+  const later = form(missing, { waitSaidAbove: true, later: true, whenChecksPass: true, laterChoice: 'x' })
+  expect(later).toContain('Merge when ready')
+  expect(later).not.toContain('Merge without review')
+  const refused = form({ ...missing, required: true, refused: REVIEW_REFUSED.gitlab }, { waitSaidAbove: true })
+  expect(refused).toContain(REVIEW_REFUSED.gitlab)
+  expect(refused).not.toContain('Merge without review')
+})
+
+it('names the checks only while they run or have not started', () => {
+  const choice = (checks: 'success' | 'failure' | 'pending' | null, offer: 'now' | 'when-ready' = 'now') =>
+    mergeLaterChoice({ checks, offer, missing: undefined })
+  expect([choice('pending'), choice(null)]).toEqual(['Merge once checks pass', 'Merge once checks pass'])
+  expect([choice('success'), choice('failure')]).toEqual([null, null])
+  expect(choice('success', 'when-ready')).toBe('Merge once it can')
+  expect(mergeLaterChoice({ checks: 'success', offer: 'now', missing })).toBe('Merge once it is reviewed')
+  // A review the rules want is waited for; one only asked for is the person's to skip.
+  expect(mergesLater({ offer: 'when-ready', missing })).toBe(false)
+  expect(mergesLater({ offer: 'when-ready', missing: { ...missing, required: true } })).toBe(true)
 })

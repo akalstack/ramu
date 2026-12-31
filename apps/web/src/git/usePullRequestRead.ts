@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { pullRequestOpening, readOnePullRequest } from '@ramu/shared/pullRequestOpening'
 import { throughDrops } from '@ramu/shared/throughDrops'
@@ -6,7 +6,7 @@ import type { PullRequestList, PullRequestSummary } from '@ramu/shared/types'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from './hostQuery'
 import { keptPullRequestRead } from './keptPullRequests'
-import { overviewRow } from './overviewRow'
+import { overviewRow, showInOverview } from './overviewRow'
 
 /**
  * One pull request as its page shows it. The repository's open list and the Pull requests page have most of them; one
@@ -44,6 +44,15 @@ export function usePullRequestRead(host: string, taskId: string, repoId: string,
     refetchInterval: (query) => (rowIn(query.state.data)?.state === 'open' && document.hasFocus() ? 60_000 : false),
     enabled: !inOpen,
   })
+
+  // The lists around the page say what it just read, at once and without a read of their own.
+  const read = inOpen ? list : one
+  const readRow = inOpen ?? rowIn(one.data)
+  const readAt = read.dataUpdatedAt
+  const readAs = read.data?.viewer ?? null
+  useEffect(() => {
+    if (readRow && readAt) showInOverview(host, readRow, readAt, readAs)
+  }, [host, readRow, readAt, readAs])
 
   // The page it was opened from already lists it, so its header is here while it is read.
   const listed = inOpen ? undefined : overviewRow(host, url)

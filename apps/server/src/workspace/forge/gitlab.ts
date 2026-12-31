@@ -1866,7 +1866,7 @@ function optionalReview(
     !blockers.length && gitlabMergeability(mr) === 'clean' && (!pipeline || PIPELINE_DONE.includes(pipeline))
   return {
     asked: from,
-    ...(alone && mr.sha ? { missingReview: { from, base: mr.target_branch, head: mr.sha } } : {}),
+    ...(alone && mr.sha ? { missingReview: { from, optional: true, base: mr.target_branch, head: mr.sha } } : {}),
   }
 }
 

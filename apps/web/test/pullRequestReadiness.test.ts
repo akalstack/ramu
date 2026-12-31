@@ -125,8 +125,22 @@ it('keeps one main action: the merge choices wait behind Merge options while som
 
 it('offers leaving it to merge on its own while it only waits', () => {
   const html = panel({ checks: 'pending' }, { step: 'wait-checks' })
-  expect(html).toContain('Waiting for checks to finish.')
+  // Its own row says so; the line under the rows would only say it again.
+  expect(html).toContain('Checks running')
+  expect(html).not.toContain('Waiting for checks to finish.')
   expect(html).toContain('data-merge="outline"')
+})
+
+it('says who is waited for once, and that nobody has to, only where the service said so', () => {
+  const waits = { checks: 'success', reviewDecision: null, approvedBy: [], requestedReviewers: ['noah'] } as const
+  const text = (over: object) =>
+    panel({ ...waits, approvedBy: [], requestedReviewers: ['noah'] }, { step: 'wait-review', ...over }).replace(
+      /<[^>]*>/g,
+      '\n',
+    )
+  expect(text({}).match(/waiting/gi)).toHaveLength(1)
+  expect(text({})).not.toContain('optional')
+  expect(text({ reviewOptional: true })).toContain('Waiting on review from noah · Review is optional')
 })
 
 it('shows a merge the host holds in place of the choices', () => {

@@ -20319,6 +20319,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
     '../runtime/pullRequestList': list,
     '@ramu/shared/shownWrites': writes.shared,
     '../runtime/shownWrites': writes.runtime,
+    '../runtime/readRows': { useReadRows: () => [], listsWithReads: (lists) => lists },
     '@ramu/shared/pullRequestPages': sharedModule('pullRequestPages'),
     '../runtime/pullRequestPages': {
       usePullRequestPages: (lists) => ({ repositories: lists, loading: false, error: null, loadMore: async () => {} }),
@@ -20507,6 +20508,7 @@ async function pullRequestScreen(given = {}) {
       react: hooks.react,
       '@ramu/shared/shownWrites': writes.shared,
       '../../../runtime/shownWrites': writes.runtime,
+      '../../../runtime/readRows': { readRows: { add: () => {} } },
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),

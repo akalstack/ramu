@@ -176,6 +176,14 @@ const UNDOABLE = new Set<PullRequestWrite['kind']>([
 /** Writes that can change whose turn a review thread is. */
 const ANSWERS = new Set<PullRequestWrite['kind']>(['comment', 'reply', 'replies', 'thread-status'])
 
+/** Writes that change what a pull request's rows say: who is asked, what they answered, its title and labels. */
+export const CHANGES_ROW: ReadonlySet<PullRequestWrite['kind']> = new Set<PullRequestWrite['kind']>([
+  'reviewers',
+  'review',
+  'withdraw-review',
+  'update',
+])
+
 /**
  * What only someone at work on their own pull request does, so the thread that did it has it as its work. Plain
  * comments, reactions, edits of comments, and closing or reopening are also made in passing.
@@ -404,6 +412,8 @@ export class PullRequestWrites {
 
   /** Set by the server: something was written in the conversations of the person's own pull request. */
   answered: (repoId: string, cwd: string, url: string) => void = () => {}
+  /** Told that a pull request was changed in what its rows say, such as who is asked to review it. */
+  rowChanged: (cwd: string, url: string) => void = () => {}
 
   /** Set by the server: a thread did an author's work on a pull request, which is then linked to it. */
   worked: (sessionId: string, cwd: string, repoId: string, url: string) => Promise<PullRequestWorkLink | null> =
@@ -900,6 +910,7 @@ export class PullRequestWrites {
         const rerun = asked.state === 'failed' ? this.reruns.follow(place, url, '', asked) : asked
         return { change: rerunItem(rerun), answered: false }
       } else result = await performWrite(cwd, url, write)
+      if (CHANGES_ROW.has(write.kind)) this.rowChanged(cwd, url)
       const postedId = typeof result === 'string' ? result : undefined
       if (write.kind === 'review' && at.role === 'reviewer')
         this.reviewed(at.sessionId, cwd, repoId, url, write.verdict)
@@ -940,6 +951,7 @@ export class PullRequestWrites {
     const { cwd, taskId } = this.cwdOf(card)
     await this.guard(taskId, cwd, 'Undoing on this pull request')
     await performWrite(cwd, card.url, reverse)
+    if (CHANGES_ROW.has(reverse.kind)) this.rowChanged(cwd, card.url)
     return this.update(cardId, itemId, { state: 'undone', undoable: false })
   }
 

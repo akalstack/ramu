@@ -36,7 +36,7 @@ import type {
 } from '@ramu/shared/types'
 import { reviewRequestPrompt } from '../../workspace/forge/reviewPrompt'
 import type { DraftEdit, PullRequestDrafts } from '../../background/pullRequestDrafts'
-import { performWrite, unsupportedWrite } from '../../background/pullRequestWrites'
+import { CHANGES_ROW, performWrite, unsupportedWrite } from '../../background/pullRequestWrites'
 import { PullRequestCreations, type CreationProgress } from '../../background/pullRequestCreations'
 import { commentSource, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import { mergeNoteText } from '@ramu/shared/mergeWait'
@@ -1496,6 +1496,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         ctx.pullRequestIndex?.invalidate(repoId)
         // The page reads the threads again after a write in one; a comment outside them can answer a review too.
         if (write.kind === 'comment') void ctx.pullRequestIndex?.rereadThreads(repoId, cwd, url)
+        if (CHANGES_ROW.has(write.kind)) void ctx.pullRequestIndex?.reread(cwd, url)
         return typeof postedId === 'string' ? postedId : null
       },
     },

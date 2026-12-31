@@ -16,7 +16,7 @@ import type { ForgeService, PullRequestSummary } from '@ramu/shared/types'
 import { pullRequestRef } from '@ramu/shared/pullRequests'
 import { pullRequestStatusOf, type PullRequestNextStep, type PullRequestStatusRow } from '@ramu/shared/pullRequestState'
 import {
-  READINESS_WAITING,
+  readinessWaiting,
   pullRequestReadiness,
   type ReadinessRow,
   type ReadinessTone,
@@ -237,8 +237,8 @@ export function PullRequestReadinessCard({
   const { c } = useTheme()
   if (pr.state !== 'open') return null
   const color = (tone: ReadinessTone) => c[paletteTone(tone)]
-  const waiting = READINESS_WAITING[step]
   const { open, settled } = pullRequestReadiness(pr, openThreads, say)
+  const waiting = readinessWaiting(step, open)
   return (
     <Card>
       {open.map((row, index) => {

@@ -103,3 +103,22 @@ it('goes on loading while a dropped connection is tried again', async () => {
   expect(page.kind()).toBe('loading')
   await waitFor(() => expect(page.kind()).toBe('shown'), { timeout: 3_000 })
 })
+
+it('gives the lists around it what it just read, and never an answer older than theirs', async () => {
+  const { queryClient, ipcQueryKeyOn } = await import('../src/dataQueries')
+  const overview = ipcQueryKeyOn('local', 'forge.allPullRequests', false)
+  const listed = [{ repoId: 'r', viewer: 'me', availability: 'ready', pullRequests: [row()], local: {} }]
+  const now = { ...row(), requestedReviewers: ['noah'] }
+  const asked = () =>
+    queryClient.getQueryData<{ pullRequests: (typeof now)[] }[]>(overview)?.[0]?.pullRequests[0]?.requestedReviewers
+  answers['forge.pullRequests'] = async () => list(now)
+  queryClient.setQueryData(overview, listed, { updatedAt: 5 })
+  const page = await open()
+  await waitFor(() => expect(asked()).toEqual(['noah']))
+  // One row is newer; the list is as old as it was, so its own next read is not put off.
+  expect(queryClient.getQueryState(overview)?.dataUpdatedAt).toBe(5)
+  queryClient.setQueryData(overview, listed, { updatedAt: Date.now() + 60_000 })
+  answers['forge.pullRequests'] = async () => list({ ...now, requestedReviewers: ['noah', 'ana'] })
+  await act(async () => void (await page.again()))
+  expect(asked()).toBeUndefined()
+})

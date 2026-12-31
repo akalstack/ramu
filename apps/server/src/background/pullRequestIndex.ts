@@ -27,6 +27,7 @@ import { reviewAnswers, reviewTurn } from '@ramu/shared/pullRequestAnswers'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { taskPullRequestOf } from '@ramu/shared/pullRequestState'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
   dismissedApprovals,
@@ -35,6 +36,7 @@ import {
   outsideRepository,
   pullRequestReviewStage,
   pullRequestStage,
+  withNewerRead,
   withPullRequestHead,
 } from '@ramu/shared/pullRequests'
 import type { Workspace } from '../workspace/workspace'
@@ -66,6 +68,8 @@ const UNLINKED_KEY = 'pull-request-unlinked'
 /** Whose turn each open pull request's conversations are, as its threads last said. */
 const ANSWERS_KEY = 'pull-request-answers'
 const ANSWERS_KEPT = 500
+/** Pull requests whose last read is remembered: every open one on a busy host, many times over. */
+const LATEST_KEPT = 5_000
 /** How old a repository's list may be before the background look reads it again. */
 const STALE = 3 * 60_000
 /** The same with nobody connected: dashboards that notify still need the lists, only not as often. */
@@ -289,8 +293,90 @@ export class PullRequestIndex {
     return { ...pr, answers: kept.answers }
   }
 
-  private answeredList<L extends { pullRequests: PullRequestSummary[] }>(list: L, readAt: number): L {
-    return { ...list, pullRequests: list.pullRequests.map((pr) => this.withAnswers(pr, readAt)) }
+  private answeredList<L extends { viewer: string | null; pullRequests: PullRequestSummary[] }>(
+    list: L,
+    readAt: number,
+  ): L {
+    return {
+      ...list,
+      pullRequests: list.pullRequests.map((pr) => this.withAnswers(this.newest(pr, readAt, list.viewer), readAt)),
+    }
+  }
+
+  /**
+   * Each pull request as its service last gave it, by the moment that read began. Several lists hold the same one (its
+   * repository's, an account's search, a thread's link) and each is read at its own pace, so without this one of them
+   * says what another already knows is over.
+   */
+  private readonly latest = new Map<string, { at: number; viewer: string | null; pr: PullRequestSummary }>()
+
+  /** A row from a read that began at `readAt`, or what a later read said of it. */
+  private newest(pr: PullRequestSummary, readAt: number, viewer: string | null): PullRequestSummary {
+    const later = this.latest.get(pr.url)
+    return later && later.at > readAt ? withNewerRead(pr, later.pr, later.viewer === viewer) : pr
+  }
+
+  /**
+   * What a read that began at `at` said, given to every other place that still holds an older answer: each list that
+   * has the pull request and each thread linked to it. Asks no service. Returns whether anything changed.
+   */
+  private sawRows(rows: readonly PullRequestSummary[], at: number, viewer: string | null, from?: string): boolean {
+    const fresh = new Map<string, PullRequestSummary>()
+    for (const pr of rows) {
+      if ((this.latest.get(pr.url)?.at ?? -1) >= at) continue
+      this.latest.delete(pr.url)
+      this.latest.set(pr.url, { at, viewer, pr })
+      fresh.set(pr.url, pr)
+    }
+    for (const url of this.latest.keys()) {
+      if (this.latest.size <= LATEST_KEPT) break
+      this.latest.delete(url)
+    }
+    if (!fresh.size) return false
+    let moved = false
+    const taken = (held: PullRequestSummary, as: string | null) => {
+      const read = fresh.get(held.url)
+      if (!read || read === held) return held
+      const next = this.withAnswers(withNewerRead(held, read, as === viewer), at)
+      if (isDeepStrictEqual(next, held)) return held
+      moved = true
+      return next
+    }
+    for (const [repoId, entry] of this.entries) {
+      const { list } = entry
+      if (repoId === from || !list?.pullRequests.some((pr) => fresh.has(pr.url))) continue
+      entry.list = { ...list, pullRequests: list.pullRequests.map((pr) => taken(pr, list.viewer)) }
+    }
+    const searches: { rows: { viewer: string | null; pr: PullRequestSummary }[] }[] = [
+      ...this.involved.values(),
+      ...(this.elsewhere ? [this.elsewhere] : []),
+    ]
+    for (const search of searches) for (const row of search.rows) row.pr = taken(row.pr, row.viewer)
+    const links = Object.fromEntries(
+      Object.entries(this.links()).map(([taskId, linked]) => [
+        taskId,
+        linked.map((entry) => {
+          const pr = entry.repoId === from ? undefined : fresh.get(entry.url)
+          return pr ? { ...entry, snapshot: snapshotOf(this.withAnswers(pr, at), entry.snapshot) } : entry
+        }),
+      ]),
+    )
+    if (this.saveLinks(links)) {
+      moved = true
+      this.changed()
+    }
+    return moved
+  }
+
+  /** Reads one pull request again after a change on its service, and tells the apps when that changed its row. */
+  async reread(cwd: string, url: string): Promise<void> {
+    const at = Date.now()
+    try {
+      const { pullRequests, viewer } = await onePullRequest(cwd, url)
+      if (this.sawRows(pullRequests, at, viewer)) this.onAnnounced?.()
+    } catch {
+      // The next look reads it.
+    }
   }
 
   /** Keeps what a list said of pull requests here, for a later list that could not read their threads. */
@@ -729,10 +815,7 @@ export class PullRequestIndex {
       const show = async (rows: RepositoryPullRequests[]) => {
         // What a project here holds is listed by that project, which may still be being read.
         const paths = await own
-        for (const entry of rows) {
-          const remote = this.elsewhereRemotes.get(entry.repoId.toLowerCase())
-          if (!paths.has(remote ? remotePlace(remote).path : entry.repoName.toLowerCase())) parts.set(entry)
-        }
+        for (const entry of rows) if (!paths.has(this.placePathOf(entry))) parts.set(entry)
       }
       elsewhere.found = (search) => void show(this.outsideGithub([search], new Set()))
       void elsewhere.others.then((rows) => show(this.outsideOthers(rows, new Set())))
@@ -807,17 +890,62 @@ export class PullRequestIndex {
     )
     const seen = new Set<string>()
     const listed = results.map((entry) => {
-      const pullRequests = entry.pullRequests.filter((pr) => !seen.has(pr.url))
+      // Another read may have said something newer of a row while the rest of the page was still being read.
+      const now = entry.error ? undefined : this.entries.get(entry.repoId)?.list?.pullRequests
+      const newer = new Map(now?.map((pr) => [pr.url, pr]))
+      const pullRequests = entry.pullRequests.filter((pr) => !seen.has(pr.url)).map((pr) => newer.get(pr.url) ?? pr)
       for (const pr of pullRequests) seen.add(pr.url)
-      return pullRequests.length === entry.pullRequests.length ? entry : { ...entry, pullRequests }
+      return { ...entry, pullRequests }
     })
     if (!elsewhere) return listed
     const viewers = new Set(listed.map((entry) => entry.viewer))
-    return [
-      ...listed,
+    const outside = [
       ...this.outsideGithub(await elsewhere.searches(viewers), seen),
       ...this.outsideOthers(await elsewhere.others, seen),
     ]
+    const places = await Promise.all(repositories.map(async ({ repo }) => (await remotePlaceOf(repo.root)).path))
+    return this.withOwnPlaces(listed, places, outside, titles)
+  }
+
+  /**
+   * Puts what a search found in a repository some project here holds with that project: its own list can be minutes
+   * older than the search. Where the project's own account cannot read the repository, the row stays with the account
+   * that found it and names the project, so the page can say why no work starts from there.
+   */
+  private withOwnPlaces(
+    listed: RepositoryPullRequests[],
+    places: readonly string[],
+    outside: readonly RepositoryPullRequests[],
+    titles: Map<string, string>,
+  ): RepositoryPullRequests[] {
+    const own = [...listed]
+    const rest: RepositoryPullRequests[] = []
+    for (const entry of outside) {
+      const path = this.placePathOf(entry)
+      const holding = places.flatMap((place, at) => (path && place === path ? [at] : []))
+      const at = holding.find((index) => own[index]!.availability === 'ready' && !own[index]!.error) ?? holding[0]
+      if (at === undefined) {
+        rest.push(entry)
+        continue
+      }
+      const project = own[at]!
+      const more = this.annotate(entry.pullRequests, titles)
+      if (project.availability === 'ready' && !project.error)
+        own[at] = {
+          ...project,
+          pullRequests: [...entry.pullRequests, ...project.pullRequests],
+          threads: { ...project.threads, ...more.threads },
+          local: { ...project.local, ...more.local },
+        }
+      else rest.push({ ...entry, ...more, heldBy: project.projectName })
+    }
+    return [...own, ...rest]
+  }
+
+  /** The path on its server of a repository a search found, to compare with the checkouts here. */
+  private placePathOf({ repoId, repoName }: RepositoryPullRequests): string {
+    const remote = this.elsewhereRemotes.get(repoId.toLowerCase())
+    return remote ? remotePlace(remote).path : repoName.toLowerCase()
   }
 
   /** Ramu's own state for listed pull requests: the threads working on each and replies drafted for it. */
@@ -890,10 +1018,11 @@ export class PullRequestIndex {
   private searchInvolved(root: string) {
     const running = this.searching.get(root)
     if (running) return running
+    const at = Date.now()
     const search = listInvolvedPullRequests(root)
-      .then((rows) => {
+      .then((found) => {
         this.involvedRetryAt.delete(root)
-        const entry = { at: Date.now(), rows }
+        const entry = { at, rows: this.searched(found, at) }
         this.involved.set(root, entry)
         return entry
       })
@@ -904,6 +1033,15 @@ export class PullRequestIndex {
       .finally(() => this.searching.delete(root))
     this.searching.set(root, search)
     return search
+  }
+
+  /** A search's rows with what later reads said, and what the search says given to the lists read before it. */
+  private searched<R extends { viewer: string | null; pr: PullRequestSummary }>(rows: readonly R[], at: number): R[] {
+    const byViewer = new Map<string | null, PullRequestSummary[]>()
+    const now = rows.map((row) => ({ ...row, pr: this.newest(row.pr, at, row.viewer) }))
+    for (const { viewer, pr } of now) byViewer.set(viewer, [...(byViewer.get(viewer) ?? []), pr])
+    for (const [viewer, found] of byViewer) this.sawRows(found, at, viewer)
+    return now
   }
 
   /**
@@ -959,8 +1097,9 @@ export class PullRequestIndex {
   private searchingElsewhere: Promise<{ at: number; rows: InvolvedPullRequest[] }> | null = null
 
   private searchElsewhere(organizations: string[], bitbucketRepositories: string[]) {
+    const at = Date.now()
     this.searchingElsewhere ??= listInvolvedElsewhere(organizations, bitbucketRepositories)
-      .then((rows) => (this.elsewhere = { at: Date.now(), rows }))
+      .then((rows) => (this.elsewhere = { at, rows: this.searched(rows, at) }))
       .finally(() => (this.searchingElsewhere = null))
     return this.searchingElsewhere
   }
@@ -1058,7 +1197,9 @@ export class PullRequestIndex {
    */
   async one(cwd: string, url: string): Promise<PullRequestList> {
     const readAt = Date.now()
-    return this.answeredList(await onePullRequest(cwd, url), readAt)
+    const list = this.answeredList(await onePullRequest(cwd, url), readAt)
+    this.sawRows(list.pullRequests, readAt, list.viewer)
+    return list
   }
 
   /**
@@ -1118,6 +1259,7 @@ export class PullRequestIndex {
     } else list = await listRepositoryPullRequests(cwd, repository)
     list = this.answeredList(list, readAt)
     this.entries.set(repoId, { at: Date.now(), list, checkedOut: null })
+    this.sawRows(list.pullRequests, readAt, list.viewer, repoId)
     return list
   }
 
@@ -1254,6 +1396,7 @@ export class PullRequestIndex {
         })
         this.absorb(repoId, list, checkedOut)
         this.keepListed(list.pullRequests, askedAt)
+        this.sawRows(list.pullRequests, askedAt, list.viewer, repoId)
         settled.add(repoId)
       }
     } catch (error) {
@@ -1335,6 +1478,7 @@ export class PullRequestIndex {
       })
       this.absorb(repoId, list, checkedOut)
       this.keepListed(list.pullRequests, readAt)
+      this.sawRows(list.pullRequests, readAt, list.viewer, repoId)
       return list
     } catch (error) {
       const last = this.entries.get(repoId)

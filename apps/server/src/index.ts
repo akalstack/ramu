@@ -2522,6 +2522,7 @@ pullRequestDrafts.reviewed = followReview
 pullRequestDrafts.answered = (repoId, url, threads, author) =>
   pullRequestIndex.sawThreads(repoId, url, threads, Date.now(), author)
 pullRequestWrites.answered = (repoId, cwd, url) => void pullRequestIndex.rereadThreads(repoId, cwd, url)
+pullRequestWrites.rowChanged = (cwd, url) => void pullRequestIndex.reread(cwd, url)
 const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()

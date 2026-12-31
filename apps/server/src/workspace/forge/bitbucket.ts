@@ -1577,7 +1577,7 @@ function missingReview(
       .filter((entry) => entry.role === 'REVIEWER' && !entry.approved)
       .map((entry) => userName(entry.user))
       .filter((name): name is string => !!name),
-    ...(approvals.length ? { required: true } : {}),
+    ...(approvals.length ? { required: true } : merge ? { optional: true } : {}),
     ...(refused ? { refused } : {}),
     base: pr.destination.branch.name,
     head: pr.source.commit.hash,

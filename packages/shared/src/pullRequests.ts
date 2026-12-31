@@ -863,6 +863,52 @@ export function withPullRequestHead<L extends { pullRequests: PullRequestSummary
 }
 
 /**
+ * A pull request as a newer read has it. What that read could not say (its checks, open threads or answers) stays as
+ * known for the same commit, and a read through another account never says whose move it is here.
+ */
+export function withNewerRead(
+  known: PullRequestSummary,
+  read: PullRequestSummary,
+  sameAccount = true,
+): PullRequestSummary {
+  const same = !!known.headCommit && known.headCommit === read.headCommit
+  const { viewerReview: theirs, ...rest } = read
+  const viewerReview = sameAccount ? theirs : known.viewerReview
+  const answers = read.answers ?? (same && read.lastReviewAt === undefined ? known.answers : undefined)
+  return {
+    ...rest,
+    checks: read.checks ?? (same ? known.checks : null),
+    openThreads: read.openThreads ?? (same ? known.openThreads : null),
+    group: sameAccount ? read.group : known.group,
+    ...(answers ? { answers } : {}),
+    ...(viewerReview ? { viewerReview } : {}),
+  }
+}
+
+/** Why no work starts from a pull request whose repository is here: `{0}` is the repository, `{1}` its project. */
+export const HELD_ELSEWHERE =
+  '{0} is on this host as {1}, but the account {1} uses can’t read its pull requests right now. Review, comment and merge here; to work on it in a thread, check that account.'
+
+/** Lists with one pull request as a newer read has it; the same lists when none of them holds an older one. */
+export function listsWithNewerRead(
+  lists: RepositoryPullRequests[],
+  read: PullRequestSummary,
+  viewer: string | null,
+): RepositoryPullRequests[] {
+  let moved = false
+  const next = lists.map((list) => {
+    if (!list.pullRequests.some((pr) => pr.url === read.url)) return list
+    const pullRequests = list.pullRequests.map((pr) =>
+      pr.url === read.url ? withNewerRead(pr, read, (list.viewer ?? null) === viewer) : pr,
+    )
+    if (JSON.stringify(pullRequests) === JSON.stringify(list.pullRequests)) return list
+    moved = true
+    return { ...list, pullRequests }
+  })
+  return moved ? next : lists
+}
+
+/**
  * What the offer to load a moved pull request says, as an English copy key and its values. Without a count (rewritten
  * history, or a service that cannot say) it still explains itself.
  */

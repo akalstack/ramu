@@ -6,7 +6,9 @@ import type {
   MergeWaitNote,
   MissingReview,
   PullRequestAction,
+  PullRequestSummary,
 } from './types'
+import type { PullRequestMergeOffer } from './pullRequests'
 
 /**
  * Words for a merge Ramu holds until the checks pass, and for a merge the service refused. Each `text` is a catalog
@@ -85,6 +87,34 @@ export function missingReviewNote({ from, required }: Pick<MissingReview, 'from'
 }
 
 export const MERGE_WITHOUT_REVIEW = 'Merge without review'
+
+/** What the service said of the rules, beside the wait for someone who was asked anyway. */
+export const REVIEW_OPTIONAL = 'Review is optional'
+
+/** How a pull request stands when its merge is offered. */
+interface MergeStanding {
+  offer: PullRequestMergeOffer
+  /** Absent where the caller cannot say. */
+  checks?: PullRequestSummary['checks']
+  missing: MissingReview | undefined
+}
+
+/**
+ * What leaving the merge to happen by itself waits for, as the words of that choice; null when nothing is left to wait
+ * for. Checks that are done are never named, and a check that has not started yet looks like no check at all.
+ */
+export function mergeLaterChoice({ offer, checks, missing }: MergeStanding): string | null {
+  if (missing) return 'Merge once it is reviewed'
+  if (checks === 'pending' || !checks) return 'Merge once checks pass'
+  return offer === 'when-ready' ? 'Merge once it can' : null
+}
+
+/**
+ * Whether that choice starts on. A review the rules want is waited for; one that somebody was only asked for is the
+ * person's to wait for or not, so merging without it is the first thing offered.
+ */
+export const mergesLater = ({ offer, missing }: MergeStanding): boolean =>
+  missing ? !!(missing.required || missing.refused) : offer === 'when-ready'
 
 /** What is asked once before merging without a review: who has not given it, and where it merges to. */
 export function mergeWithoutReviewQuestion({ from, base }: Pick<MissingReview, 'from' | 'base'>): MergeWaitNote {
