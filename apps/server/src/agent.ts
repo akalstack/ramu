@@ -729,7 +729,7 @@ export class AgentService {
     this.record(sessionId, { kind: 'settings-change', cardId })
   }
 
-  /** A repository renamed for the person, with Undo where the agent did it. */
+  /** A repository, thread or project renamed for the person, with Undo where the agent did it. */
   repositoryRenamed(
     sessionId: string,
     renamed: Omit<Extract<AgentEvent, { kind: 'repository-rename' }>, 'kind'>,

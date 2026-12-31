@@ -13376,6 +13376,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ganti nama foldernya juga',
   'Threads, worktrees and terminals follow. The repository online and its remotes stay as they are. Editors and terminals outside Ramu need the new path.':
     'Thread, worktree, dan terminal ikut berpindah. Repositori online dan remote-nya tetap. Editor dan terminal di luar Ramu perlu lokasi yang baru.',
+  'Renamed a thread':
+    'Mengganti nama thread',
+  'Renaming a thread':
+    'Mengganti nama thread',
   'Renamed {0} to {1}':
     '{0} diganti namanya menjadi {1}',
   'Only the name in Ramu changed.':

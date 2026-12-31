@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { RepositoryGlyph } from '@/icons'
+import { ProjectGlyph, RepositoryGlyph, ThreadGlyph } from '@/icons'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -10,7 +10,9 @@ import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
 import { TranscriptRow } from './TranscriptRow'
 
-/** A repository an agent renamed, with its folder's old and new place, and Undo. */
+const GLYPHS = { project: ProjectGlyph, thread: ThreadGlyph }
+
+/** A repository, with its folder's old and new place, or a thread or project an agent renamed, and Undo. */
 export function RepositoryRenameCard({ event }: { event: Extract<AgentEvent, { kind: 'repository-rename' }> }) {
   useLanguage()
   const { id: hostId, invoke } = useHost()
@@ -33,11 +35,12 @@ export function RepositoryRenameCard({ event }: { event: Extract<AgentEvent, { k
       setBusy(false)
     }
   }
+  const Glyph = event.of ? GLYPHS[event.of] : RepositoryGlyph
   const title = t('Renamed {0} to {1}', { '0': event.before, '1': event.name })
   return (
     <TranscriptRow
       label={title}
-      icon={<RepositoryGlyph />}
+      icon={<Glyph />}
       title={title}
       {...(entry?.undoneAt ? { state: { text: t('Undone'), tone: 'muted' as const } } : {})}
       line={error ? { text: error, tone: 'bad', preview: true } : undefined}

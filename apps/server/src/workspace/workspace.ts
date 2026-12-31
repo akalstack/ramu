@@ -1085,7 +1085,7 @@ export class Workspace {
     force = false,
     revision?: number,
     needsRefinement = false,
-    source: 'ai' | 'provider' = 'ai',
+    source: 'prompt' | 'ai' | 'provider' = 'ai',
   ): Task {
     this.getTask(id)
     const cleaned = cleanLabel(title)
@@ -1118,6 +1118,14 @@ export class Workspace {
           { source: 'prompt' | 'ai' | 'provider' | 'manual' } | undefined
       )?.source ?? 'prompt'
     )
+  }
+
+  /** Puts back the name a thread had before an agent renamed it to `renamed`, and whether that name was automatic. */
+  undoRename(id: string, before: string, source: ReturnType<Workspace['titleSource']>, renamed: string): Task {
+    if (this.getTask(id).title !== renamed) throw new Error('It was renamed again since. Rename it from its menu.')
+    return source === 'manual'
+      ? this.renameTask(id, before)
+      : this.setGeneratedTitle(id, before, true, undefined, false, source)
   }
 
   setPinned(id: string, pinned: boolean): Task {

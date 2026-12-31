@@ -2570,6 +2570,11 @@ autonomyActivity.undoable('repository_rename', async ({ projectId, name, before,
     ...(typeof folderName === 'string' ? [{ folder: true, folderName }] : []),
   ])
 })
+autonomyActivity.undoable('thread_update', ({ threadId, before, source, name }) => {
+  if (typeof threadId !== 'string' || typeof before !== 'string' || typeof name !== 'string') return
+  workspace.undoRename(threadId, before, source as ReturnType<Workspace['titleSource']>, name)
+  changed()
+})
 /**
  * The autonomy policy around every Ramu tool call of one session: a group the person set to ask waits for the
  * person before what the table would run by itself, and what the Undo tier did is kept in the activity list.
@@ -3311,6 +3316,16 @@ threads.repositoryRenamed = (sessionId, { projectId, before, name, folder }) => 
     },
   })
   agents.repositoryRenamed(sessionId, { activityId: entry.id, before, name, ...(folder ? { folder } : {}) })
+}
+threads.threadRenamed = (sessionId, { threadId, projectId, of, before, source, name }) => {
+  const entry = autonomyActivity.record({
+    tool: 'thread_update',
+    taskId: agents.get(sessionId).taskId,
+    projectId,
+    summary: `${before} → ${name}`,
+    data: { threadId, before, source, name },
+  })
+  agents.repositoryRenamed(sessionId, { activityId: entry.id, before, name, of })
 }
 threads.folderChanged = (taskId) => {
   dispatcher.releaseWatchers(taskId)

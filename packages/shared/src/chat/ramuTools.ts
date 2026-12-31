@@ -621,7 +621,9 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     case 'thread_update':
       return args.reportTo
         ? reply('Moved a thread’s reports', 'Moving a thread’s reports', 'message', quote(text(data.title)))
-        : reply('Updated a thread', 'Updating a thread', 'message', quote(text(data.title)))
+        : args.title && Object.keys(args).every((key) => key === 'title' || key === 'threadId')
+          ? reply('Renamed a thread', 'Renaming a thread', 'message', quote(text(data.title)))
+          : reply('Updated a thread', 'Updating a thread', 'message', quote(text(data.title)))
     case 'delegate':
       return data.subagent
         ? reply('Handed work to a sub-agent', 'Delegating work', 'sparkles', quote(text(args.title)))
