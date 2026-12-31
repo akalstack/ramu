@@ -2,6 +2,7 @@ import { errorText } from '../lib/errors'
 import { useOptionalWorkspace } from '../workspace/workspace'
 import { isWorkspaceCtx } from '../workspace/workspaceModel'
 import { ContentFrame } from './ContentFrame'
+import { measuredHere } from './measuredHere'
 import { WholeWindow } from './WholeWindow'
 import { usePaneShown } from '../workspace/paneShown'
 import { observeContentVisibility } from './contentVisibility'
@@ -102,6 +103,8 @@ function InteractiveDocumentCard({
   const root = useRef<HTMLElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const inPlace = useRef(height)
+  const wide = useRef(expanded)
+  wide.current = expanded
   const collapsing = useRef(() => {})
   const shown = usePaneShown()
   const state = useRef(cache.state(reference.id, reference.version))
@@ -208,9 +211,10 @@ function InteractiveDocumentCard({
           }
         }
       }
-      if (m.type === 'height' && Number.isFinite(m.value)) {
+      if (m.type === 'height' && Number.isFinite(m.value) && measuredHere(m, frame.current?.clientWidth)) {
         const next = Math.max(48, Math.min(2000, m.value))
-        heights.set(key, next)
+        // The height it has across the window is not the one it has in its own place.
+        if (!wide.current) heights.set(key, next)
         setHeight(next)
       }
       // A key pressed in the document never reaches the window around it.
