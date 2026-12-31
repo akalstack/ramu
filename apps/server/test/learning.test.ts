@@ -252,6 +252,18 @@ describe('correcting a learned skill', () => {
     const skill = learn()
     for (const revision of [1, 2, 3]) service.improveInUse('s', fix(skill.id, revision))
     expect(() => service.improveInUse('s', fix(skill.id, 4))).toThrow('Enough skill changes for now')
+    // A thread that goes on for days may correct again: only the last day counts.
+    db.exec("UPDATE learning_jobs SET data = json_set(data, '$.createdAt', 1)")
+    expect(service.improveInUse('s', fix(skill.id, 4)).status).toBe('applied')
+  })
+
+  it('knows a call that loads a learned skill, unless Skill learning is off', () => {
+    const skill = learn()
+    const call = (summary: string): AgentEvent => ({ kind: 'tool-use', toolUseId: 'c', name: 'Skill', summary })
+    expect(service.loadsLearned(call(`ramu-${skill.name}`))).toBe(true)
+    expect(service.loadsLearned(call('ramu-something-else'))).toBe(false)
+    mode('off')
+    expect(service.loadsLearned(call(`ramu-${skill.name}`))).toBeNull()
   })
 })
 

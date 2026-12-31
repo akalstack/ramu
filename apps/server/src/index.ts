@@ -2654,6 +2654,7 @@ agents.onRewound = (sessionId, seq) => {
   threads.conversationCut(sessionId)
   send('agent:rewound', { sessionId, seq })
 }
+agents.loadsLearned = (call) => learning.loadsLearned(call)
 agents.learningInstructions = (session) => learning.instructions(!isReadOnlyThread(db, session.taskId))
 const projectOf = (session: AgentSessionInfo) => {
   try {

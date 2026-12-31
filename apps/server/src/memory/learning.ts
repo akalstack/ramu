@@ -20,6 +20,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import {
   DEFAULT_INTELLIGENCE_PREFERENCES,
   NO_PROJECT,
+  type AgentEvent,
   type AgentProvider,
   type AppPreferences,
   type IntelligencePreferences,
@@ -66,7 +67,7 @@ const DAY = 86_400_000
 const EXPORT_FRESH_MS = 60_000
 const EXPORTS_KEPT = 64
 const IMPROVE_TIMES = 'learning-improve-times'
-/** What agents may save to learned skills while they work: across all threads in a day, and fixes within one thread. */
+/** What agents may save to learned skills while they work in a day: across all threads, and fixes from one thread. */
 const IMPROVE_DAILY = 10
 const IMPROVE_PER_THREAD = 3
 
@@ -77,7 +78,7 @@ const RECALL_INSTRUCTIONS =
 
 /** The standing part, a few lines in every thread; how to write a skill is in skill_update's description. */
 export const SKILL_LEARNING_INSTRUCTIONS =
-  'Before you finish a task, save what you learned about doing that kind of task with skill_update and fix: true, without asking. First correct a learned skill you followed; otherwise improve another learned skill for the same kind of task; only when none covers it, save a new one, at most one per task. Only steps that worked here and will be needed again. Saving nothing is the normal outcome.'
+  'Skill learning: save what you learned about a kind of task with skill_update and fix: true, without asking, when one of these happened: the person corrected how this kind of task is done; something failed or had to be looked up and you found what works; or a learned skill you followed was wrong or incomplete. Otherwise save nothing, which is the normal outcome. Do it before you finish, and in a long thread after each piece of work. First correct a learned skill you followed; otherwise improve another learned skill for the same kind of task; only when none covers it, save a new one, at most one per task. Only steps that worked here and will be needed again.'
 
 /** How to write what was learned, in skill_update's description, so a thread that learns nothing never reads it. */
 export const SKILL_LEARNING_RULE = `fix: true saves what you learned about a kind of task into the skills Ramu learned (kind learned). It needs no request and no approval from you: the person's Skill learning setting saves it at once, with Undo for them, or keeps it until they apply it, and a new or changed script always waits for them. Improve before you add: (1) correct a learned skill you followed where a step was wrong, outdated or missing; (2) otherwise improve another learned skill for the same kind of task, after reading it with skill_find; for both pass id, expectedRevision, the reason and the whole corrected procedure, keeping everything that still holds; (3) only when none covers it, save a new one with name, description, content and reason, at most one per task. Write for the kind of task, not for today's: no pull request numbers, dates, ticket IDs or feature names. Give the steps in order with the commands that worked, a pitfall at its step with a short reason, and rare detail in references/. Correct a wrong sentence where it stands instead of adding a note under it, and state each rule once. How the person corrected this kind of task goes into its skill; a general preference goes into memory; never into both. Do not save one-off tasks, passing or setup errors, claims that a tool does not work, approaches that never worked, guesses, or what AGENTS.md, CLAUDE.md or a tool's description already says.`
@@ -577,7 +578,11 @@ export class LearningService {
     if (jobs.some((job) => job.inUse && job.status === 'pending' && job.skillVersions?.[skill.id] !== undefined))
       throw new Error('A fix to this skill is already waiting for the person to apply it.')
     const fixes = jobs.filter(
-      (job) => fixesSkill(job) && job.sessionId === sessionId && job.status !== 'dismissed',
+      (job) =>
+        fixesSkill(job) &&
+        job.sessionId === sessionId &&
+        job.status !== 'dismissed' &&
+        job.createdAt > Date.now() - DAY,
     ).length
     if (fixes >= IMPROVE_PER_THREAD) throw new Error(ENOUGH)
     return this.propose(sessionId, skill.projectId, skill, {
@@ -933,6 +938,12 @@ export class LearningService {
       ...(crossThreadRecall ? [RECALL_INSTRUCTIONS] : []),
       ...(savesSkills && learning !== 'off' ? [SKILL_LEARNING_INSTRUCTIONS] : []),
     ].join('\n')
+  }
+  /** Whether a tool call loads or reads a skill Ramu learned; null while Skill learning is off. */
+  loadsLearned(call: AgentEvent): boolean | null {
+    if (this.preferences().learning === 'off') return null
+    const learned = this.skills().filter((skill) => skill.status === 'active' && learnedSkill(skill))
+    return usedSkills([call], learned).length > 0
   }
   async settle() {
     this.stopping = true

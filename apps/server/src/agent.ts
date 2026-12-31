@@ -193,6 +193,8 @@ export class AgentService {
   scratchpadFull: ((taskId: string) => Promise<string | null>) | undefined
   /** Names of saved Claude tokens to tell the person about, once. */
   takeHeldClaudeTokens: (() => string[]) | undefined
+  /** Whether a tool call loads a skill Ramu learned, null with Skill learning off; set by the host, absent in tests. */
+  loadsLearned: import('./agent/skillReminder').LoadsLearned | undefined
   /** A note added to each message a chat's agent gets, such as the open work it started; set by the host. */
   turnNote: ((session: AgentSessionInfo) => string | null) | undefined
   /** A person's command the host handles instead of the agent, such as `/clear`; set by the host, absent in tests. */
@@ -486,6 +488,7 @@ export class AgentService {
       turnResult: (...a) => parts.recorder.turnResult(...a),
       dropQuietReply: (id) => this.dropQuietReply(id),
       turnNote: () => this.turnNote,
+      loadsLearned: () => this.loadsLearned,
       scratchpad: () => this.scratchpad,
       scratchpadFull: () => this.scratchpadFull,
       takeHeldClaudeTokens: () => this.takeHeldClaudeTokens?.() ?? [],

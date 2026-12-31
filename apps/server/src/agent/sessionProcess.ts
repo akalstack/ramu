@@ -53,6 +53,7 @@ import { scratchpadCapHooks } from './scratchpadTools'
 import { commandGate } from './commandGate'
 import { ciWaitHooks } from './ciWaitHooks'
 import { heavyCommandHooks } from './heavyCommandHooks'
+import { SkillReminder, skillReminderHooks, watchForReminder } from './skillReminder'
 import { SUBAGENT_TOOLS, subagentHooks } from './subagentHooks'
 import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
 import { claudeAskerOptions, claudeLaunchOptions } from './claudeOptions'
@@ -156,6 +157,7 @@ export interface SessionProcessHost
   rulesInstructions(): AgentService['rulesInstructions']
   finishedWorkInstructions(): AgentService['finishedWorkInstructions']
   turnNote(): AgentService['turnNote']
+  loadsLearned(): AgentService['loadsLearned']
   scratchpad(): AgentService['scratchpad']
   scratchpadFull(): AgentService['scratchpadFull']
   takeHeldClaudeTokens(): string[]
@@ -817,8 +819,18 @@ export class SessionProcess {
     const actualPrompt = `${instructionsUpdate}${rulesUpdate ?? ''}${carried ? `${carried.built.prompt}\n\nNext request: ${request}` : request}`
     const deltaResume = carried?.built.info.mode === 'delta' && !!carried.resume
     const readOnly = isReadOnlyThread(this.db, s.taskId)
+    // Only an agent that is asked to save skills is reminded of it.
+    const loadsLearned = readOnly || asker || s.parentId || connection?.helper ? undefined : this.host.loadsLearned()
+    const reminder = loadsLearned && new SkillReminder(loadsLearned)
     if (this.host.usesRunner(s.provider)) {
       let runner: AgentRunner
+      const remind =
+        reminder &&
+        watchForReminder(reminder, (message) => {
+          // Cursor may turn it into a turn of its own, and an agent that is cancelled for it would lose its place.
+          if (s.provider === 'cursor' || runner.steerInterrupts || this.host.get(id).state !== 'running') return
+          void runner.steer(message).catch(() => {})
+        })
       const queue = readOnly ? undefined : this.host.commandQueue()
       const gate = queue
         ? commandGate(
@@ -834,6 +846,7 @@ export class SessionProcess {
           s.settings,
           (event, limit) => {
             if (this.host.runners.get(id) !== runner) return
+            remind?.(event)
             if (event.kind === 'tool-result' && !event.running) {
               gate?.ended(event.toolUseId)
               this.host.subagentGate()?.ended(event.toolUseId)
@@ -1031,6 +1044,7 @@ export class SessionProcess {
             ? scratchpadCapHooks(scratchpad, () => this.host.scratchpadFull()?.(s.taskId) ?? Promise.resolve(null))
             : undefined,
           connection && !connection.helper ? subagentCheckHooks() : undefined,
+          reminder && skillReminderHooks(reminder),
           subagents && !connection?.helper
             ? subagentHooks(subagents, { taskId: s.taskId, sessionId: id }, () => this.host.get(id).settings)
             : undefined,
