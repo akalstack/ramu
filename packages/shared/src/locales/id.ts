@@ -13591,4 +13591,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This profile already has cookies for every website you chose. Replace one, or choose others.': 'Profil ini sudah punya cookie untuk semua situs web yang Anda pilih. Ganti salah satunya, atau pilih yang lain.',
   'The cookies could not be saved, so this profile is as it was before.': 'Cookie tidak bisa disimpan, jadi profil ini tetap seperti semula.',
   'Some cookies could not be removed. Close the tabs of this profile and try again.': 'Sebagian cookie tidak bisa dihapus. Tutup tab profil ini lalu coba lagi.',
+  'That request expired. Ask the device to try again.': 'Permintaan itu sudah kedaluwarsa. Minta perangkatnya mencoba lagi.',
 }
