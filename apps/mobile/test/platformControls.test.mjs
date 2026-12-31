@@ -5612,6 +5612,49 @@ for (const [initial, path] of [
   })
 }
 
+for (const folderOnly of [true, false]) {
+  test(`a picture ${folderOnly ? 'outside Git has only its path' : 'in a repository has its path and the switch'} between the bar and itself`, async () => {
+    const hooks = hookHarness()
+    const store = {
+      computers: [{ id: 'a', status: 'online' }],
+      projects: [{ id: 'a:p', computerId: 'a' }],
+      chats: [],
+      isOnline: () => true,
+      mayUse: () => true,
+      invoke: async (_host, method) =>
+        method === 'files.explorerBindings'
+          ? [{ repoId: 'r', setupState: 'ready', repoName: 'Repo', folderOnly }]
+          : { url: 'data:image/png;base64,AA==' },
+    }
+    const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
+      react: hooks.react,
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }) },
+      '../runtime/store': { useStore: () => store },
+      '../i18n': { useT: () => ({}) },
+      '../runtime/useWorkspaces': { useWorkspaces: () => ({ host: 'a', rows: [] }) },
+      '../components/Code': { highlightLines: () => null, grammarFor: () => '' },
+    })
+    const render = () =>
+      hooks.render(() => FileViewer({ computerId: 'a', contextId: 'project:p', repoId: 'r', path: 'vid/draft.jpg' }))
+    render()
+    await settle()
+    render()
+    await settle()
+    const tree = render()
+    // The bar is opaque and keeps its own room, so nothing under it makes room for the status bar again.
+    for (const node of nodes(tree)) {
+      const { paddingTop = 0 } = Object.assign({}, ...[node.props?.style].flat(Infinity).filter(Boolean))
+      assert.ok(paddingTop < 44, `${String(node.type)} leaves ${paddingTop} pt`)
+      const empty = node.type === 'View' && ![node.props?.children].flat(Infinity).some(Boolean)
+      assert.ok(!empty, 'an empty row takes room above the picture')
+    }
+    assert.ok(find(tree, 'ImagePager'))
+    assert.equal(!!find(tree, 'Segmented'), !folderOnly)
+    hooks.dispose()
+  })
+}
+
 test('a file browsed from New returns to its original composer and keeps its workspace provenance', async () => {
   const hooks = hookHarness()
   const destinations = []

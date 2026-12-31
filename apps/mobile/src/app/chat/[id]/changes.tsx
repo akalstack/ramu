@@ -2,7 +2,7 @@ import { Spinner } from '../../../components/Spinner'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { NEEDS_LINE_COMMENTS, runCommentMessage } from '@ramu/shared/review/runComment'
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Platform, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { ChevronDown, MessageSquarePlus, Undo2, X } from '../../../icons'
@@ -206,12 +206,11 @@ export default function Changes() {
   const [listed, setListed] = useState(false)
   const [reviewId, setReviewId] = useState(initialReview ?? '')
   const listRef = useRef<LegendListRef>(null)
-  const initialInsetTop = Platform.OS === 'ios' ? insets.top + 44 : 0
   const scrollMetrics = useRef<ScrollMetrics>({
-    offset: -initialInsetTop,
+    offset: 0,
     viewport: 0,
     content: 0,
-    insetTop: initialInsetTop,
+    insetTop: 0,
     insetBottom: 0,
   })
   const lastReviewId = useRef(reviewId)

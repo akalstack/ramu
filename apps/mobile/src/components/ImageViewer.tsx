@@ -132,7 +132,7 @@ export function ImageViewer({
   box?: Size
 }) {
   const screen = useWindowDimensions()
-  const { width, height } = box ?? screen
+  const { width } = box ?? screen
   const embedded = !!box
   const say = useSay()
   const insets = useSafeAreaInsets()
@@ -148,11 +148,13 @@ export function ImageViewer({
   else if (insets.top > edges.top || insets.bottom > edges.bottom)
     setEdges({ width, top: Math.max(insets.top, edges.top), bottom: Math.max(insets.bottom, edges.bottom) })
   const bottomBar = edges.bottom + BOTTOM_BAR
+  // Inside a screen the bar stays, so the picture has its own room above it and fills that, with none kept free on top.
+  const height = box ? Math.max(1, box.height - bottomBar) : screen.height
   const rest = restBox(
     { width, height },
     {
-      top: embedded ? bottomBar : edges.top + TOP_BAR,
-      bottom: bottomBar,
+      top: embedded ? 0 : edges.top + TOP_BAR,
+      bottom: embedded ? 0 : bottomBar,
       left: insets.left,
       right: insets.right,
     },
@@ -307,7 +309,7 @@ export function ImageViewer({
       />
       {step(-1)}
       <GestureDetector gesture={gestures}>
-        <View collapsable={false} style={{ flex: 1, overflow: 'hidden' }}>
+        <View collapsable={false} style={{ flex: 1, overflow: 'hidden', marginBottom: embedded ? bottomBar : 0 }}>
           <Reanimated.View style={[{ position: 'absolute', top: 0, left: 0, width, height }, strip]}>
             {shown.map((at) => {
               const image = images[at]!
@@ -607,6 +609,8 @@ function useViewerGestures(
             Math.abs(event.translationX) > Math.abs(event.translationY)
           )
             mode.value = PAGE
+          // Android's first report of a drag has not moved yet, which says nothing of where it goes.
+          else if (!event.translationX && !event.translationY) return
           else mode.value = closable && event.translationY > 0 ? CLOSE : IDLE
           rebase.value = true
         }
