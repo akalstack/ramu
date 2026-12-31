@@ -8,9 +8,10 @@ import { seen, still } from './pages.mjs'
 import { MESSAGE, PROJECT, PROJECT_STEPS, THREADS } from './story.mjs'
 import { openWorld } from './world.mjs'
 
-/** The part of the window where the message is typed, and the part with the thread cards, in points. */
+/** The part of the window where the message is typed, and the part with the thread cards, in points. The cards stand
+    further left once the project's summary has opened beside them, so theirs starts this far before the first one. */
 const TYPING = { x: 430, y: 230, width: 830, height: 350 }
-const CARDS = { x: 430, y: 230, width: 830, height: 240 }
+const CARDS = { before: 15, y: 230, width: 830, height: 240 }
 const PULSE_FRAMES = 40
 
 export async function takeShots(out) {
@@ -24,16 +25,17 @@ export async function takeShots(out) {
     for (const page of [desktop, phone]) page.setDefaultTimeout(8000)
     const { reminders, receipts, pricing } = THREADS
     const places = {}
-    /** The box a text sits in: the nearest rounded one around it of at least this size, in points. */
+    /** The box a text sits in: the nearest rounded one of at least this size around the first match that has one. */
     const box = (locator, width, height) =>
-      locator.evaluate(
-        (element, [width, height]) => {
-          for (let each = element; each; each = each.parentElement) {
-            const { x, y, width: wide, height: high } = each.getBoundingClientRect()
-            const radius = parseFloat(getComputedStyle(each).borderTopLeftRadius)
-            if (radius > 5 && wide >= width && high >= height) return { x, y, width: wide, height: high, radius }
-          }
-          throw new Error(`No box around ${element.textContent}`)
+      locator.evaluateAll(
+        (elements, [width, height]) => {
+          for (const element of elements)
+            for (let each = element; each; each = each.parentElement) {
+              const { x, y, width: wide, height: high } = each.getBoundingClientRect()
+              const radius = parseFloat(getComputedStyle(each).borderTopLeftRadius)
+              if (radius > 5 && wide >= width && high >= height) return { x, y, width: wide, height: high, radius }
+            }
+          throw new Error(`No box around ${elements[0]?.textContent}`)
         },
         [width, height],
       )
@@ -47,7 +49,8 @@ export async function takeShots(out) {
     const cards = async (name) => {
       const threads = [reminders, receipts, pricing]
       boxes.desktop[name] = await Promise.all(
-        threads.map((thread) => box(seen(desktop, thread.title).first(), 400, 40)),
+        // The summary beside them names the threads too, in narrower rows.
+        threads.map((thread) => box(seen(desktop, thread.title, { exact: true }), 400, 40)),
       )
       boxes.phone[name] = await Promise.all(
         threads.map((thread) => box(seen(phone, thread.title, { exact: true }).last(), 340, 52)),
@@ -104,6 +107,8 @@ export async function takeShots(out) {
     await world.started()
     await both('started')
     await cards('started')
+    const { before, ...area } = CARDS
+    const around = { ...area, x: Math.round(boxes.desktop.started[0].x) - before }
     // The dots of the threads at work, one turn of their pulse.
     await desktop.evaluate(() => {
       globalThis.pulses = document.getAnimations().filter((each) => each.effect?.getTiming().iterations === Infinity)
@@ -116,7 +121,7 @@ export async function takeShots(out) {
             animation.currentTime = animation.effect.getTiming().duration * part
           }
       }, frame / PULSE_FRAMES)
-      await shot(desktop, `pulse-${String(frame).padStart(3, '0')}`, CARDS)
+      await shot(desktop, `pulse-${String(frame).padStart(3, '0')}`, around)
     }
 
     await world.skip(60)
@@ -170,9 +175,11 @@ export async function takeShots(out) {
     await world.pulls()
     const last = PROJECT_STEPS.report[0].say
     await Promise.all([desktop, phone].map((page) => seen(page, last).first().waitFor()))
+    // The sidebar holds its working mark for a moment after a turn stops; the closing scene shows the work finished.
+    await desktop.locator('.task-state').first().waitFor({ state: 'hidden' })
     await both('done')
     await cards('done')
-    const film = { typing: { ...TYPING, count: MESSAGE.length }, cards: CARDS, pulses: PULSE_FRAMES, places, boxes }
+    const film = { typing: { ...TYPING, count: MESSAGE.length }, cards: around, pulses: PULSE_FRAMES, places, boxes }
     writeFileSync(join(out, 'film.json'), JSON.stringify(film, null, 2))
   } catch (error) {
     console.error(world.log().slice(-1500))

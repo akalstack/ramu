@@ -50,9 +50,9 @@ Git doesn't hold the site's four videos. They are on a GitHub release of their o
 ```sh
 commit=$(GIT_AUTHOR_DATE=2026-11-19T00:00:00Z GIT_COMMITTER_DATE=2026-11-19T00:00:00Z \
   git commit-tree "$(git mktree < /dev/null)" -m "The site's videos")
-git tag site-media-5 "$commit" && git push origin site-media-5
-gh release create site-media-5 apps/site/public/media/film*.mp4 --verify-tag --prerelease --latest=false \
-  --title "Site videos 5" --notes "The film on getramu.dev. This is not a version of Ramu."
+git tag site-media-6 "$commit" && git push origin site-media-6
+gh release create site-media-6 apps/site/public/media/film*.mp4 --verify-tag --prerelease --latest=false \
+  --title "Site videos 6" --notes "The film on getramu.dev. This is not a version of Ramu."
 ```
 
 The tag has an empty commit of its own because publishing a release runs the packaging workflows found at its tag, and an early date because Homebrew's update takes the newest release by that date.

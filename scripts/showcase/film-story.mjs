@@ -72,8 +72,8 @@ export const SHAPES = {
     carries: { words: ['The work carries on.'], x: 640, y: 170, size: 72, align: 'center' },
     merge: { words: ['Checks pass. You merge.'], x: 640, y: 170, size: 72, align: 'center' },
     pocket: { words: ['On your desk and in your pocket.'], x: 640, y: 72, size: 54, align: 'center', later: 3 },
-    rest: { x: -204, y: 132, scale: 1 },
-    devices: { desktop: { x: 88, y: 132, scale: 0.625 }, phone: { x: 936, y: 178, scale: 0.6 } },
+    rest: { x: -58, y: 132, scale: 1 },
+    devices: { desktop: { x: 57, y: 132, scale: 0.625 }, phone: { x: 981, y: 178, scale: 0.6 } },
     name: { x: 640, y: 292, size: 170 },
   },
   tall: {
@@ -96,7 +96,7 @@ export const SHAPES = {
     merge: { words: ['Checks pass.', 'You merge.'], x: 270, y: 128, size: 54, align: 'center' },
     pocket: { words: ['In your pocket', 'and on your desk.'], x: 270, y: 92, size: 46, align: 'center', later: 3 },
     rest: { x: 100, y: 164, scale: 0.8 },
-    devices: { desktop: { x: 24, y: 206, scale: 0.4 }, phone: { x: 300, y: 262, scale: 0.44 } },
+    devices: { desktop: { x: -52, y: 206, scale: 0.4 }, phone: { x: 56, y: 262, scale: 0.44 } },
     name: { x: 270, y: 282, size: 140 },
   },
 }
