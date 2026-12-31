@@ -111,7 +111,7 @@ const RenderBrowser = () => {
 const RenderHost = (readOnly = false, hostId = 'local') => {
   state.cursor = 0
   state.hostPanel = true
-  return HostBrowserSettings({ hostId, readOnly, refreshed: async () => {}, onRemoved() {} })
+  return HostBrowserSettings({ hostId, readOnly, refreshed: async () => {}, newTabs: 'default', onRemoved() {} })
 }
 beforeEach(() => {
   state.slots = []

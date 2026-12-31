@@ -359,7 +359,7 @@ describe('AgentService', () => {
       },
       send: async () => {},
       steer: async (text) => {
-        steered.push(text)
+        steered.push(withoutWaitingNote(text))
       },
       interrupt: async () => {},
       stop: async () => {},
@@ -2158,6 +2158,13 @@ it('AI drafts fall back on a structured Codex usage error while remaining read-o
   svc.stopAll()
 })
 
+/** A message as sent, apart from the note about requests still waiting, which `messageDelivery.test.ts` checks. */
+const withoutWaitingNote = (text: string) =>
+  text.replace(
+    /\n\n<ramu-context>\nFrom Ramu, not from the person\. (?:Requests|No more requests)[^<]*<\/ramu-context>$/,
+    '',
+  )
+
 describe('busy agent messages', () => {
   function setup() {
     let emit!: (event: AgentEvent) => void
@@ -2169,8 +2176,8 @@ describe('busy agent messages', () => {
         start: async () => {
           emit({ kind: 'state', state: 'running' })
         },
-        send,
-        steer,
+        send: (text, ...rest) => Reflect.apply(send, null, [withoutWaitingNote(text), ...rest]),
+        steer: (text, ...rest) => Reflect.apply(steer, null, [withoutWaitingNote(text), ...rest]),
         interrupt,
         stop: async () => {},
         replyPermission: () => {},
@@ -2984,7 +2991,7 @@ it('Claude steering buffers without interrupting response text or tools', async 
         }
         yield {
           type: 'assistant',
-          message: { content: [{ type: 'text', text: String(message.message.content) }] },
+          message: { content: [{ type: 'text', text: withoutWaitingNote(String(message.message.content)) }] },
         } as unknown as SDKMessage
         yield {
           type: 'result',
@@ -3919,8 +3926,12 @@ describe('thread continuation after restart', () => {
     const again = new AgentService(db, () => {}, fakeQuery([]))
     again.helperHistory = loader
     again.markRestoredOnBoot()
+    const helperRows = () =>
+      db.prepare("SELECT seq, rev FROM agent_events WHERE json_extract(event, '$.kind') <> 'agent' ORDER BY seq").all()
+    const before = helperRows()
     await again.restoreHelperTranscripts()
-    expect(again.events(chat.id).filter((event) => event.kind === 'text' && event.agentId === 'helper')).toHaveLength(2)
+    // What the thread already has as the provider does is not written again, so no reader takes it as changed.
+    expect(helperRows()).toEqual(before)
     expect(loader).toHaveBeenCalledTimes(2)
   })
 

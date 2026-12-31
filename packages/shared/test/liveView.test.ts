@@ -19,8 +19,12 @@ it('follows computer use, then the first tab, and keeps a pin only while that su
 })
 
 it('says in words whether the agent needs the person', () => {
-  expect(liveState('needs-input')).toBe('needs-you')
-  expect(liveState('running')).toBe('working')
+  const task = (patch: object) =>
+    ({ status: 'idle', executionState: 'idle', waitingUntil: null, ...patch }) as Parameters<typeof liveState>[0]
+  expect(liveState(task({ status: 'needs-input' }))).toBe('needs-you')
+  expect(liveState(task({ status: 'running' }))).toBe('working')
+  expect(liveState(task({ waitingUntil: 5 }))).toBe('waiting')
+  expect(liveState(task({ status: 'ready-for-review' }))).toBe('finished')
   expect(liveState(undefined)).toBe('idle')
 })
 

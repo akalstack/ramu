@@ -136,7 +136,7 @@ export function ApprovalCard({
         {where && <span className="min-w-0 truncate text-caption text-muted-foreground">{where}</span>}
       </header>
       {command && (
-        <pre className="m-0 max-h-[160px] overflow-auto rounded-(--radius-s) bg-(--code-bg) p-[8px_10px] font-mono text-[length:var(--font-caption)] leading-[1.5] whitespace-pre-wrap text-foreground shadow-[inset_0_0_0_1px_var(--line)] [overflow-wrap:anywhere] select-text">
+        <pre className="m-0 max-h-[160px] overflow-y-auto rounded-(--radius-s) bg-(--code-bg) p-[8px_10px] font-mono text-[length:var(--font-caption)] leading-[1.5] whitespace-pre-wrap text-foreground shadow-[inset_0_0_0_1px_var(--line)] [overflow-wrap:anywhere] select-text">
           {command}
         </pre>
       )}

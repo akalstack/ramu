@@ -1,5 +1,6 @@
 // Why a thread needs the person, in one set of words and one way to open it, for Needs you's rows, a thread's line
 // above its message box and Next, on the desktop and the phone.
+import { ASKER_PROVIDER_REFUSED, SWITCH_BACK } from '@ramu/shared/providers/askers'
 import type { HostDestination } from './hostOverview'
 import type { NeedsYouNotice } from './chat/notices'
 import type { HeldThread } from './threadCleanup'
@@ -220,6 +221,10 @@ export function reasonDestination(
   return { ...task, ...session }
 }
 
+/** Retry goes on after a failure; on a provider the thread may not run on, it takes the thread back instead. */
+export const failureStep = (error: string | null | undefined): 'retry' | 'switch-back' =>
+  error?.startsWith(ASKER_PROVIDER_REFUSED.slice(0, 60)) ? 'switch-back' : 'retry'
+
 /** The step a reason's one button takes. A request is answered on its own card, so its button leads there. */
 export type ReasonStep =
   | 'answer'
@@ -227,6 +232,7 @@ export type ReasonStep =
   | 'sign-in'
   | 'continue'
   | 'retry'
+  | 'switch-back'
   | 'review-and-send'
   | 'request-review'
   | 'resolve-conflicts'
@@ -241,6 +247,7 @@ export const REASON_STEP_LABELS: Record<ReasonStep, string> = {
   'sign-in': 'Sign in',
   continue: 'Continue',
   retry: 'Retry',
+  'switch-back': SWITCH_BACK,
   'review-and-send': 'Review and send',
   'request-review': 'Request review',
   'resolve-conflicts': 'Resolve conflicts',
@@ -258,7 +265,7 @@ export function reasonStep(reason: NeedsYouReason): ReasonStep | null {
     case 'turn-limit':
       return 'continue'
     case 'failure':
-      return 'retry'
+      return failureStep(reason.error)
     case 'pull-request':
       return reason.pullRequest.prepared
         ? 'review-and-send'

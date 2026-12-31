@@ -12,7 +12,6 @@ import { t, useLanguage } from '../i18n'
  * - running: a violet dot with a slow breathing halo, the only looping animation; Reduce Motion stills the halo. Goal
  *   work rings the dot, the goal's target.
  * - needs-you: an amber dot with a halo. failed: a red dot. done: a green check. idle: a hollow grey circle.
- * - `held` on idle: the hollow circle in the running colour, for a thread that is not done but waits its turn.
  *
  * Three dots are never a state: they mean a menu.
  *
@@ -26,11 +25,8 @@ export function StatusGlyph({
   label,
   className,
   goal,
-  held,
 }: {
   status: StatusKind
-  /** An idle mark for a thread that is not done (it waits its turn): the running colour, softened. */
-  held?: boolean
   /** A running thread that works toward a goal: a ring around the breathing dot, so goal work reads apart at a glance. */
   goal?: boolean
   size?: number
@@ -47,7 +43,6 @@ export function StatusGlyph({
     if (drawing.current) springFrom(drawing.current, { opacity: 0, y: 3 })
   }, [status])
   const name = label === undefined ? t(STATUS_LABELS[status]) : label
-  const idleColor = held ? 'var(--run)' : 'var(--text-3)'
   return (
     <span
       className={cn('status-glyph inline-grid flex-none place-items-center leading-none [&>svg]:block', className)}
@@ -94,7 +89,7 @@ export function StatusGlyph({
             strokeLinejoin="round"
           />
         ) : (
-          <circle cx="7" cy="7" r="3.6" fill="none" stroke={idleColor} strokeWidth="1.5" />
+          <circle cx="7" cy="7" r="3.6" fill="none" stroke="var(--text-3)" strokeWidth="1.5" />
         )}
       </svg>
     </span>

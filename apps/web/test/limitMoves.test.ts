@@ -22,6 +22,7 @@ vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
 }))
+vi.mock('../src/models/LoginMenu', () => ({ LoginMenu: () => null, useOtherLogins: () => null }))
 vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
 vi.mock('../src/settings/accountNames', () => ({
   useAccountLabel: () => (_provider: string, id: string) => (names.shown && id === 'work' ? 'Work' : null),

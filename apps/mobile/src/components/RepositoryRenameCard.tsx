@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
-import { RepositoryGlyph } from '../icons'
+import { ProjectGlyph, RepositoryGlyph, ThreadGlyph } from '../icons'
 import { useSay } from '../i18n'
 import { useHostCard } from '../runtime/useHostCard'
 import { useStore } from '../runtime/store'
@@ -8,7 +8,9 @@ import { font, useTheme } from '../theme'
 import { ActionError } from './Screen'
 import { RowAction, RowText, TranscriptRow } from './TranscriptRow'
 
-/** A repository an agent renamed, with its folder's old and new place, and Undo. */
+const GLYPHS = { project: ProjectGlyph, thread: ThreadGlyph }
+
+/** A repository, with its folder's old and new place, or a thread or project an agent renamed, and Undo. */
 export function RepositoryRenameCard({
   computerId,
   event,
@@ -32,11 +34,12 @@ export function RepositoryRenameCard({
       .then(setCard, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
       .then(() => setBusy(false))
   }
+  const Glyph = event.of ? GLYPHS[event.of] : RepositoryGlyph
   const title = say('Renamed {0} to {1}', { '0': event.before, '1': event.name })
   return (
     <TranscriptRow
       label={title}
-      icon={<RepositoryGlyph size={14} color={c.text2} />}
+      icon={<Glyph size={14} color={c.text2} />}
       title={title}
       {...(entry?.undoneAt ? { state: { text: say('Undone'), tone: 'muted' as const } } : {})}
       memoryKey={`repository-rename:${event.activityId}`}

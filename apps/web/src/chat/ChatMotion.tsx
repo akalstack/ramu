@@ -130,13 +130,14 @@ export function ChatStatus({
       aria-live={since && timed ? 'off' : 'polite'}
       data-compacting={compacting || undefined}
     >
-      <ChatFade identity="status" animate={enter} className="min-w-0 max-w-full">
+      <ChatFade identity="status" animate={enter} className="min-w-0 flex-1">
         {steps ? (
           <Button
             variant="ghost"
             aria-expanded={steps.open}
             title={steps.open ? t('Hide the steps') : t('Show the steps so far')}
-            className="h-auto min-h-0 max-w-full min-w-0 justify-start gap-1.5 rounded-none border-0 bg-transparent p-0 text-[length:inherit] leading-[inherit] font-normal hover:bg-transparent aria-expanded:bg-transparent active:translate-y-0 dark:hover:bg-transparent"
+            // As wide as the room there is: a press beside the words opens the steps too, and the button keeps to the right edge.
+            className="h-auto min-h-0 w-full min-w-0 justify-start gap-1.5 rounded-none border-0 bg-transparent p-0 text-[length:inherit] leading-[inherit] font-normal hover:bg-transparent aria-expanded:bg-transparent active:translate-y-0 dark:hover:bg-transparent"
             onClick={steps.toggle}
           >
             {line}

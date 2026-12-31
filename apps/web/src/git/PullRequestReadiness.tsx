@@ -8,8 +8,8 @@ import type { ChecksRerun, PullRequestSummary } from '@ramu/shared/types'
 import type { PullRequestNextStep } from '@ramu/shared/pullRequestState'
 import {
   READINESS_ACTION,
-  READINESS_WAITING,
   pullRequestReadiness,
+  readinessWaiting,
   type ReadinessRow,
 } from '@ramu/shared/pullRequestReadiness'
 import { t } from '../i18n'
@@ -59,6 +59,7 @@ function Line({
 export function PullRequestReadiness({
   pr,
   openThreads,
+  reviewOptional = false,
   step,
   busy,
   resolving = null,
@@ -77,6 +78,8 @@ export function PullRequestReadiness({
 }: {
   pr: PullRequestSummary
   openThreads: number
+  /** The service said its rules want no approval. */
+  reviewOptional?: boolean
   step: PullRequestNextStep
   busy: boolean
   /** The base branch being merged in now, or the thread its conflicts went to. */
@@ -104,7 +107,7 @@ export function PullRequestReadiness({
 }) {
   const [mergeOpen, setMergeOpen] = useState(false)
   if (pr.state !== 'open') return null
-  const { open, settled } = pullRequestReadiness(pr, openThreads, t)
+  const { open, settled } = pullRequestReadiness(pr, openThreads, t, reviewOptional)
   const approvals =
     pr.waiting && typeof pr.waiting.approvals === 'number' && pr.waiting.approvals > 0 && pr.approvedBy
       ? t('{0} of {1} approvals', {
@@ -114,7 +117,7 @@ export function PullRequestReadiness({
       : undefined
   const worker = typeof resolving === 'object' ? resolving : null
   const action = step === 'merge' || worker ? undefined : READINESS_ACTION[step]
-  const waiting = worker ? undefined : READINESS_WAITING[step]
+  const waiting = worker ? undefined : readinessWaiting(step, open)
   const note = action ? EFFECT[step] : waiting
   const nobodyAsked =
     !pr.draft && !pr.requestedReviewers.length && !pr.approvedBy?.length && pr.reviewDecision !== 'changes-requested'

@@ -1,5 +1,6 @@
+import { ASKER_PROVIDER_REFUSED } from '../src/providers/askers'
 import { expect, it } from 'vitest'
-import { agentErrorView } from '../src/chat/agentErrorView'
+import { agentErrorView, cardGoesOn } from '../src/chat/agentErrorView'
 import { failedResult, failureEchoes, fruitlessRetries } from '../src/chat/turnResult'
 import { RESUME_PROMPT } from '../src/chat/visibleMessage'
 import type { AgentEvent } from '../src/types'
@@ -86,6 +87,15 @@ it('sends a thread whose folder is gone on to a new thread, not to a retry that 
     title: 'The folder is gone',
     action: 'continue',
   })
+  // Its card carries both steps, so the strip above the message box does not say it again.
+  expect(cardGoesOn('The folder this thread works in is gone: /work/shop.')).toBe(true)
+  expect(cardGoesOn('429 Too many requests')).toBe(false)
+  expect(cardGoesOn(undefined)).toBe(false)
+  // An unplugged drive is not a folder that is gone.
+  expect(agentErrorView('The drive with this folder is not connected: /Volumes/Work/shop. Connect it.')).toEqual({
+    title: 'The drive is not connected',
+    action: 'retry',
+  })
 })
 
 it('finds each Try again that only failed the same way again', () => {
@@ -110,4 +120,8 @@ it('finds each Try again that only failed the same way again', () => {
     after,
   ]
   expect([...fruitlessRetries(events)]).toEqual([same])
+})
+
+it('offers the way back where a thread may not run', () => {
+  expect(agentErrorView(ASKER_PROVIDER_REFUSED).action).toBe('switch-back')
 })

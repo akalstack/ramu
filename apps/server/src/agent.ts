@@ -1,3 +1,4 @@
+import type { WorkingCounts } from '@ramu/shared/api'
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
 import { randomUUID } from 'node:crypto'
@@ -81,7 +82,7 @@ import { CONTINUATION_EXCHANGES, continuationSummary, freshContinuationDue } fro
 import { bodiesOf } from './agent/eventBodies'
 import { deleteConversation } from './agent/historyTrim'
 import { carrySavedSessions, followSessionsToFolder } from './agent/folderFollow'
-import { isConversationThread } from './workspace/channelThreads'
+import { answersAsker, isConversationThread } from './workspace/channelThreads'
 import type { SubagentHold } from '@ramu/shared/subagents'
 import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
 import type { RunningSubagent } from './agent/sessionStore'
@@ -189,10 +190,19 @@ export class AgentService {
   onRewound: ((id: string, seq: number) => void) | undefined
   /** The thread's scratchpad, made now if it is not there yet; set by the host, absent in tests. */
   scratchpad: ((taskId: string) => string) | undefined
+  /** Whether a folder of the thread's own worktrees is not on disk; set by the host, absent in tests. */
+  worktreeMissing: ((taskId: string) => boolean) | undefined
+  /**
+   * Makes the missing folders of a thread's own worktrees again, saying which, or throws with why it cannot; set by the
+   * host, absent in tests.
+   */
+  restoreFolder: ((taskId: string) => Promise<import('./workspace/worktreeRestore').RestoredWorktree[]>) | undefined
   /** What the agent is told once the thread's scratchpad is at its cap, or null while it has room. */
   scratchpadFull: ((taskId: string) => Promise<string | null>) | undefined
   /** Names of saved Claude tokens to tell the person about, once. */
   takeHeldClaudeTokens: (() => string[]) | undefined
+  /** Whether a tool call loads a skill Ramu learned, null with Skill learning off; set by the host, absent in tests. */
+  loadsLearned: import('./agent/skillReminder').LoadsLearned | undefined
   /** A note added to each message a chat's agent gets, such as the open work it started; set by the host. */
   turnNote: ((session: AgentSessionInfo) => string | null) | undefined
   /** A person's command the host handles instead of the agent, such as `/clear`; set by the host, absent in tests. */
@@ -204,6 +214,7 @@ export class AgentService {
   /** Logins known to run on an API key, as `provider:account`; set by the host, absent in tests. */
   apiKeyLogins: (() => ReadonlySet<string>) | undefined
   signedOutLogins: (() => ReadonlySet<string>) | undefined
+  signedInLogins: (() => ReadonlySet<string>) | undefined
   /** Sign-in email and API key flags per provider login; set by the host, absent in tests. */
   accountLogins: (() => Promise<Record<string, Record<string, AccountLogin>>>) | undefined
   /**
@@ -324,6 +335,8 @@ export class AgentService {
       events: (...a) => this.events(...a),
       readPooled: (job) => parts.store.readPooled(job),
       eventsOfKinds: (...a) => parts.store.eventsOfKinds(...a),
+      outline: (...a) => parts.store.outline(...a),
+      helperRows: (...a) => parts.store.helperRows(...a),
       requestEvents: (...a) => parts.store.requestEvents(...a),
       eventCount: (...a) => parts.store.eventCount(...a),
       eventsUpTo: (...a) => parts.store.eventsUpTo(...a),
@@ -377,6 +390,7 @@ export class AgentService {
       loginsOf: (...a) => parts.router.loginsOf(...a),
       freshAccountUsage: (...a) => parts.router.freshAccountUsage(...a),
       pauseQueue: (...a) => parts.dispatcher.pauseQueue(...a),
+      waitingNote: (...a) => parts.dispatcher.waitingNote(...a),
       planSwitch: (...a) => parts.process.planSwitch(...a),
       unsent: (...a) => parts.process.unsent(...a),
       startRoute: (...a) => parts.router.startRoute(...a),
@@ -429,6 +443,8 @@ export class AgentService {
       stoppedByPerson: (id: string) => this.stoppedByPerson(id),
       stopMark: (id: string) => this.stopMark(id),
       folderDue: (id: string) => this.folderDue?.(id) ?? null,
+      asksOnly: (id: string) => answersAsker(this.db, this.get(id).taskId),
+      switchBack: (...a) => parts.router.switchBack(...a),
       pauseHeld: (id: string) => !!heldByPause(this.db, this.get(id).taskId),
       pauseExempt: (id: string) => exemptFromPause(this.db, this.get(id).taskId),
       pauseAnswers: (id: string) => answersWhilePaused(this.db, this.get(id).taskId),
@@ -486,7 +502,12 @@ export class AgentService {
       turnResult: (...a) => parts.recorder.turnResult(...a),
       dropQuietReply: (id) => this.dropQuietReply(id),
       turnNote: () => this.turnNote,
+      loadsLearned: () => this.loadsLearned,
       scratchpad: () => this.scratchpad,
+      restoreFolder: () => this.restoreFolder,
+      worktreeMissing: () => this.worktreeMissing,
+      folderMissing: (id) => parts.process.folderMissing(id),
+      bringFolderBack: (id) => parts.process.bringFolderBack(id),
       scratchpadFull: () => this.scratchpadFull,
       takeHeldClaudeTokens: () => this.takeHeldClaudeTokens?.() ?? [],
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
@@ -523,7 +544,7 @@ export class AgentService {
         continuationSummary(this.db, {
           taskId: parts.store.get(id).taskId,
           goal: parts.goals.getGoal(id),
-          events: parts.store.events(id),
+          events: parts.store.outline(id),
           budget,
         }),
       syncTaskStatus: (...a) => parts.recorder.syncTaskStatus(...a),
@@ -724,7 +745,7 @@ export class AgentService {
     this.record(sessionId, { kind: 'settings-change', cardId })
   }
 
-  /** A repository renamed for the person, with Undo where the agent did it. */
+  /** A repository, thread or project renamed for the person, with Undo where the agent did it. */
   repositoryRenamed(
     sessionId: string,
     renamed: Omit<Extract<AgentEvent, { kind: 'repository-rename' }>, 'kind'>,
@@ -1007,8 +1028,10 @@ export class AgentService {
   }
 
   /** "Try again" for a thread at a usage limit; see `agent.retryLimitNow`. */
-  retryLimitNow(...args: Parameters<ProviderWaits['retryLimitNow']>) {
-    return this.parts.providerWaits.retryLimitNow(...args)
+  async retryLimitNow(id: string): ReturnType<ProviderWaits['retryLimitNow']> {
+    if (!(await this.parts.router.switchBack(id))) return this.parts.providerWaits.retryLimitNow(id)
+    const wait = this.providerWait(id)
+    return { resumed: !wait, retryAt: wait?.retryAt ?? null, guessed: !!wait?.guessed }
   }
 
   /** This thread's own auto-resume choice (null follows the global default); see `agent.setAutoResume`. */
@@ -1146,13 +1169,14 @@ export class AgentService {
   }
 
   /**
-   * Threads at work and threads waiting on the person, for the Live Activity. A thread whose turn ended while its
+   * Threads at work and threads waiting on the person, for the Live Activity; `held` of those at work stand still on
+   * room on the host or a usage limit. A thread whose turn ended while its
    * sub-agents or the commands it waits on still run is at work: it continues by itself when they finish, so the
    * Lock Screen does not say the work is done between its turns. So is one whose goal's next turn is about to start.
    */
   /** Threads at work and waiting on the person; a `quiet` thread (a chat) counts only while it waits on the person. */
-  counts(quiet?: (taskId: string) => boolean): { running: number; needsInput: number } {
-    const base = this.parts.store.counts(quiet)
+  counts(quiet?: (taskId: string) => boolean): Required<WorkingCounts> {
+    const base = this.parts.store.counts(quiet, (id) => this.parts.pauses.held(id))
     const { live, runners } = this.parts.registry
     const helping = new Set(this.commandWakes?.tasks() ?? [])
     const continuing = new Set(this.parts.goals.continuing())
@@ -1165,7 +1189,7 @@ export class AgentService {
     for (const taskId of helping)
       if (!quiet?.(taskId) && !this.parts.store.list(taskId).some((session) => counted.includes(session.state)))
         waiting++
-    return { running: base.running + waiting, needsInput: base.needsInput }
+    return { ...base, running: base.running + waiting }
   }
 
   /** The turn clocks of the threads at work, for the Live Activity's time; a `quiet` thread (a chat) has none there. */
@@ -1271,9 +1295,12 @@ export class AgentService {
     else this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${STOP_MARK}${sessionId}`)
   }
 
-  /** A thread's paused messages and why, or null when nothing of its is held. */
-  pausedMessages(sessionId: string): PausedMessages | null {
-    const queue = this.parts.store.latestEvent(sessionId, 'queue')
+  /**
+   * A thread's paused messages and why, or null when nothing of its is held. A list that has just read how far the
+   * transcript is passes that as `revision`.
+   */
+  pausedMessages(sessionId: string, revision?: number): PausedMessages | null {
+    const queue = this.parts.store.lastQueue(sessionId, revision)
     if (!queue?.paused || !queue.messages.length) return null
     const messages = queue.messages.length
     if (this.parts.store.threadDone(sessionId)) return { messages, why: 'done' }
@@ -1317,6 +1344,10 @@ export class AgentService {
 
   failureReason(...args: Parameters<SessionStore['failureReason']>) {
     return this.parts.store.failureReason(...args)
+  }
+  /** When the turn {@link failureReason} is about ended. */
+  failedAt(id: string): number {
+    return this.parts.store.latestEvent(id, 'result', 'error')?.at ?? 0
   }
   lastMessagePreview(...args: Parameters<SessionStore['lastMessagePreview']>) {
     return this.parts.store.lastMessagePreview(...args)

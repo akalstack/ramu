@@ -76,13 +76,13 @@ export function DisconnectRepositoryDialog({
       }
     >
       {review.rows.length > 0 && <p>{review.intro}</p>}
-      <ul className="m-[0_0_8px] max-h-60 list-none overflow-auto p-0">
+      <ul className="m-[0_0_8px] max-h-60 list-none overflow-y-auto p-0">
         {review.rows.map((row) => {
           const { threadId } = row
           const text = (
             <>
               <span className="w-full truncate text-foreground">{row.title}</span>
-              <span className={row.use.hold ? 'text-caption text-warn' : 'text-caption'}>{row.reason}</span>
+              <span className={row.use.hold ? 'text-caption text-need' : 'text-caption'}>{row.reason}</span>
             </>
           )
           return (

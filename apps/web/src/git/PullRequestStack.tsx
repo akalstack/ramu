@@ -193,7 +193,7 @@ export function PullRequestStackStrip({
                 <span className="flex-none text-(--text-3) tabular-nums">{pullRequestRef(service, layer.number)}</span>
                 <span className="min-w-0 flex-1 truncate">{layer.title}</span>
                 {stale.includes(layer.number) && !step && (
-                  <span className="flex-none text-warn">{t('Needs rebase')}</span>
+                  <span className="flex-none text-need">{t('Needs rebase')}</span>
                 )}
                 {active === layer.number && <LoadingIcon className="size-3" />}
                 {stepText ? (
@@ -216,7 +216,7 @@ export function PullRequestStackStrip({
       </ol>
       {stack.missing && (
         <p className="m-0 flex items-center gap-1.5 text-caption text-(--text-3)">
-          <TriangleAlert size={12} className="flex-none text-warn" aria-hidden="true" />
+          <TriangleAlert size={12} className="flex-none text-need" aria-hidden="true" />
           {t('The bottom layer targets {0}, which has no open pull request.', { '0': stack.missing })}
         </p>
       )}

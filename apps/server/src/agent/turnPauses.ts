@@ -99,6 +99,12 @@ export class TurnPauses {
     })
   }
 
+  /** Whether its turn stands still on something other than the person: room on the host, or a usage limit. */
+  held(id: string): boolean {
+    const why = this.openOf(id)?.why
+    return why === 'room' || why === 'limit'
+  }
+
   /** The conversation was cut back: what was waited out after the cut went with it. */
   forget(id: string): void {
     this.open.delete(id)

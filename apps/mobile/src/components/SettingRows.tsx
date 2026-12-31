@@ -1,4 +1,5 @@
 import { Spinner } from './Spinner'
+import { listedSteps } from '@ramu/shared/providers/presetOrder'
 import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { RowLabel } from './SettingRowContent'
 export { RowLabel, Hint } from './SettingRowContent'
@@ -393,7 +394,7 @@ function ModelStepRow({
   const store = useStore()
   const say = useSay()
   const sets = (host.read('$models') as ModelPreferences | undefined)?.sets ?? []
-  const steps = sets.flatMap((set) => set.steps)
+  const steps = sets.flatMap(listedSteps)
   const catalogs = store.catalogs[host.computerId] ?? []
   const current = value as StepValue
   const chosen =

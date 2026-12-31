@@ -2,7 +2,10 @@ import type {
   BrowserImportDomain,
   BrowserImportProfile,
   BrowserImportSource,
+  BrowserImportCheck,
   BrowserImportStaged,
+  BrowserImportTarget,
+  BrowserImportedSite,
   BrowserProfileCatalog,
   BrowserProfileInfo,
   BrowserTabInfo,
@@ -232,10 +235,22 @@ export interface BackgroundTerminalInfo {
   capabilities: { inspect: true; stop: boolean; forceStop: boolean; input: boolean }
 }
 
-/** Where one thread of the current stretch of work stands, as the Live Activity names it. */
-export type LiveActivityThreadStatus = 'working' | 'approval' | 'question' | 'limit' | 'input' | 'failed' | 'done'
-/** What draws the eye: someone is needed, something failed, work goes on, or all of it is over. */
-export type LiveActivityTone = 'attention' | 'failed' | 'working' | 'done'
+/** How many of a host's threads have a turn going and how many wait on the person. */
+export interface WorkingCounts {
+  running: number
+  needsInput: number
+  /** How many of `running` stand still, on room on the host or a usage limit; absent from older hosts. */
+  held?: number
+}
+
+/**
+ * Where one thread of the current stretch of work stands, as the Live Activity names it. `limit` and `waiting` go on by
+ * themselves; the rest but `working`, `failed` and `done` need the person.
+ */
+export type LiveActivityThreadStatus =
+  'working' | 'waiting' | 'approval' | 'question' | 'limit' | 'input' | 'failed' | 'done'
+/** What draws the eye: someone is needed, something failed, work goes on, all of it waits, or it is over. */
+export type LiveActivityTone = 'attention' | 'failed' | 'working' | 'waiting' | 'done'
 
 /**
  * What the phone's work Live Activity shows. Never prompts, paths, host names or credentials. `rows` holds thread
@@ -243,7 +258,10 @@ export type LiveActivityTone = 'attention' | 'failed' | 'working' | 'done'
  * carry counts only.
  */
 export interface MobileLiveActivityContent {
+  /** Threads under way; `held` of them wait and go on by themselves. */
   running: number
+  held?: number
+  /** Threads waiting on the person. */
   waiting: number
   startedAt: number
   /** How long the work has gone on ("14m 37s"), while all of it waits and its time stands still. */
@@ -252,7 +270,7 @@ export interface MobileLiveActivityContent {
   locale: 'en' | 'id'
   tone: LiveActivityTone
   /** What the most urgent waiting thread needs, while `tone` is `attention`. */
-  need?: 'approval' | 'question' | 'limit' | 'input'
+  need?: 'approval' | 'question' | 'input'
   failed?: number
   done?: number
   /** Up to three threads of this stretch, the most urgent first. */
@@ -587,7 +605,12 @@ export interface RamuMethods extends ArtifactMethods {
   'hostBrowser.importSources'(): BrowserImportSource[]
   'hostBrowser.importProfiles'(source: string): BrowserImportProfile[]
   'hostBrowser.importInspect'(source: string, profileId: string): { token: string; domains: BrowserImportDomain[] }
-  'hostBrowser.importRun'(token: string, domains: string[], name: string): BrowserImportStaged
+  /** Into a new profile, by its name, or a saved one, naming the websites whose cookies there are replaced. */
+  'hostBrowser.importRun'(token: string, domains: string[], target: BrowserImportTarget): BrowserImportStaged
+  'hostBrowser.importCheck'(token: string, domains: string[], profileId: string): BrowserImportCheck
+  /** Names and dates of the websites imported into a profile, and taking their cookies out of it again. */
+  'hostBrowser.importWebsites'(profileId: string): BrowserImportedSite[]
+  'hostBrowser.importRemove'(profileId: string): void
   'hostBrowser.importCancel'(token: string): void
   'hostBrowser.importKeep'(profileId: string): BrowserProfileInfo
   'hostBrowser.importDiscard'(profileId: string): void
@@ -691,7 +714,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Integrated browser tabs of this computer's desktop app; every call names the host and thread it is for. */
   'browser.profiles.list'(hostId: string): BrowserProfileCatalog
   'browser.profiles.importSources'(hostId: string): import('./types/browser').BrowserImportSource[]
-  /** Copy website sign-ins once from another browser into a new hidden profile. Local desktop only; values never reach the renderer. */
+  /** Copy website sign-ins once from another browser into a new hidden profile or a saved one. Local desktop only; values never reach the renderer. */
   'browser.import.profiles'(hostId: string, source: string): import('./types/browser').BrowserImportProfile[]
   'browser.import.inspect'(
     hostId: string,
@@ -702,8 +725,11 @@ export interface RamuMethods extends ArtifactMethods {
     hostId: string,
     token: string,
     domains: string[],
-    name: string,
+    target: BrowserImportTarget,
   ): import('./types/browser').BrowserImportStaged
+  'browser.import.check'(hostId: string, token: string, domains: string[], profileId: string): BrowserImportCheck
+  'browser.import.websites'(hostId: string, profileId: string): BrowserImportedSite[]
+  'browser.import.remove'(hostId: string, profileId: string): void
   'browser.import.cancel'(hostId: string, token: string): void
   'browser.import.keep'(hostId: string, profileId: string): import('./types/browser').BrowserProfileInfo
   'browser.import.discard'(hostId: string, profileId: string): void
@@ -1211,7 +1237,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Quits and reopens the desktop app; the background service keeps running. */
   'app.relaunch'(): void
   /** Chats working or waiting for the user. */
-  'agent.counts'(): { running: number; needsInput: number }
+  'agent.counts'(): WorkingCounts
   /** Notices waiting on a person, shared by every device paired with this computer. */
   'notices.list'(): import('./chat/notices').NeedsYouNotice[]
   'notices.dismiss'(id: string): void
@@ -1833,7 +1859,7 @@ export interface RamuMethods extends ArtifactMethods {
   ): import('./projectFolder').FolderOutcome | null
   /** A project's own folder and whether it can go when the project is deleted; null when it has none. */
   'tasks.folderImpact'(taskId: string): import('./projectFolder').ProjectFolder | null
-  /** Folders of deleted projects, and leftovers, still in Ramu's trash. */
+  /** Folders of deleted projects, and leftovers, still in the trash. */
   'trash.folders'(): import('./projectFolder').TrashedFolder[]
   /** Puts one of them back where it was. */
   'trash.restoreFolder'(stepId: string): import('./projectFolder').RestoredFolder
@@ -2108,6 +2134,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** Places everything received under free names and returns where it landed (relative to the target). */
   'files.transfer.finish'(id: string, target: TransferTarget): string[]
   'files.transfer.cancel'(id: string): void
+  /**
+   * Moves files and folders inside the checkout to the trash of the computer they are on. `left` names what stayed where
+   * it was, since its disk has no trash; `none` says the computer has none at all.
+   */
+  'files.trash'(taskId: string, repoId: string, paths: string[]): { left: string[]; none?: boolean }
   /** Permanently deletes a file or folder inside the checkout. */
   'files.delete'(taskId: string, repoId: string, path: string): void
   /** Whether an agent is writing in this checkout, so a rename, move or delete can collide with its work. */
@@ -2356,6 +2387,10 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.setToken'(id: string, token?: string, appToken?: string): ChannelInfo
   /** Connects a channel that failed again now. */
   'channels.retry'(id: string): ChannelInfo
+  /** Who in a chat app still waits for this thread's answer after a turn there failed; null when nobody does. */
+  'channels.openAnswer'(sessionId: string): import('./chat/openAnswer').OpenAnswer | null
+  /** The owner does not answer them: what goes on in the thread stays in the app. */
+  'channels.leaveUnanswered'(sessionId: string): void
   /** Sends a test message to the owner's direct messages. */
   'channels.test'(id: string): { sent: true }
   /** Changes who may talk on a channel, its reactions or its limit. */
@@ -2640,6 +2675,13 @@ export interface RamuMethods extends ArtifactMethods {
    * `settings`. A second call while that thread is at it answers with the same thread.
    */
   'forge.fixChecks'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
+  /** The same for the pull request's open review comments. */
+  'forge.addressReviews'(
     taskId: string,
     repoId: string,
     url: string,

@@ -14,6 +14,7 @@ import { ownHostId } from '../hosts'
 import { removeHostData } from '../dataQueries'
 import { useRestartingHosts } from './restartingHosts'
 import { useSyncingHosts } from './hostSync'
+import { useHostWork, type HostWork } from './hostWork'
 import { connectionState, type ConnectionState } from '@ramu/shared/connection'
 
 let computerState: Computers | null = null
@@ -124,9 +125,13 @@ export function StatusDot({ status, className = '' }: { status: ComputerStatus; 
 export const connectingNow = (computer: Pick<Computer, 'status' | 'again'>) =>
   computer.status === 'connecting' && !computer.again
 
+export const needsYouText = (count: number) =>
+  count ? t(count === 1 ? '1 needs you' : '{0} need you', { 0: count }) : ''
+
 /** What is going on over there, in the fewest words. */
 export function activityText(
-  computer: Pick<Computer, 'status' | 'running' | 'needsInput' | 'waiting'>,
+  computer: Pick<Computer, 'status' | 'needsInput' | 'waiting'>,
+  work: HostWork,
   restarting = false,
   syncing = false,
 ): string {
@@ -136,8 +141,9 @@ export function activityText(
       : statusText(computer.status, restarting)
   const parts = [
     syncing ? t('Syncing…') : '',
-    computer.needsInput ? t('{0} waiting', { 0: computer.needsInput }) : '',
-    computer.running ? t('{0} working', { 0: computer.running }) : '',
+    needsYouText(computer.needsInput),
+    work.working ? t('{0} working', { 0: work.working }) : '',
+    work.waiting ? t('{0} waiting', { 0: work.waiting }) : '',
   ]
   return parts.filter(Boolean).join(' · ')
 }
@@ -165,6 +171,7 @@ export function ComputerSwitcher({ chip, chosen }: { chip: string; chosen: strin
   const state = useComputers()
   const restarting = useRestartingHosts()
   const syncing = useSyncingHosts()
+  const work = useHostWork(state?.computers ?? [])
   if (!state || state.computers.length < 2) return null
   const selected = state.computers.find((computer) => computer.id === state.scope)
   const select = setHostScope
@@ -205,7 +212,7 @@ export function ComputerSwitcher({ chip, chosen }: { chip: string; chosen: strin
           <StatusDot status={computer.status} />
           <span className="truncate">
             {[
-              activityText(computer, restarting.has(computer.id), syncing.has(computer.id)) ||
+              activityText(computer, work(computer.id), restarting.has(computer.id), syncing.has(computer.id)) ||
                 statusText(computer.status, restarting.has(computer.id)),
               hostRoute(computer),
             ]

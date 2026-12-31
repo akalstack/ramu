@@ -65,7 +65,7 @@ export function SearchMatchPreview({
         <mark>{match.text.slice(match.start, match.end) || ' '}</mark>
       ) : (
         <>
-          <del className="text-bad bg-bad-wash rounded-xs">{match.text.slice(match.start, match.end) || ' '}</del>
+          <del className="text-bad bg-(--bad-wash) rounded-xs">{match.text.slice(match.start, match.end) || ' '}</del>
           {preview === null ? (
             <span
               className="text-muted-foreground ml-1"
@@ -74,7 +74,7 @@ export function SearchMatchPreview({
               …
             </span>
           ) : (
-            preview && <ins className="text-ok bg-ok-wash no-underline rounded-xs">{preview}</ins>
+            preview && <ins className="text-ok bg-(--ok-wash) no-underline rounded-xs">{preview}</ins>
           )}
         </>
       )}

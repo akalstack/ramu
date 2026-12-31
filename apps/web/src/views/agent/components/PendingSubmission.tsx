@@ -104,7 +104,7 @@ export function PendingSubmission({
             )}
           </div>
           {showDetail && detail && (
-            <pre className="m-0 max-h-32 overflow-auto rounded-(--radius-s) bg-fill p-2 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
+            <pre className="m-0 max-h-32 overflow-y-auto rounded-(--radius-s) bg-fill p-2 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
               {detail.slice(0, 2000)}
             </pre>
           )}

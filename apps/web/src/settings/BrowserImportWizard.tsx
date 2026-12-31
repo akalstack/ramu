@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { cookiesAfter, fitsProfile } from '@ramu/shared/browserImport'
 import { BROWSER_DATA_BLOCKED, IMPORT_AGAIN, MAX_IMPORT_WEBSITES, PROFILE_COOKIES } from '@ramu/shared/types/browser'
 import { MacPermission } from './MacPermission'
 import type {
+  BrowserImportCheck,
   BrowserImportDomain,
   BrowserImportProfile,
   BrowserImportSource,
@@ -12,14 +14,16 @@ import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { SearchField } from '@/components/search-field'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog'
-import { invokeOn, ramu } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { VirtualList } from '../lib/VirtualList'
+import { Dropdown } from '../Menu'
+import { importApi, type BrowserImportScope } from './browserImportApi'
 import {
   IMPORT_CAVEAT,
   canImport,
   defaultImportName,
+  importTargets,
   resultLines,
   selectedCookieCount,
   toggleDomain,
@@ -27,52 +31,36 @@ import {
   toggleAll,
 } from './browserImportModel'
 
-/** Where the copy lands: the desktop's own browser, or the Chromium this host runs. */
-function importApi(scope: 'desktop' | 'host', hostId: string) {
-  return scope === 'host'
-    ? {
-        profiles: (source: string) => invokeOn(hostId, 'hostBrowser.importProfiles', source),
-        inspect: (source: string, profile: string) => invokeOn(hostId, 'hostBrowser.importInspect', source, profile),
-        run: (token: string, domains: string[], name: string) =>
-          invokeOn(hostId, 'hostBrowser.importRun', token, domains, name),
-        cancel: (token: string) => invokeOn(hostId, 'hostBrowser.importCancel', token),
-        keep: (profile: string) => invokeOn(hostId, 'hostBrowser.importKeep', profile),
-        discard: (profile: string) => invokeOn(hostId, 'hostBrowser.importDiscard', profile),
-      }
-    : {
-        profiles: (source: string) => ramu.invoke('browser.import.profiles', hostId, source),
-        inspect: (source: string, profile: string) => ramu.invoke('browser.import.inspect', hostId, source, profile),
-        run: (token: string, domains: string[], name: string) =>
-          ramu.invoke('browser.import.run', hostId, token, domains, name),
-        cancel: (token: string) => ramu.invoke('browser.import.cancel', hostId, token),
-        keep: (profile: string) => ramu.invoke('browser.import.keep', hostId, profile),
-        discard: (profile: string) => ramu.invoke('browser.import.discard', hostId, profile),
-      }
-}
+/** The choice in Import into that makes a profile of its own; no saved profile has this id. */
+const NEW = ''
 
-type Step = 'profile' | 'reading' | 'sites' | 'review' | 'importing' | 'result'
+type Step = 'profile' | 'reading' | 'sites' | 'checking' | 'review' | 'importing' | 'result'
 
 /**
- * Copies sign-ins once from another browser into a new profile. Every step names what it does and reads nothing more:
- * profile names first, then site names with counts (the macOS keychain asks here for Chrome and Edge), then the copy.
- * The new profile stays hidden from agents until the person keeps it.
+ * Copies sign-ins once from another browser into the profile new tabs use, another saved one, or a new one. Every step
+ * names what it does and reads nothing more: profile names first, then site names with counts (the macOS keychain asks
+ * here for Chrome and Edge), then the copy. A new profile stays hidden from agents until the person keeps it; a saved
+ * one keeps its own cookies for every website the person does not tick to replace.
  */
 export function BrowserImportWizard({
   hostId,
   scope = 'desktop',
   source,
   existing,
+  newTabs,
   onClose,
   onChanged,
   onKept,
 }: {
   hostId: string
-  scope?: 'desktop' | 'host'
+  scope?: BrowserImportScope
   source: BrowserImportSource
   existing: readonly BrowserProfileInfo[]
+  /** The profile new tabs use now, chosen at first. */
+  newTabs: string
   onClose(): void
   onChanged(): void
-  /** The person kept the new profile. */
+  /** The person kept the new profile, or sign-ins were copied into a saved one. */
   onKept?(profile: { id: string; name: string }): void
 }) {
   useLanguage()
@@ -85,6 +73,13 @@ export function BrowserImportWizard({
   const [search, setSearch] = useState('')
   const shown = useMemo(() => matchingDomains(domains, search), [domains, search])
   const [name, setName] = useState('')
+  const targets = importTargets(existing)
+  const [into, setInto] = useState(() => (targets.some((profile) => profile.id === newTabs) ? newTabs : NEW))
+  const target = targets.find((profile) => profile.id === into)
+  const targetName = target ? (target.builtin ? t(target.name) : target.name) : name.trim()
+  // What a saved profile holds of the chosen websites, and which of those the person ticked to replace.
+  const [check, setCheck] = useState<BrowserImportCheck | null>(null)
+  const [replace, setReplace] = useState<Set<string>>(new Set())
   const [staged, setStaged] = useState<BrowserImportStaged | null>(null)
   const [error, setError] = useState('')
   const api = useMemo(() => importApi(scope, hostId), [scope, hostId])
@@ -112,8 +107,9 @@ export function BrowserImportWizard({
   // Closing at any point gives up what was read, and removes a copy that was not kept.
   const finish = async (discardStaged: boolean) => {
     try {
-      if (token && step !== 'result') await api.cancel(token)
-      if (discardStaged && staged) await api.discard(staged.profileId)
+      // A saved profile that took nothing leaves what was read waiting too.
+      if (token && !staged?.result.imported) await api.cancel(token)
+      if (discardStaged && staged && !staged.saved) await api.discard(staged.profileId)
     } catch {
       /* Nothing left to give up. */
     }
@@ -137,12 +133,28 @@ export function BrowserImportWizard({
     }
   }
 
+  const review = async () => {
+    setError('')
+    setCheck(null)
+    setReplace(new Set())
+    if (!target) return setStep('review')
+    setStep('checking')
+    try {
+      setCheck(await api.check(token, [...selected], target.id))
+      setStep('review')
+    } catch (reason) {
+      setError(t(errorText(reason)))
+      setStep(errorText(reason) === IMPORT_AGAIN ? 'profile' : 'sites')
+    }
+  }
+
   const run = async () => {
     setStep('importing')
     setError('')
     try {
-      setStaged(await api.run(token, [...selected], name.trim()))
-      setToken('')
+      setStaged(
+        await api.run(token, [...selected], target ? { profileId: target.id, replace: [...replace] } : name.trim()),
+      )
       setStep('result')
     } catch (reason) {
       setError(t(errorText(reason)))
@@ -154,13 +166,20 @@ export function BrowserImportWizard({
   const keep = async () => {
     if (!staged) return
     try {
-      await api.keep(staged.profileId)
+      if (!staged.saved) await api.keep(staged.profileId)
+      else if (!staged.result.imported) await api.cancel(token)
       onChanged()
-      onKept?.({ id: staged.profileId, name: name.trim() })
+      if (staged.result.imported) onKept?.({ id: staged.profileId, name: targetName })
       onClose()
     } catch (reason) {
       setError(t(errorText(reason)))
     }
+  }
+
+  // Closing the result of a new profile gives it up; in a saved one the sign-ins are there already.
+  const close = (open: boolean) => {
+    if (open || step === 'importing') return
+    void (staged?.saved ? keep() : finish(step === 'result'))
   }
 
   const cookies = useMemo(() => selectedCookieCount(domains, selected), [domains, selected])
@@ -172,13 +191,13 @@ export function BrowserImportWizard({
   )
 
   return (
-    <Dialog open onOpenChange={(open) => !open && step !== 'importing' && void finish(step === 'result')}>
+    <Dialog open onOpenChange={close}>
       <DialogContent className="max-h-[calc(100vh-48px)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('Import signed-in sessions from {0}', { 0: source.name })}</DialogTitle>
           <DialogDescription>
             {t(
-              'Copies sign-in cookies once into a new Ramu profile on this computer. Passwords, history and extensions are not copied, and {0} is never changed.',
+              'Copies sign-in cookies once into a Ramu profile on this computer. Passwords, history and extensions are not copied, and {0} is never changed.',
               { 0: source.name },
             )}
           </DialogDescription>
@@ -266,17 +285,37 @@ export function BrowserImportWizard({
                 )}
               />
             )}
-            <Input
-              aria-label={t('New profile name')}
-              value={name}
-              maxLength={80}
-              onChange={(event) => setName(event.target.value)}
-            />
+            <div className="flex items-center gap-2 text-control">
+              <span className="flex-none">{t('Import into')}</span>
+              <Dropdown
+                className="min-w-0 flex-1"
+                label={t('Import into')}
+                value={into}
+                options={[
+                  ...targets.map((profile) => ({
+                    value: profile.id,
+                    label: profile.builtin ? t(profile.name) : profile.name,
+                    ...(profile.id === newTabs ? { tag: t('New tabs') } : {}),
+                  })),
+                  { value: NEW, label: t('New profile') },
+                ]}
+                onChange={setInto}
+              />
+            </div>
+            {!target && (
+              <Input
+                aria-label={t('New profile name')}
+                value={name}
+                maxLength={80}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
             {selected.size > MAX_IMPORT_WEBSITES ? (
               <p role="status" className="m-0 text-caption text-bad">
                 {t('One import takes up to {0} websites. Choose fewer to go on.', { 0: MAX_IMPORT_WEBSITES })}
               </p>
             ) : (
+              !target &&
               cookies > PROFILE_COOKIES && (
                 <p role="status" className="m-0 text-caption text-muted-foreground">
                   {t(
@@ -290,26 +329,81 @@ export function BrowserImportWizard({
               <Button variant="ghost" onClick={() => void finish(false)}>
                 {t('Cancel')}
               </Button>
-              <Button disabled={!canImport(selected, name)} onClick={() => setStep('review')}>
+              <Button disabled={!canImport(selected, target ? targetName : name)} onClick={() => void review()}>
                 {t('Review')}
               </Button>
             </div>
           </div>
         )}
+        {step === 'checking' && (
+          <span role="status" className="text-caption">
+            {t('Looking at what {0} has…', { 0: targetName })}
+          </span>
+        )}
         {step === 'review' && (
           <div className="flex flex-col gap-2 text-control">
             <p className="m-0">
-              {t('Copy {0} cookies from {1} websites into a new profile named {2} on this computer?', {
-                0: cookies,
-                1: selected.size,
-                2: name.trim(),
-              })}
-            </p>
-            <p className="m-0 text-caption text-muted-foreground">
               {t(
-                'Agents you give this profile to can use these website sessions. Nothing is shared with other computers.',
+                target
+                  ? 'Copy {0} cookies from {1} websites into {2} on this computer?'
+                  : 'Copy {0} cookies from {1} websites into a new profile named {2} on this computer?',
+                { 0: cookies, 1: selected.size, 2: targetName },
               )}
             </p>
+            <p className="m-0 text-caption text-muted-foreground">
+              {t('Agents using this profile can open these websites signed in as you.')}{' '}
+              {t('Nothing is shared with other computers.')}
+            </p>
+            {!!check?.taken.length && (
+              <>
+                <div className="flex items-center gap-2">
+                  <p className="m-0 min-w-0 flex-1">
+                    {t(
+                      '{0} already has cookies for these websites, which may be a sign-in. They stay unless you tick Replace.',
+                      { 0: targetName },
+                    )}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setReplace((current) => toggleAll(current, check.taken))}
+                  >
+                    {check.taken.every((site) => replace.has(site.domain)) ? t('Clear') : t('Replace all')}
+                  </Button>
+                </div>
+                <VirtualList
+                  items={check.taken}
+                  rowHeight={24}
+                  itemKey={(site) => site.domain}
+                  overlay
+                  className="max-h-48"
+                  renderItem={(site) => (
+                    <label className="flex h-full cursor-default items-center gap-2 text-control">
+                      <span className="min-w-0 flex-1 truncate" title={site.domain}>
+                        {site.domain}
+                      </span>
+                      <span className="flex flex-none items-center gap-1.5 text-caption text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          aria-label={t('Replace {0}', { 0: site.domain })}
+                          checked={replace.has(site.domain)}
+                          onChange={() => setReplace((current) => toggleDomain(current, site.domain))}
+                        />
+                        {t('Replace')}
+                      </span>
+                    </label>
+                  )}
+                />
+              </>
+            )}
+            {check && !fitsProfile(check, replace) && (
+              <p role="alert" className="m-0 text-caption text-bad">
+                {t(
+                  '{0} has {1} cookies and would have {2}, but one profile keeps about {3}. Go back and choose fewer websites, or a new profile.',
+                  { 0: targetName, 1: check.held, 2: cookiesAfter(check, replace), 3: PROFILE_COOKIES },
+                )}
+              </p>
+            )}
             {problem}
             <div className="flex justify-end gap-2">
               <Button
@@ -321,7 +415,12 @@ export function BrowserImportWizard({
               >
                 {t('Back')}
               </Button>
-              <Button onClick={() => void run()}>{t('Import sessions')}</Button>
+              <Button
+                disabled={!!check && ((!check.adds && !replace.size) || !fitsProfile(check, replace))}
+                onClick={() => void run()}
+              >
+                {t('Import sessions')}
+              </Button>
             </div>
           </div>
         )}
@@ -338,13 +437,17 @@ export function BrowserImportWizard({
               </p>
             ))}
             <p className="m-0 text-caption text-muted-foreground">{t(IMPORT_CAVEAT)}</p>
-            <p className="m-0 text-caption">{t('The new profile stays hidden from agents until you keep it.')}</p>
+            {!staged.saved && (
+              <p className="m-0 text-caption">{t('The new profile stays hidden from agents until you keep it.')}</p>
+            )}
             {problem}
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => void finish(true)}>
-                {t('Discard')}
-              </Button>
-              <Button onClick={() => void keep()}>{t('Keep profile')}</Button>
+              {!staged.saved && (
+                <Button variant="ghost" onClick={() => void finish(true)}>
+                  {t('Discard')}
+                </Button>
+              )}
+              <Button onClick={() => void keep()}>{staged.saved ? t('Done') : t('Keep profile')}</Button>
             </div>
           </div>
         )}

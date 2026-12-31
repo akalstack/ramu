@@ -350,7 +350,7 @@ function ProblemDialog({
             )}
             <details>
               <summary className="cursor-default text-caption">{t('Diagnostics')}</summary>
-              <pre className="mt-1 max-h-64 overflow-auto rounded-(--radius-s) bg-fill p-2 text-[11px] leading-snug whitespace-pre-wrap">
+              <pre className="mt-1 max-h-64 overflow-y-auto rounded-(--radius-s) bg-fill p-2 text-[11px] leading-snug whitespace-pre-wrap">
                 {diagnostics}
               </pre>
             </details>
@@ -359,7 +359,7 @@ function ProblemDialog({
                 <summary className="cursor-default text-caption">
                   {t('Service log ({0} lines)', { 0: problem.diagnostics.log.length })}
                 </summary>
-                <pre className="mt-1 max-h-64 overflow-auto rounded-(--radius-s) bg-fill p-2 text-[11px] leading-snug whitespace-pre-wrap">
+                <pre className="mt-1 max-h-64 overflow-y-auto rounded-(--radius-s) bg-fill p-2 text-[11px] leading-snug whitespace-pre-wrap">
                   {problem.diagnostics.log.join('\n')}
                 </pre>
               </details>

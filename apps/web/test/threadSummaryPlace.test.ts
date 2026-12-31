@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { createElement, Fragment } from 'react'
 import { createPortal } from 'react-dom'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_PROJECT, type Task } from '@ramu/shared/types'
 import type { SummaryPlace } from '../src/workspace/summaryPane'
 
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
@@ -30,7 +31,9 @@ vi.mock('../src/workspace/SummaryThreads', () => ({ SummaryThreadRows: () => nul
 
 const { ThreadSummary, SummaryColumn, SummaryPane } = await import('../src/workspace/ThreadSummary')
 const { InSummary } = await import('../src/workspace/summarySlot')
-const { useSummaryActions, useSummaryOpen, useSummaryPlace } = await import('../src/workspace/summaryPane')
+const { useSummaryActions, useSummaryOffer, useSummaryOpen, useSummaryPlace } =
+  await import('../src/workspace/summaryPane')
+const { deviceStorage } = await import('../src/deviceStorage')
 const { glideColumn } = await import('../src/workspace/paneMotion')
 
 /** The thread's own summary, driven as its pane does. */
@@ -73,6 +76,65 @@ it('is a column that waits while the panel is open, and never becomes a card by 
   setPlace('over')
   setPlace('column')
   expect(isOpen()).toBe(false)
+})
+
+it('is kept on this device as the person left it, for every window of it', () => {
+  setPlace('column')
+  expect(isOpen()).toBe(false)
+  setSummary(true)
+  expect(deviceStorage.getItem('ramu.summary-column')).toBe('1')
+  act(() => deviceStorage.setItem('ramu.summary-column', '0'))
+  expect(isOpen()).toBe(false)
+  act(() => deviceStorage.setItem('ramu.summary-column', '1'))
+  expect(isOpen()).toBe(true)
+})
+
+describe('opening once by itself for the first threads of a project', () => {
+  const project = { id: 'p', projectId: NO_PROJECT, channel: 'app' }
+  const thread = { id: 'x', projectId: 'repo', startedFrom: { groupId: 'g', taskId: 'p', title: 'Warehouse' } }
+  const list = (...tasks: object[]) => tasks as unknown as Task[]
+  const offer = (tasks: Task[], room: boolean, started: boolean) =>
+    renderHook((props: Parameters<typeof useSummaryOffer>) => useSummaryOffer(...props), {
+      initialProps: [tasks, room, started],
+    })
+  beforeEach(() => {
+    deviceStorage.removeItem('ramu.summary-offer')
+    setPlace('column')
+  })
+
+  it('opens when they start, and never again once it was closed', () => {
+    const view = offer(list(project), true, false)
+    expect(isOpen()).toBe(false)
+    view.rerender([list(project, thread), true, true])
+    expect(isOpen()).toBe(true)
+    setSummary(false)
+    view.rerender([list(project, thread, { ...thread, id: 'y' }), true, true])
+    offer(list(project, thread), true, true)
+    expect(isOpen()).toBe(false)
+  })
+
+  it('waits while the column has no place, and never opens over the messages', () => {
+    setPlace('over')
+    const view = offer(list(project), false, false)
+    view.rerender([list(project, thread), false, true])
+    expect(isOpen()).toBe(false)
+    setPlace('column')
+    view.rerender([list(project, thread), true, true])
+    expect(isOpen()).toBe(true)
+  })
+
+  it('leaves it to someone who has opened or closed it before', () => {
+    const view = offer(list(project), true, false)
+    setSummary(true)
+    setSummary(false)
+    view.rerender([list(project, thread), true, true])
+    expect(isOpen()).toBe(false)
+  })
+
+  it('stays closed for someone whose projects already had threads', () => {
+    offer(list(project, thread), true, true)
+    expect(isOpen()).toBe(false)
+  })
 })
 
 it.each(['over', 'none'] as const)('goes along as a column when it was opened with its place %s', (place) => {

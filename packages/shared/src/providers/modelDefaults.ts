@@ -8,8 +8,8 @@ import type {
   ReasoningEffort,
 } from '../types'
 
-const GENERATED_ORDER: AgentProvider[] = ['codex', 'claude-code', 'antigravity', 'cursor', 'opencode']
-const LADDER: ReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+export const GENERATED_ORDER: AgentProvider[] = ['codex', 'claude-code', 'antigravity', 'cursor', 'opencode']
+export const LADDER: ReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 
 /** Share five choices across usable providers, redistributing slots a small catalog cannot fill. */
 function generatedFromCatalogs(catalogs: ProviderCatalog[]): ModelPreferences | null {
@@ -89,7 +89,7 @@ function generatedFromCatalogs(catalogs: ProviderCatalog[]): ModelPreferences | 
 }
 
 /** Light models (mini, flash, haiku…) rank before standard ones, and those before top models (opus, max, pro…). */
-function modelClass(step: ModelStep): number {
+export function modelClass(step: ModelStep): 0 | 1 | 2 {
   const name = `${step.model} ${step.name}`.toLowerCase()
   if (/\b(mini|nano|haiku|flash|lite|light|small|fast)\b/.test(name)) return 0
   if (/\b(opus|max|ultra|pro)\b/.test(name)) return 2

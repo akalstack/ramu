@@ -317,7 +317,7 @@ export class HostBrowser implements HostedBrowserBackend {
     else await rm(join(this.root, 'profiles', id), { recursive: true, force: true })
   }
   private importer?: BrowserImporter
-  /** Copies sign-ins from this host's own browsers into a new profile; cookie values never leave this process. */
+  /** Copies sign-ins from this host's own browsers into a profile; cookie values never leave this process. */
   private imports(): BrowserImporter {
     this.importer ??= new BrowserImporter({
       profiles: this.profiles,
@@ -325,6 +325,14 @@ export class HostBrowser implements HostedBrowserBackend {
       setCookie: (id, cookie) => {
         if (!this.factory) throw new Error(this.reason)
         return this.factory.importCookie(id, cookie)
+      },
+      cookies: (id) => {
+        if (!this.factory) throw new Error(this.reason)
+        return this.factory.cookies(id)
+      },
+      removeCookie: (id, cookie) => {
+        if (!this.factory) throw new Error(this.reason)
+        return this.factory.removeCookie(id, cookie)
       },
       countCookies: (id) => this.factory?.countCookies(id) ?? Promise.resolve(0),
       flush: (id) => this.factory?.flushProfile(id) ?? Promise.resolve(),
@@ -350,6 +358,23 @@ export class HostBrowser implements HostedBrowserBackend {
     const staged = await this.imports().run(...request)
     this.changed()
     return staged
+  }
+  async importCheck(token: unknown, domains: unknown, profileId: string) {
+    await this.prepare()
+    try {
+      return await this.imports().check(token, domains, profileId)
+    } finally {
+      // Reading started the profile's browser; without tabs in it nothing else would close it.
+      await this.factory?.flushProfile(profileId).catch(() => {})
+    }
+  }
+  importWebsites(profileId: string) {
+    return this.imports().websites(profileId)
+  }
+  async importRemove(profileId: string) {
+    await this.prepare()
+    await this.imports().removeImported(profileId)
+    this.changed()
   }
   importKeep(profileId: string) {
     const kept = this.imports().keep(profileId)
@@ -396,7 +421,7 @@ export class HostBrowser implements HostedBrowserBackend {
         if (review.remove) {
           await resetDefault(review.id)
           this.profiles.remove(review.id)
-        }
+        } else this.profiles.forgetImports(review.id)
       }
       await (runtime ? runtime.withClosedProfile(review.id, clear) : clear())
     })

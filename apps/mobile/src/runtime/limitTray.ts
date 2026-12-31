@@ -38,7 +38,7 @@ export interface LimitTrayModel {
   /** The time to put in the detail, when the reset is known. */
   resetAt?: number
   /** Which button, and whether it is the main one. */
-  action: 'try-again' | 'try-anyway' | 'resume'
+  action: 'try-again' | 'try-anyway' | 'resume' | 'switch-back'
   primary: boolean
   autoResume: { value: boolean; source: 'thread' | 'default' }
   /** The label on the Auto-resume control, in the shared English keys ("On (default)", "Off"). */

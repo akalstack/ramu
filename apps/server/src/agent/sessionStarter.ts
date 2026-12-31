@@ -1,8 +1,6 @@
 import { taskAccountId } from '../providers/providerBinaries'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { FolderGone } from './agentRunner'
 import {
   DEFAULT_AGENT_SETTINGS,
   type AgentScope,
@@ -38,6 +36,7 @@ export interface SessionStarterHost
       | 'recordSent'
       | 'nameSent'
       | 'sentId'
+      | 'waitingNote'
       | 'updateQueue'
       | 'wakeWorkspaceQueue'
       | 'workspaceBusy'
@@ -51,6 +50,8 @@ export interface SessionStarterHost
       | 'goalPolicySent'
       | 'guidanceUpdate'
       | 'launch'
+      | 'bringFolderBack'
+      | 'folderMissing'
       | 'refreshProviderTools'
       | 'restoredGuidance'
       | 'finishedWorkUpdate'
@@ -71,7 +72,10 @@ export interface SessionStarterHost
       | 'switchBeforeSend'
       | 'withStep'
     >,
-    Pick<SessionStore, 'createSession' | 'get' | 'hasRunningTasks' | 'isRecoveryPending' | 'queuePaused' | 'queued'> {
+    Pick<
+      SessionStore,
+      'createSession' | 'eventCount' | 'get' | 'hasRunningTasks' | 'isRecoveryPending' | 'queuePaused' | 'queued'
+    > {
   reviewHooks(): AgentService['reviewHooks']
   shutdown(): AgentService['shutdown']
   toolConnection(): AgentService['toolConnection']
@@ -311,7 +315,8 @@ export class SessionStarter {
     // Someone who may only ask is answered without the owner's notes and rules (see askerLimit.ts).
     const asker = answersAsker(this.db, s.taskId)
     const note = !asker && !s.parentId && !text.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
-    const withNote = note ? `${withGoal}\n\n${note}` : withGoal
+    const waiting = this.host.waitingNote(id, text)
+    const withNote = [withGoal, note, waiting?.note].filter(Boolean).join('\n\n')
     // A running session keeps the rules it started with; a runtime without a system slot is handed the changed set here.
     let rulesText: string | undefined
     try {
@@ -331,16 +336,19 @@ export class SessionStarter {
     this.host.attemptedAccounts.delete(id)
     this.host.lowConfidenceRetried.delete(id)
     // A process still open from the last turn would fail in its provider's own words.
-    if (!existsSync(s.cwd)) {
+    let historyEnd: number | undefined
+    if (this.host.folderMissing(id)) {
+      historyEnd = recordUser ? this.host.eventCount(id) : undefined
       if (recordUser) this.host.recordSent(id, text, attachments, from)
-      this.host.fail(id, new FolderGone(s.cwd))
-      return
+      recordUser = false
+      if (!(await this.host.bringFolderBack(id))) return
     }
     const codex = this.host.runners.get(id)
     if (codex) {
       if (recordUser) this.host.recordSent(id, text, attachments, from)
       this.host.setState(id, 'running')
       try {
+        waiting?.told()
         await codex.send(actualText, attachments)
       } catch (e) {
         this.host.fail(id, e)
@@ -351,12 +359,13 @@ export class SessionStarter {
     if (live) {
       if (recordUser) this.host.recordSent(id, text, attachments, from)
       live.input.push(actualText, attachments)
+      waiting?.told()
       this.host.setState(id, 'running')
       return
     }
     await this.host.draining.get(id)
     // A new process for a thread: its provider or login may have been turned off since it last ran.
     await this.host.validateLaunch(s.settings)
-    this.host.launch(id, text, s.providerSessionId, recordUser, attachments, from)
+    this.host.launch(id, text, s.providerSessionId, recordUser, attachments, from, undefined, historyEnd)
   }
 }

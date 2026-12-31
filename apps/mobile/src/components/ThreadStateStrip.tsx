@@ -33,7 +33,7 @@ import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { CreatePullRequest } from './CreatePullRequest'
-import { LimitDetails, useLimit, type LimitFollow } from './LimitTray'
+import { LimitDetails, LimitLoginSheet, useLimit, type LimitFollow } from './LimitTray'
 import { WaitingThreadsRow } from './LimitMoves'
 import { useHoldWait, WaitingDetails } from './ParkedThread'
 import { PullRequestStateMark } from './PullRequestParts'
@@ -94,7 +94,7 @@ export function ThreadStateStrip({
   /** Told what to call when the person sends: they have moved on from what is finished. */
   onMoveOn: (seen: (() => void) | null) => void
   /** The thread is about to go on, so the conversation follows its end again. */
-  onContinue: () => void
+  onContinue: () => unknown
   onShowGoal: () => void
   children: (goalSaid: boolean) => ReactNode
 }) {
@@ -237,13 +237,13 @@ export function ThreadStateStrip({
           action: act(
             label,
             () => {
-              onContinue()
-              run(() =>
-                retryThread(store.invoke as unknown as Parameters<typeof retryThread>[0], {
+              run(async () => {
+                await onContinue()
+                await retryThread(store.invoke as unknown as Parameters<typeof retryThread>[0], {
                   hostId: chat.computerId,
                   taskId: chat.taskId,
-                }),
-              )
+                })
+              })
             },
             true,
           ),
@@ -351,16 +351,7 @@ export function ThreadStateStrip({
           title: limit.title,
           detail: limit.detail,
           // A place with room comes before trying a limit whose end is known.
-          action: viewer
-            ? null
-            : move?.words && !limit.action.primary
-              ? {
-                  label: say(move.words.text, move.words.values),
-                  primary: true,
-                  disabled: move.busy,
-                  onPress: move.move,
-                }
-              : limit.action,
+          action: viewer ? null : move ? move.lineAction(limit.action) : limit.action,
           details: <LimitDetails chat={chat} limit={limit} onDone={() => setOpened(null)} />,
         }
       }
@@ -521,6 +512,7 @@ export function ThreadStateStrip({
           )
         : null}
       {children(saysGoal(states))}
+      {limit?.move ? <LimitLoginSheet chat={chat} move={limit.move} /> : null}
       <Sheet
         open={opened !== null && stands}
         onClose={() => setOpened(null)}

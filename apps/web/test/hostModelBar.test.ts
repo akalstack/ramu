@@ -33,6 +33,7 @@ vi.mock('../src/settings/AppSettings', () => ({
     reload: vi.fn(),
   }),
 }))
+vi.mock('../src/models/ModelSets', () => ({ AskerModels: ({ children }: { children: React.ReactNode }) => children }))
 vi.mock('../src/models/ModelBar', () => ({
   ModelBar: (props: Record<string, unknown>) => {
     state.bar({ ...props, host: useContext(state.hostContext as React.Context<string>) })

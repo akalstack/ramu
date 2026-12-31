@@ -1,8 +1,15 @@
 import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
+import { requestsToCome, waitingNote } from './waitingRequests'
 import { isPersons, messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { agentReadable, isResumePrompt, splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
+import {
+  agentReadable,
+  isResumePrompt,
+  isRetry,
+  splitHiddenContext,
+  withHiddenContext,
+} from '@ramu/shared/chat/visibleMessage'
 import type {
   AgentEvent,
   AgentSessionInfo,
@@ -139,6 +146,10 @@ export interface MessageDispatcherHost
   folderDue?(id: string): Promise<void> | null
   /** The person acted in a held thread, so it runs; false for the paused chat itself. */
   pauseExempt?(id: string): void
+  /** Whether the thread answers someone who may only ask, and so has no work of its own. */
+  asksOnly?(id: string): boolean
+  /** Takes such a thread back to the provider it left; see `FallbackRouter.switchBack`. */
+  switchBack?(id: string): Promise<boolean>
   /** Whether a paused project takes the person's own messages, while everything else there waits for Resume. */
   pauseAnswers?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
@@ -234,6 +245,48 @@ export class MessageDispatcher {
       messages.filter((message) => message.id !== messageId),
     )
     if (by) this.host.record(id, { kind: 'queue-changed', by, change: 'removed' })
+    this.tellNoneWaiting(id)
+  }
+
+  /** What the agent was last told waits behind its message; kept only while that is more than none. */
+  private readonly toldWaiting = new Map<string, number>()
+
+  private toCome(id: string): number {
+    if (this.host.queuePaused(id) || this.host.providerWait(id) || this.holdsAll(id)) return 0
+    return requestsToCome(
+      this.host.queued(id).filter((message) => this.passesPause(id, message)),
+      this.sendingMessages,
+    )
+  }
+
+  /** The note about waiting requests for a message about to go; `told` says it went, so the next one knows. */
+  waitingNote(id: string, text: string): { note: string; told: () => void } | null {
+    // A slash command keeps its message to itself, and someone who may only ask has no work to check.
+    if (text.trimStart().startsWith('/') || this.host.get(id).parentId || this.host.asksOnly?.(id)) return null
+    const count = this.toCome(id)
+    const note = waitingNote(count, this.toldWaiting.get(id) ?? 0)
+    if (!note) return null
+    return { note, told: () => void (count ? this.toldWaiting.set(id, count) : this.toldWaiting.delete(id)) }
+  }
+
+  /**
+   * The last waiting request was taken back while the agent works, so nothing brings it the word that its checks are
+   * due: it goes into the running turn by itself, with no message in the transcript. Where that cannot be done, or the
+   * turn ended first, the next message says it.
+   */
+  private tellNoneWaiting(id: string): void {
+    if (this.host.get(id).state !== 'running' || !this.toldWaiting.has(id) || this.toCome(id)) return
+    if (this.host.queued(id).some((message) => message.held)) return
+    const runner = this.host.runners.get(id)
+    const live = this.host.live.get(id)
+    // Cursor may make it a turn of its own.
+    if (runner && (runner.steerInterrupts || this.host.get(id).provider === 'cursor')) return
+    const next = this.waitingNote(id, '')
+    if (!next || (!runner && !live)) return
+    if (live) {
+      live.input.push(next.note)
+      next.told()
+    } else void runner!.steer(next.note).then(next.told, () => {})
   }
 
   /** Keeps a waiting steer for when the turn is done, in its place in the queue. */
@@ -951,6 +1004,7 @@ export class MessageDispatcher {
     if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId, messageId)) return 'started'
     if (fromUser && !from && !attachments.length && this.host.threadCommand?.(id, text)) return 'started'
     if (!text.trim() && !attachments.length) throw new Error('Enter a message or attach a file first.')
+    if (fromUser && !from && isRetry(text) && (await this.host.switchBack?.(id))) return 'started'
     // A turn being started holds the same mark while its files are read; a message sent then waits in the queue.
     if (this.host.transitioning.has(id) && !this.startingSends.has(id))
       throw new Error('Provider switch in progress. Try again in a moment.')
@@ -1101,9 +1155,12 @@ export class MessageDispatcher {
         const sending = [...batch, ...updates]
         const text = withUpdates({ text: combined.text }, updates)
         sending.forEach((message) => this.sendingMessages.add(message.id))
+        const behind = this.waitingNote(id, text)
+        const handed = behind ? `${text}\n\n${behind.note}` : text
         try {
-          if (codex) await codex.steer(text, combined.attachments)
-          else live!.input.push(text, combined.attachments)
+          if (codex) await codex.steer(handed, combined.attachments)
+          else live!.input.push(handed, combined.attachments)
+          behind?.told()
         } catch (error) {
           // Keep unsent input visible and recoverable; a finishing turn may win the race. A turn that ended first is
           // not an error: the message stays in the queue and starts the next turn.

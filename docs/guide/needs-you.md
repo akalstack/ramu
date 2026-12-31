@@ -96,7 +96,7 @@ Work started from an issue stays linked: a thread's pull request closes a GitHub
 
 Items are grouped most urgent first:
 
-- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learned skills](memory-and-learning.md#learning) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, hosts [the Ramu account signed out](account.md#when-the-account-signs-a-device-out), and due reminders.
+- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learned skills](memory-and-learning.md#learning) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, hosts [the Ramu account signed out](account.md#when-the-account-signs-a-device-out), chat apps and AI provider logins that need you to sign in again, devices waiting to connect, and due reminders.
 - **Failed:** failed threads you haven't opened, and threads stuck on an offline host.
 - **Ready for review:** pull requests waiting on you.
 
@@ -117,7 +117,7 @@ Pick a row to see it in a pane (a sheet on the phone) with its question or next 
 
 ### The next step
 
-Each item's next step is usually one tap: **Allow once**, an answer option, **Retry** or **Mark done** for a failure, **Review and send** for drafted replies, **Request review** for a pull request with no reviewer, **Stop idle** for a host low on memory, **Free up space** for a host low on disk. When an agent asks you to do something, its button (such as **Sign in**) sits beside **Done** and **I can't**.
+Each item's next step is usually one tap: **Allow once**, an answer option, **Retry** or **Mark done** for a failure, **Review and send** for drafted replies, **Request review** for a pull request with no reviewer, **Stop idle** for a host low on memory, **Free up space** for a host low on disk, **Sign in** for a signed-out chat app or login, **Review** or **Deny** for a device that wants to connect. When an agent asks you to do something, its button (such as **Sign in**) sits beside **Done** and **I can't**.
 
 A question may mark one option **Recommended** and, for a reversible choice, say when it goes ahead with it if nobody answers. If it did, tell the thread if you want otherwise and it undoes that. Threads that start threads make product and design choices themselves, and ask only what the [autonomy policy](../security-model.md#autonomy-policy) requires.
 
@@ -156,6 +156,8 @@ A row goes as soon as its state changes on any device.
 | Approval, sign-in or question | An agent asks and waits | You answer anywhere, the turn stops, or the thread is archived, done or deleted |
 | Failed | A turn stops with an error you haven't opened. The row says the error in short | You open or retry it, or the thread is archived, done or deleted |
 | Pull request | The thread's pull request has replies to send, is ready to merge, has conflicts or has no reviewer | Its next step isn't yours, it's merged or closed, or the thread is archived, done or deleted |
+| Chat app or login signed out | A chat app you linked ended its sign-in, or a thread stopped because its login was refused and no other login or fallback model can go on. One row per app or login on each host, also when several threads stopped on it; a connection problem is not a sign-out | You sign in again |
+| Device wants to connect | A device asks to pair, or another host to link itself. **Review** shows the number to compare; there is no way to allow it from the row. The buttons show only where you may manage that host's devices | You answer, or the request expires |
 | Host low on memory or disk | The host reports too little | It has room again |
 | Host overloaded | The processor stays busy. The row says what uses it, measured over every process on the host: a thread by name, with **Stop**, when it uses at least half of the CPU in use and more than any other app; the other apps by name when Ramu's part is under a quarter; otherwise both parts in percent. Helper processes count as their app | The processor has room again |
 | **Learned skills** | A skill an agent learned waits for **Apply** | You apply or dismiss them |

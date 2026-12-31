@@ -52,7 +52,7 @@ import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
-import { currentBranch, git } from '../git'
+import { currentBranch, git, publishedBranch } from '../git'
 import { pushRunningHooks } from '../pushHooks'
 import {
   FILES_PAGE,
@@ -672,8 +672,9 @@ export function parseMergeRequest(raw: RawMergeRequest, approved: boolean, check
 async function mergeRequest(a: Access, url?: string): Promise<RawMergeRequest | null> {
   const iid = url ? /\/-\/merge_requests\/(\d+)/.exec(url)?.[1] : undefined
   if (iid) return projectApi(a, `/merge_requests/${iid}`) as Promise<RawMergeRequest>
-  const branch = await currentBranch(a.cwd)
-  if (!branch) return null
+  const local = await currentBranch(a.cwd)
+  if (!local) return null
+  const branch = await publishedBranch(a.cwd, local)
   const list = (await projectApi(
     a,
     `/merge_requests?source_branch=${encode(branch)}&state=all&order_by=updated_at&per_page=1`,
@@ -1865,7 +1866,7 @@ function optionalReview(
     !blockers.length && gitlabMergeability(mr) === 'clean' && (!pipeline || PIPELINE_DONE.includes(pipeline))
   return {
     asked: from,
-    ...(alone && mr.sha ? { missingReview: { from, base: mr.target_branch, head: mr.sha } } : {}),
+    ...(alone && mr.sha ? { missingReview: { from, optional: true, base: mr.target_branch, head: mr.sha } } : {}),
   }
 }
 

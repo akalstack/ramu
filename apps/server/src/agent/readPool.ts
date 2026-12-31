@@ -3,7 +3,12 @@ import { Worker } from 'node:worker_threads'
 import type { ReadAnswer, ReadJob } from './readQueries'
 
 export type WorkerRequest = 'close' | { id: number; job: ReadJob }
-export type WorkerAnswer = { id: number; answer: unknown; error?: undefined } | { id: number; error: string }
+export type WorkerAnswer = (
+  { id: number; answer: unknown; error?: undefined } | { id: number; error: string; answer?: undefined }
+) & {
+  /** The read left the worker large: the system gets that memory back only when the worker ends. */
+  large?: boolean
+}
 
 /** Two: a long transcript read then never holds up the cost report or learning behind it. */
 const POOL_SIZE = 2
@@ -113,9 +118,17 @@ export class ReadPool {
     if (!waiting || waiting.worker !== worker) return
     this.waiting.delete(answer.id)
     clearTimeout(waiting.timer)
+    if (answer.large) this.retire(worker)
     if (answer.error !== undefined) return waiting.reject(new Error(answer.error))
     this.failures = 0
     waiting.resolve(answer.answer)
+  }
+
+  /** Lets a worker go once nothing waits for it; the next read starts another. */
+  private retire(worker: Worker): void {
+    if ([...this.waiting.values()].some((entry) => entry.worker === worker)) return
+    this.workers.splice(this.workers.indexOf(worker), 1)
+    worker.postMessage('close' satisfies WorkerRequest)
   }
 
   /** Ends this worker and every read it had; the next read starts another. */

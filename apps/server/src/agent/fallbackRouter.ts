@@ -1,3 +1,4 @@
+import { isRetry } from '@ramu/shared/chat/visibleMessage'
 import { identityConfiguration, providerAccountId } from '../providers/providerBinaries'
 import { launchCompatibility } from '../providers/launchCompatibility'
 import {
@@ -63,11 +64,12 @@ import type { SessionProcess } from './sessionProcess'
 import type { ProviderWaits } from './providerWait'
 import type { SessionRecorder } from './sessionRecorder'
 import type { SessionRegistry } from './sessionRegistry'
+import type { SessionStarter } from './sessionStarter'
 import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 import { answersAsker } from '../workspace/channelThreads'
-import { ASKER_PROVIDERS } from './askerLimit'
+import { ASKER_PROVIDERS, ASKER_STAYS, SWITCH_BACK } from '@ramu/shared/providers/askers'
 
 /** What FallbackRouter needs from the rest of the service. */
 export interface FallbackRouterHost
@@ -80,6 +82,7 @@ export interface FallbackRouterHost
     Pick<ProviderWaits, 'providerWait' | 'retryLimitNow' | 'waitForGoalProvider'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'draining' | 'revisions' | 'transitioning'>,
+    Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'eventsOfKinds' | 'hasNativeWork' | 'latestEvent'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   mcpDestination(): AgentService['mcpDestination']
@@ -102,6 +105,13 @@ const settingsFailure = (error: unknown) =>
 /** A change refused for a reason the person can act on; a switch already under way or cancelled is not one. */
 const refusedChange = (error: unknown) =>
   !(error instanceof Error && /^Provider switch (cancelled|already in progress)$/.test(error.message))
+
+/** Whether the last request in the conversation has no answer: only presses of Retry and failures follow it. */
+const unanswered = (events: readonly AgentEvent[]): boolean => {
+  const own = events.filter((event) => !event.agentId)
+  const asked = own.findLastIndex((event) => event.kind === 'user' && !isRetry(event.text))
+  return asked >= 0 && !own.slice(asked).some((event) => event.kind === 'result' && !event.isError)
+}
 
 const startMoveKey = (taskId: string) => `start-move:${taskId}`
 const loginsKey = (sessionId: string) => `thread-logins:${sessionId}`
@@ -201,13 +211,20 @@ export class FallbackRouter {
    * someone who may only ask, those that cannot hold its limit.
    */
   private async blockedProviders(taskId?: string): Promise<ReadonlySet<AgentProvider>> {
-    const blocked =
-      process.env.RAMU_FAKE_AGENT === '1'
-        ? new Set<AgentProvider>()
-        : await launchCompatibility.blockedProviders(AGENT_PROVIDERS)
+    return new Set([...(await this.brokenProviders()), ...this.barredProviders(taskId)])
+  }
+
+  private async brokenProviders(): Promise<ReadonlySet<AgentProvider>> {
+    return process.env.RAMU_FAKE_AGENT === '1'
+      ? new Set<AgentProvider>()
+      : await launchCompatibility.blockedProviders(AGENT_PROVIDERS)
+  }
+
+  /** The providers that run here but cannot hold the limit of a thread that answers someone who may only ask. */
+  private barredProviders(taskId?: string): AgentProvider[] {
     return taskId && answersAsker(this.db, taskId)
-      ? new Set([...blocked, ...AGENT_PROVIDERS.filter((provider) => !ASKER_PROVIDERS.has(provider))])
-      : blocked
+      ? AGENT_PROVIDERS.filter((provider) => !ASKER_PROVIDERS.has(provider))
+      : []
   }
 
   /**
@@ -277,6 +294,9 @@ export class FallbackRouter {
     // Changing what answers a turn restarts it, which would withdraw the question or approval it waits on. Access
     // applies at once, since a person loosens it to get past exactly that. With `next`, an active running turn also
     // finishes before the switch takes effect.
+    // Refused before anything changes, whoever asks and from wherever, so the thread and its wait stay as they were.
+    if (settings.provider !== s.provider && !ASKER_PROVIDERS.has(settings.provider) && answersAsker(this.db, s.taskId))
+      throw new Error(ASKER_STAYS)
     const running = WRITING_STATES.includes(s.state)
     const turn =
       (when === 'next' && running) ||
@@ -364,6 +384,45 @@ export class FallbackRouter {
       (reading) => reading.provider === settings.provider && (reading.accountId || 'default') === account,
     )
     return isOver(peakFor(own, settings.provider, settings.model, Date.now()), null)
+  }
+
+  /**
+   * Takes a thread that answers someone who may only ask back to the provider it left, with the model and login it had
+   * there, and runs the request it left unanswered, once. False when the thread is not in that place. Only a person's
+   * **Retry** asks for it, since staying where it is can only fail.
+   */
+  switchBack(id: string): Promise<boolean> {
+    // Pressed twice, or on two devices: the second joins the first.
+    const under = this.goingBack.get(id) ?? this.goBack(id).finally(() => this.goingBack.delete(id))
+    this.goingBack.set(id, under)
+    return under
+  }
+
+  private readonly goingBack = new Map<string, Promise<boolean>>()
+
+  private async goBack(id: string): Promise<boolean> {
+    const s = this.host.get(id)
+    if (ASKER_PROVIDERS.has(s.provider) || !answersAsker(this.db, s.taskId)) return false
+    const before = this.host
+      .eventsOfKinds(id, ['settings'])
+      .flatMap((event) => (event.kind === 'settings' && !event.agentId ? [event.previous, event.settings] : []))
+      .findLast((settings) => settings && ASKER_PROVIDERS.has(settings.provider))
+    const { accountId: _login, ...rest } = s.settings
+    const settings: AgentSettings = before ?? {
+      ...rest,
+      provider: [...ASKER_PROVIDERS][0]!,
+      model: '',
+      effort: null,
+      serviceTier: 'standard',
+    }
+    const waits = !!this.host.providerWait(id)
+    const open = waits || unanswered(this.host.eventsOfKinds(id, ['user', 'result']))
+    await this.applySettings(id, settings, SWITCH_BACK)
+    this.dropWaiting(id)
+    this.holds.delete(id)
+    if (waits) await this.host.retryLimitNow(id)
+    else if (open) await this.host.send(id, LIMIT_CONTINUATION, [], undefined, false, undefined, true)
+    return true
   }
 
   /** A settings change waiting for the turn, or the provider's own sub-agents and background commands, to finish. */
@@ -591,7 +650,7 @@ export class FallbackRouter {
     const wait = this.host.providerWait(id)
     if (!wait || wait.cause === 'network') return next
     const tried = { attempted: this.attempted.get(id), attemptedAccounts: this.attemptedAccounts.get(id) }
-    const context = { ...this.knownContext(routing, catalogs), ...tried, logins: this.loginsOf(id) }
+    const context = { ...this.knownContext(routing, catalogs, s.taskId), ...tried, logins: this.loginsOf(id) }
     const choice = limitChoice(s.settings, this.startOrder(catalogs, routing.prefs, s.taskId), context)
     const noFallback =
       next.state === 'switch'
@@ -603,6 +662,7 @@ export class FallbackRouter {
             {
               autoResume: effectiveAutoResume(s.settings, routing.prefs.fallback).value,
               refused: !!wait.reason,
+              asksOnly: answersAsker(this.db, s.taskId),
             },
           )
     return { ...next, ...(choice ? { choice } : {}), ...(noFallback ? { noFallback } : {}) }
@@ -775,7 +835,7 @@ export class FallbackRouter {
     settings: AgentSettings,
     { rows, narrowed }: { rows: FallbackStep[]; narrowed: boolean },
     context: RouteContext & Required<Pick<RouteContext, 'accounts'>>,
-    { autoResume, refused }: { autoResume: boolean; refused?: boolean },
+    { autoResume, refused, asksOnly }: { autoResume: boolean; refused?: boolean; asksOnly?: boolean },
   ): NoFallbackReason | null {
     if (!settings.autoFallback) return autoResume ? 'wait' : 'stop'
     if (!context.catalogs.length) return null
@@ -784,6 +844,7 @@ export class FallbackRouter {
     const from = { provider, model, ...(accountId ? { accountId } : {}) }
     const attempted = new Set([...(context.attempted ?? []), settingsKey(settings, context.catalogs)])
     const reason = noFallbackOf(rows.map((row) => fallbackRowState(row, { ...context, attempted, from })))
+    if (asksOnly && reason && reason !== 'limited') return 'asks-only'
     if (reason === 'empty' && narrowed) return 'not-allowed'
     return reason === 'limited' && refused ? 'refused' : reason
   }
@@ -794,7 +855,7 @@ export class FallbackRouter {
     if (!routing) return null
     const catalogs = this.host.knownCatalogs()
     return planRoute(settings, this.startOrder(catalogs, routing.prefs, taskId), {
-      ...this.knownContext(routing, catalogs),
+      ...this.knownContext(routing, catalogs, taskId),
       attempted: id ? this.attempted.get(id) : undefined,
       attemptedAccounts: id ? this.attemptedAccounts.get(id) : undefined,
       logins: id ? this.loginsOf(id) : this.taskLogins(taskId),
@@ -804,6 +865,7 @@ export class FallbackRouter {
   private knownContext(
     routing: NonNullable<ReturnType<FallbackRouter['routing']>>,
     catalogs: ProviderCatalog[],
+    taskId?: string,
   ): RouteContext & Required<Pick<RouteContext, 'accounts'>> {
     return {
       usage: routing.usage,
@@ -812,7 +874,10 @@ export class FallbackRouter {
       signedOut: this.host.signedOutLogins(),
       catalogs,
       switchAt: routing.prefs.fallback.switchAt,
-      blocked: new Set(AGENT_PROVIDERS.filter((provider) => launchCompatibility.isBlocked(provider))),
+      blocked: new Set([
+        ...AGENT_PROVIDERS.filter((provider) => launchCompatibility.isBlocked(provider)),
+        ...this.barredProviders(taskId),
+      ]),
     }
   }
 
@@ -853,13 +918,14 @@ export class FallbackRouter {
     // Every window that is full holds it, so the last one to reset does.
     const last = [...hit].sort((a, b) => (b.resetsAt ?? Infinity) - (a.resetsAt ?? Infinity))[0]
     const order = this.limitOrder(catalogs, routing.prefs, taskId, begun)
-    const known = { ...this.knownContext(routing, catalogs), logins: this.taskLogins(taskId) }
+    const known = { ...this.knownContext(routing, catalogs, taskId), logins: this.taskLogins(taskId) }
     const to = limitChoice(settings, order.rows, known, prefer)
     const noFallback = soon
       ? null
       : this.noFallback(settings, order, known, {
           autoResume: effectiveAutoResume(settings, routing.prefs.fallback).value,
           refused: held?.refused,
+          asksOnly: answersAsker(this.db, taskId),
         })
     return {
       on: { ...bulkModelChoiceFromSettings(settings), accountId: own },
@@ -1252,18 +1318,24 @@ export class FallbackRouter {
         this.host.halt(id)
         await this.host.draining.get(id)
         if (this.host.shutdown() || revision !== (this.host.revisions.get(id) ?? 0)) return
+        // What cannot run here is said apart from what this thread may not run on.
+        const barred = new Set(this.barredProviders(s.taskId))
+        const unable = [...(await this.brokenProviders())]
+          .filter((provider) => !barred.has(provider))
+          .map(providerName)
+          .join(', ')
+        const cannotRun = unable
+          ? `${unable} cannot run on this host with this Ramu release. Update it or change its executable path in Settings → Providers.`
+          : undefined
         const reason = tooLarge
           ? `The conversation is too large to carry to ${providerName(tooLarge)} in one handoff, so ${providerName(s.provider)} is the only option.`
-          : (rejected ??
-            (blocked.size
-              ? `${[...blocked].map(providerName).join(', ')} cannot run on this host with this Ramu release. Update it or change its executable path in Settings → Providers.`
-              : undefined))
+          : (rejected ?? ([barred.size ? ASKER_STAYS : undefined, cannotRun].filter(Boolean).join(' ') || undefined))
         if (this.host.waitForGoalProvider(id, reason)) return
         this.host.fail(
           id,
           configured
-            ? blocked.size
-              ? `Every fallback option reached a usage limit or is unavailable, and ${[...blocked].map(providerName).join(', ')} is not compatible with this Ramu release. Update it in Settings → Providers or change models.`
+            ? unable
+              ? `Every fallback option reached a usage limit or is unavailable, and ${unable} is not compatible with this Ramu release. Update it in Settings → Providers or change models.`
               : 'Every fallback option reached a usage limit or is unavailable. Change models or try again after the limit resets.'
             : 'Both providers reached a usage limit. Change models or try again after the limit resets.',
         )

@@ -345,6 +345,12 @@ export interface Task {
   turnStartedAt?: number | null
   /** What that turn has waited out, which its clock leaves out; absent from hosts before it was recorded. */
   turnPaused?: import('./agent').TurnPaused | null
+  /**
+   * What sets the wait until `waitingUntil` apart from a usage limit the thread goes on after: with `stops`, auto-resume
+   * is off, so once the limit resets it goes on only when the person says so; with `network`, the connection to the
+   * provider dropped and is tried again then.
+   */
+  waitingWhy?: 'stops' | 'network'
   /** The routine whose run created this thread. Null for every other thread. */
   routineId?: string | null
   /**
@@ -420,6 +426,8 @@ export interface TaskChannel {
   inApp?: true
   /** On a **Can ask** sender's thread: the thread of the conversation they write in, which it is listed beside. */
   beside?: string
+  /** The thread answers someone who may only ask, so it runs only on `ASKER_PROVIDERS`. */
+  asks?: true
 }
 
 export interface ThreadOrigin {

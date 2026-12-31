@@ -745,13 +745,17 @@ type AgentEventBody =
   | { kind: 'review-draft'; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   /** Settings the agent asked to change in one call; the card itself is read from the host by id. */
   | { kind: 'settings-change'; cardId: string }
-  /** An agent renamed a repository; `folder` when its folder on the host went along. `activityId` is what Undo takes. */
+  /**
+   * An agent renamed a repository; `folder` when its folder on the host went along. `of` says when it was a thread or a
+   * project instead: apps older than it show the same row. `activityId` is what Undo takes.
+   */
   | {
       kind: 'repository-rename'
       activityId: string
       before: string
       name: string
       folder?: { from: string; to: string }
+      of?: 'thread' | 'project'
     }
   /** A tool Ramu suggests from what the thread did; the card itself is read from the host by id. */
   | { kind: 'tool-suggestion'; cardId: string }
@@ -803,6 +807,8 @@ type AgentEventBody =
       mergedIds?: string[]
     }
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
+  /** The thread's missing worktrees were made again from their branches; `kept` are refs with copies of unsaved work. */
+  | { kind: 'worktree-restored'; worktrees: { repoName: string; branch: string; kept: string[] }[] }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */
   | { kind: 'checkout-clash'; path: string; taskId: string }
   /**

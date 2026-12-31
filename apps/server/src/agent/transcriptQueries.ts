@@ -50,10 +50,20 @@ export interface TranscriptRead {
 /** The newest page: about this many rows, up to twice as many to begin with a turn. */
 const PAGE_ROWS = 300
 const PAGE_BYTES = 512 * 1024
+/**
+ * What a page's rows may take where they are stored, for a client that is sent references in place of pictures and long
+ * output: its page is counted as it is sent, and reading it stays quick.
+ */
+const STORED_PAGE_BYTES = 8 * 1024 * 1024
+/** From this size a row may be sent much smaller than it is stored. */
+const LARGE_ROW = 8_192
 /** Earlier rows come in larger parts, since most of their work is left out of what is sent. */
 const EARLIER_ROWS = 600
 const EARLIER_BYTES = 1024 * 1024
 const WIDE_ROWS = 2_000
+/** A message that begins a turn, and neither joined one nor is Ramu's own `/compact`, which the transcript never shows. */
+const BEGINS_TURN = `json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.steered') IS NULL
+  AND json_extract(event, '$.from.compaction') IS NULL`
 /** Past these a client that comes back is given the newest page: it is smaller than what it missed. */
 const MISSED_ROWS = 1_000
 const MISSED_BYTES = 1024 * 1024
@@ -67,7 +77,11 @@ interface StoredRow {
 export function readTranscript(db: DatabaseSync, job: TranscriptJob): TranscriptRead {
   const { sessionId: id } = job
   const head = db
-    .prepare('SELECT COALESCE(MAX(rev), 0) AS rev, COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ?')
+    .prepare(
+      // Each its own query: asked for together, neither can be read off the end of its index.
+      `SELECT COALESCE((SELECT MAX(rev) FROM agent_events WHERE session_id = ?1), 0) AS rev,
+         COALESCE((SELECT MAX(seq) FROM agent_events WHERE session_id = ?1), 0) AS seq`,
+    )
     .get(id) as { rev: number; seq: number }
   const parse = ({ seq, event }: { seq: number; event: string }): TranscriptRow => {
     const parsed = JSON.parse(event) as AgentEvent
@@ -80,7 +94,7 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
         .all(id, after) as unknown as StoredRow[]
     ).map(parse)
   if (job.kind === 'events') return { head, events: all() }
-  if (job.kind === 'tail') return { head, ...readTail(db, job, all) }
+  if (job.kind === 'tail') return { head, ...readTail(db, job, head.seq, all) }
   if (job.kind === 'work') return { head, partial: true, events: readWork(db, job).map(parse) }
   if (job.kind === 'page') return { head, ...readPage(db, job, head, parse) }
   /** A snapshot's rows with earlier work left out, for a client that reads it when opened. */
@@ -163,7 +177,7 @@ function markAt(db: DatabaseSync, id: string, seq: number): string {
 
 function readPage(
   db: DatabaseSync,
-  { sessionId: id, request: { held, before } }: Extract<TranscriptJob, { kind: 'page' }>,
+  { sessionId: id, later, request: { held, before } }: Extract<TranscriptJob, { kind: 'page' }>,
   head: { rev: number; seq: number },
   parse: (row: StoredRow) => TranscriptRow,
 ): Pick<TranscriptRead, 'events' | 'delta' | 'partial' | 'page'> {
@@ -172,6 +186,8 @@ function readPage(
   const { seq: first } = db.prepare('SELECT MIN(seq) AS seq FROM agent_events WHERE session_id = ?').get(id) as {
     seq: number | null
   }
+  const startOf = (last: number, rows: number, bytes: number) =>
+    pageStart(db, id, last, rows, bytes, later ? parse : undefined)
   const around = (from: number) => ({
     from,
     complete: first === null || from <= first,
@@ -179,13 +195,7 @@ function readPage(
   })
   if (same && before) {
     const wide = before === 'wide'
-    const from = pageStart(
-      db,
-      id,
-      held.from - 1,
-      wide ? WIDE_ROWS : EARLIER_ROWS,
-      wide ? MAX_CHANGE_BYTES : EARLIER_BYTES,
-    )
+    const from = startOf(held.from - 1, wide ? WIDE_ROWS : EARLIER_ROWS, wide ? MAX_CHANGE_BYTES : EARLIER_BYTES)
     const rows = db
       .prepare('SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND seq >= ? AND seq < ? ORDER BY seq')
       .all(id, from, held.from) as unknown as StoredRow[]
@@ -210,7 +220,7 @@ function readPage(
     if (events.length <= MISSED_ROWS && bytes <= MISSED_BYTES)
       return { delta: true, events, page: { reset: false, ...position, ...around(held.from) } }
   }
-  const from = pageStart(db, id, head.seq, PAGE_ROWS, PAGE_BYTES)
+  const from = startOf(head.seq, PAGE_ROWS, PAGE_BYTES)
   const rows = db
     .prepare('SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND seq >= ? ORDER BY seq')
     .all(id, from) as unknown as StoredRow[]
@@ -222,31 +232,52 @@ function readPage(
 
 /**
  * Where a page ending with row `last` starts: `rows` rows back, fewer when they are large, and at the start of the turn
- * it falls in when that is not much further. Inside a longer turn it starts at the next one, or else within it.
+ * it falls in when that is not much further. Inside a longer turn it starts at the next one when that keeps most of the
+ * page, or else within it: a short message after a long turn would be the whole page, without the answer before it.
+ * `sent` makes a row as the client is given it, when that is smaller than it is stored.
  */
-function pageStart(db: DatabaseSync, id: string, last: number, rows: number, bytes: number): number {
+function pageStart(
+  db: DatabaseSync,
+  id: string,
+  last: number,
+  rows: number,
+  bytes: number,
+  sent?: (row: StoredRow) => TranscriptRow,
+): number {
   const sizes = db
     .prepare(
       `SELECT seq, ${STORED_SIZE_SQL} AS size FROM agent_events WHERE session_id = ? AND seq <= ? ORDER BY seq DESC LIMIT ?`,
     )
     .all(id, last, rows * 2) as { seq: number; size: number }[]
+  const whole = db.prepare('SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND seq = ?')
   let from = sizes[0]?.seq ?? 0
   let furthest = from
+  let stored = 0
   let total = 0
   for (const [at, row] of sizes.entries()) {
-    total += row.size
+    stored += row.size
+    if (at && stored > (sent ? STORED_PAGE_BYTES : bytes) * 2) break
+    total +=
+      sent && row.size >= LARGE_ROW
+        ? JSON.stringify(sent(whole.get(id, row.seq) as unknown as StoredRow).event).length
+        : row.size
     if (total > bytes * 2 && at) break
     furthest = row.seq
-    if (at < rows && (total <= bytes || !at)) from = row.seq
+    if (at < rows && ((total <= bytes && (!sent || stored <= STORED_PAGE_BYTES)) || !at)) from = row.seq
   }
   const turn = turnStart(db, id, from)
   if (turn === undefined || turn >= furthest) return turn ?? furthest
-  const next = db
+  return nextTurn(db, id, from, last) ?? from
+}
+
+/** The first turn to begin after `from`, unless starting there leaves out more than half of the rows up to `last`. */
+function nextTurn(db: DatabaseSync, id: string, from: number, last: number): number | undefined {
+  const row = db
     .prepare(
-      "SELECT MIN(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND seq > ? AND seq <= ?",
+      `SELECT seq FROM agent_events WHERE session_id = ? AND ${BEGINS_TURN} AND seq >= ? AND seq <= ? ORDER BY seq LIMIT 1`,
     )
-    .get(id, from, last) as { seq: number | null }
-  return next.seq ?? from
+    .get(id, from, from + Math.floor((last - from) / 2)) as { seq: number } | undefined
+  return row?.seq
 }
 
 /** The rows before `from` that count now, wherever in the thread they are: see `TranscriptPage`. */
@@ -298,7 +329,7 @@ function apart(db: DatabaseSync, id: string, from: number, parse: (row: StoredRo
 function turnStart(db: DatabaseSync, id: string, seq: number): number | undefined {
   const row = db
     .prepare(
-      "SELECT seq FROM agent_events WHERE session_id = ? AND seq <= ? AND json_extract(event, '$.kind') = 'user' ORDER BY seq DESC LIMIT 1",
+      `SELECT seq FROM agent_events WHERE session_id = ? AND seq <= ? AND ${BEGINS_TURN} ORDER BY seq DESC LIMIT 1`,
     )
     .get(id, seq) as { seq: number } | undefined
   return row?.seq
@@ -329,7 +360,7 @@ function readWork(
   }
   // Calls made together are answered together, so a result can follow the next thing the agent said.
   const resultOf = db.prepare(
-    "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-result' AND seq > ? AND json_extract(event, '$.toolUseId') = ? ORDER BY seq LIMIT 1",
+    "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-result' AND seq > ? AND json_extract(event, '$.toolUseId') = ? ORDER BY +seq LIMIT 1",
   )
   for (const call of open) {
     const row = resultOf.get(id, to, call) as { seq: number; event: string } | undefined
@@ -341,6 +372,7 @@ function readWork(
 function readTail(
   db: DatabaseSync,
   { sessionId: id, maxRows = 300, maxBytes = 512 * 1024 }: Extract<TranscriptJob, { kind: 'tail' }>,
+  head: number,
   rowsAfter: (seq: number) => TranscriptRow[],
 ): { complete: boolean; events: TranscriptRow[] } {
   const sizes = db
@@ -356,15 +388,7 @@ function readTail(
     seq: number | null
   }
   const complete = first.seq === null || from <= first.seq
-  const turn = complete
-    ? undefined
-    : (
-        db
-          .prepare(
-            "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND seq >= ? ORDER BY seq LIMIT 1",
-          )
-          .get(id, from) as { seq: number } | undefined
-      )?.seq
+  const turn = complete ? undefined : nextTurn(db, id, from, head)
   return { complete, events: rowsAfter((turn ?? from) - 1) }
 }
 

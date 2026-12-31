@@ -68,7 +68,7 @@ export function ConfirmationDialog({
               'Tracked edits go back to their staged version. Untracked files are deleted permanently. Staged changes are kept.',
             )}
           </p>
-          <pre className="confirm-paths max-h-[240px] overflow-auto p-2.5 [border:1px_solid_transparent] rounded-(--radius-s) text-caption bg-fill">
+          <pre className="confirm-paths max-h-[240px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 [border:1px_solid_transparent] rounded-(--radius-s) text-caption bg-fill">
             {confirmation.paths.join('\n')}
           </pre>
         </>
@@ -94,7 +94,7 @@ export function ConfirmationDialog({
               : t('Saves tracked and untracked changes. Ignored files stay in place.')}
           </p>
           {confirmation.paths && (
-            <pre className="confirm-paths max-h-[240px] overflow-auto p-2.5 [border:1px_solid_transparent] rounded-(--radius-s) text-caption bg-fill">
+            <pre className="confirm-paths max-h-[240px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 [border:1px_solid_transparent] rounded-(--radius-s) text-caption bg-fill">
               {confirmation.paths.join('\n')}
             </pre>
           )}

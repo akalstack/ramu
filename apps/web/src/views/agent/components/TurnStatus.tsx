@@ -1,10 +1,11 @@
 import { useContext, useSyncExternalStore, type ReactNode } from 'react'
-import { statusLine, type StatusLineState } from '@ramu/shared/chat/turnHeadline'
+import { saysCall, statusLine, type StatusLineState } from '@ramu/shared/chat/turnHeadline'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { ChatStatus } from '../../../chat/ChatMotion'
 import { t as translate } from '../../../i18n'
 import { useRememberedOpen } from '../lib/openRows'
-import { RowButtons } from '../lib/shownButtons'
+import { SHOWN_THOUGHT } from '@ramu/shared/chat/shownSteps'
+import { ShownRows } from '../lib/shownSteps'
 import type { TurnClock } from '../lib/turnClock'
 import { WORKING_CLASS } from '../styles'
 import { BackgroundButton } from './BackgroundButton'
@@ -16,7 +17,8 @@ export function TurnStatus({
   since,
   worked,
   icon,
-  movable,
+  callId,
+  onBackground,
   enter,
   stepsKey,
 }: {
@@ -27,36 +29,48 @@ export function TurnStatus({
   worked?: number
   /** The latest call's own mark, beside its words. */
   icon?: ReactNode
-  /** The running command that can go to the background, where tool calls are hidden. */
-  movable?: { id: string; move: (id: string) => void | Promise<void> }
+  /** The latest call, where tool calls are hidden. */
+  callId?: string
+  /** Sends that call to the background, while it can go there. */
+  onBackground?: (id: string) => void | Promise<void>
   enter?: boolean
   /** The turn's line that holds its hidden steps (`hiddenTurnKey`), which pressing this one opens too. */
   stepsKey?: string
 }) {
   const [open, setOpen] = useRememberedOpen(stepsKey)
   const clockShown = useSyncExternalStore(clock.subscribe, clock.shown, clock.shown)
-  const rows = useContext(RowButtons)
-  // An open row of the command carries the button itself; in a group still closed, or with the steps closed, none does.
-  const onRow = useSyncExternalStore(
+  const rows = useContext(ShownRows)
+  // A row above a message the person sent since is not at the end: what goes on is said under that message.
+  const onRow = (id: string | undefined) => open && !state.messageLast && id !== undefined && rows.has(id)
+  const callShown = useSyncExternalStore(
     rows.subscribe,
-    () => open && !!movable && rows.has(movable.id),
+    () => onRow(callId),
     () => false,
   )
+  const thoughtShown = useSyncExternalStore(
+    rows.subscribe,
+    () => onRow(SHOWN_THOUGHT),
+    () => false,
+  )
+  const shown = { ...state, callShown, thoughtShown, clockShown }
+  // The mark and the button go with the call's words, so neither is ever here without them.
+  const says = saysCall(shown)
   const action =
-    movable && !onRow ? <BackgroundButton key={movable.id} onBackground={() => movable.move(movable.id)} /> : undefined
-  const line = (elapsed?: string) => statusLine(translate, { ...state, stepsOpen: open, clockShown }, elapsed)
+    says && callId !== undefined && onBackground ? (
+      <BackgroundButton key={callId} onBackground={() => onBackground(callId)} />
+    ) : undefined
+  const line = (elapsed?: string) => statusLine(translate, shown, elapsed)
   // Words that never carry a time are not drawn again each second.
   const counts = !clockShown && !state.offline && state.held === undefined && !state.sending && !state.starting
   const label = line(counts && worked !== undefined ? elapsedText(worked) : undefined)
-  if (label === null)
-    return action ? <div className={WORKING_CLASS}>{action}</div> : <div className={WORKING_CLASS} aria-hidden />
+  if (label === null) return <div className={WORKING_CLASS} aria-hidden />
   return (
     <ChatStatus
       label={label}
       since={counts && worked === undefined ? since : null}
       timed={(elapsed) => line(elapsed)!}
       compacting={state.compacting}
-      icon={open ? undefined : icon}
+      icon={says ? icon : undefined}
       action={action}
       enter={enter}
       steps={stepsKey === undefined ? undefined : { open, toggle: () => setOpen(!open) }}

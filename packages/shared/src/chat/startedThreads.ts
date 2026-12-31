@@ -2,12 +2,11 @@ import type { Task } from '../types/workspace'
 import { parentThreadId } from '../workThreads'
 import { shownDone } from './threadDone'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
-import { rowEmphasis } from './threadRowFact'
-import { threadStatus } from './threadStatus'
+import { statusStanding, threadStatus } from './threadStatus'
 
 /**
  * Where a thread another thread started stands, for the starting thread's list of them: at work, asking the person,
- * waiting its turn, stopped without finishing, finished (verified and delivered included), or marked done.
+ * waiting (a blocked goal too), stopped without finishing, finished (verified and delivered included), or marked done.
  */
 export type StartedGroup = 'working' | 'needs-you' | 'waiting' | 'idle' | 'finished' | 'done'
 
@@ -25,10 +24,9 @@ export function startedGroup(
   if (shownDone(task)) return 'done'
   const status = threadStatus(task, false, goal)
   if (status) {
-    const emphasis = rowEmphasis(status)
-    if (emphasis === 'ongoing') return 'working'
-    if (emphasis === 'needs-you' || emphasis === 'failed') return 'needs-you'
-    if (emphasis === 'held') return 'waiting'
+    const standing = statusStanding(status)
+    if (standing === 'blocked') return 'waiting'
+    if (standing === 'working' || standing === 'needs-you' || standing === 'waiting') return standing
     if (status.kind === 'finished') return 'finished'
   }
   const lifecycle = threadLifecycle(task, goal, task.lifecycle)

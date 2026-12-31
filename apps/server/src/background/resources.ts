@@ -264,6 +264,9 @@ export class ResourceService {
   /** With it, whether another copy of the sign-in had renewed it. */
   accountEndedByCopy: () => boolean = () => false
 
+  /** Chat apps and logins signed out here, and devices waiting to be let in; reported with the memory reading. */
+  asks: () => Pick<HostResources, 'signIns' | 'pairAsks'> = () => ({})
+
   /** How promptly the service has answered lately, from its loop watch. */
   responsiveness: () => ServiceResponsiveness | null = () => null
 
@@ -294,6 +297,7 @@ export class ResourceService {
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       ...(lowDisk ? { lowDisk } : {}),
       ...(accountEndedAt ? { accountEndedAt, accountEndedByCopy: this.accountEndedByCopy() } : {}),
+      ...this.asks(),
       ...this.responsive(),
     }
   }

@@ -4,6 +4,7 @@ import { translate } from '@ramu/shared/i18n'
 import { chatMessage, chatMessages } from './format'
 import { isPhoto } from './outgoingFiles'
 import { isQuotedNote, MediaError, mediaName, mergeAlbum, quotedFiles, quotedNote, type IncomingMedia } from './media'
+import { SendUnsure, SignedOut } from './transport'
 import type {
   ChannelFile,
   ChannelMark,
@@ -224,7 +225,13 @@ export const openWhatsApp: WhatsAppOpener = async (authDir) => {
       }),
     sendText: async (jid, text, quoted) => {
       // Baileys reads only the quoted message's key and content, which this message is as Baileys gave it.
-      const sent = await socket.sendMessage(jid, { text }, quoted ? { quoted: quoted as WAMessage } : {})
+      const sent = await socket
+        .sendMessage(jid, { text }, quoted ? { quoted: quoted as WAMessage } : {})
+        .catch((error: { output?: { statusCode?: number } }) => {
+          // WhatsApp did not confirm it in time, which says nothing of whether it went out.
+          if (error.output?.statusCode === 408) throw new SendUnsure('WhatsApp did not confirm the message in time.')
+          throw error
+        })
       return sent?.key.id ?? undefined
     },
     sendFile: async (jid, file, { quoted, album } = {}) => {
@@ -417,7 +424,7 @@ export class WhatsAppTransport implements ChannelTransport {
       if (outcome === RESTART_REQUIRED) continue
       if (outcome === LOGGED_OUT) {
         await this.forget()
-        throw new Error(LOGGED_OUT_MESSAGE)
+        throw new SignedOut(LOGGED_OUT_MESSAGE)
       }
       throw new Error(closeMessage(outcome))
     }
@@ -444,7 +451,7 @@ export class WhatsAppTransport implements ChannelTransport {
         this.closed = null
         this.link = null
         link.close()
-        if (code === LOGGED_OUT) void this.forget().finally(() => reject(new Error(LOGGED_OUT_MESSAGE)))
+        if (code === LOGGED_OUT) void this.forget().finally(() => reject(new SignedOut(LOGGED_OUT_MESSAGE)))
         else reject(new Error(closeMessage(code)))
       }
       if (this.closedEarly !== null) this.closed(this.closedEarly)

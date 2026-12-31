@@ -1,4 +1,59 @@
+/** A language the editor has no list entry for: its id there and in the grammars, its name, files and comments. */
+export interface AddedLanguage {
+  id: string
+  name: string
+  /** Without the dot, the usual one first. */
+  extensions: readonly string[]
+  /** Files known by name, in their usual case. */
+  files?: readonly string[]
+  line?: string
+  block?: readonly [string, string]
+}
+
+/**
+ * To colour one more language, add it here: both apps take its name, files and comment marks from this list. The
+ * desktop then needs a grammar of that id in Shiki, or a pinned copy named in `editor/shiki.ts`; the phone one in
+ * highlight.js, or a few words in `SMALL_GRAMMARS` in `runtime/highlight.ts`. Without a grammar it reads as plain text.
+ */
+export const ADDED_LANGUAGES: readonly AddedLanguage[] = [
+  { id: 'blood', name: 'Blood', extensions: ['blood'], line: '//' },
+  { id: 'zig', name: 'Zig', extensions: ['zig', 'zon'], line: '//' },
+  { id: 'gleam', name: 'Gleam', extensions: ['gleam'], line: '//' },
+  { id: 'mojo', name: 'Mojo', extensions: ['mojo', '🔥'], line: '#' },
+  { id: 'moonbit', name: 'MoonBit', extensions: ['mbt', 'mbti'], line: '//' },
+  { id: 'odin', name: 'Odin', extensions: ['odin'], line: '//', block: ['/*', '*/'] },
+  { id: 'haskell', name: 'Haskell', extensions: ['hs', 'lhs'], line: '--', block: ['{-', '-}'] },
+  { id: 'erlang', name: 'Erlang', extensions: ['erl', 'hrl'], line: '%' },
+  { id: 'ocaml', name: 'OCaml', extensions: ['ml', 'mli'], block: ['(*', '*)'] },
+  { id: 'nix', name: 'Nix', extensions: ['nix'], line: '#', block: ['/*', '*/'] },
+  { id: 'toml', name: 'TOML', extensions: ['toml'], line: '#' },
+  { id: 'make', name: 'Makefile', extensions: ['mk', 'makefile'], files: ['Makefile', 'GNUmakefile'], line: '#' },
+  { id: 'cmake', name: 'CMake', extensions: ['cmake'], files: ['CMakeLists.txt'], line: '#' },
+  { id: 'fish', name: 'Fish', extensions: ['fish'], line: '#' },
+  { id: 'groovy', name: 'Groovy', extensions: ['groovy', 'gradle'], line: '//', block: ['/*', '*/'] },
+  { id: 'prisma', name: 'Prisma', extensions: ['prisma'], line: '//' },
+  { id: 'vue', name: 'Vue', extensions: ['vue'], block: ['<!--', '-->'] },
+  { id: 'svelte', name: 'Svelte', extensions: ['svelte'], block: ['<!--', '-->'] },
+  { id: 'astro', name: 'Astro', extensions: ['astro'], block: ['<!--', '-->'] },
+  { id: 'diff', name: 'Diff', extensions: ['diff', 'patch'] },
+]
+
+/** A fence may name the language where a file has its extension. */
+const addedFences = Object.fromEntries(
+  ADDED_LANGUAGES.filter(({ id, extensions }) => !extensions.includes(id)).map(({ id, extensions }) => [
+    id,
+    id === 'make' ? 'makefile' : extensions[0]!,
+  ]),
+)
+const addedNames = Object.fromEntries(
+  ADDED_LANGUAGES.flatMap(({ name, extensions }) => extensions.map((extension) => [extension, name])),
+)
+
 const extensions: Record<string, string> = {
+  ...Object.fromEntries(
+    ADDED_LANGUAGES.flatMap((added) => added.extensions.map((extension) => [extension, extension])),
+  ),
+  ...addedFences,
   javascript: 'js',
   js: 'js',
   jsx: 'jsx',
@@ -51,14 +106,11 @@ const extensions: Record<string, string> = {
   golang: 'go',
   'c++': 'cpp',
   elixir: 'ex',
-  erlang: 'erl',
-  haskell: 'hs',
   clojure: 'clj',
   perl: 'pl',
   objc: 'm',
   'objective-c': 'm',
   docker: 'dockerfile',
-  make: 'makefile',
   protobuf: 'proto',
   terraform: 'tf',
   dotenv: 'env',
@@ -98,6 +150,7 @@ export function codeLanguage(source: string, hint?: string): string {
 }
 
 const LANGUAGE_NAMES: Record<string, string> = {
+  ...addedNames,
   ts: 'TypeScript',
   tsx: 'TSX',
   js: 'JavaScript',
@@ -119,9 +172,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   md: 'Markdown',
   yaml: 'YAML',
   yml: 'YAML',
-  toml: 'TOML',
   txt: 'Text',
-  diff: 'Diff',
   swift: 'Swift',
   kt: 'Kotlin',
   java: 'Java',
@@ -132,8 +183,6 @@ const LANGUAGE_NAMES: Record<string, string> = {
   php: 'PHP',
   xml: 'XML',
   dockerfile: 'Dockerfile',
-  makefile: 'Makefile',
-  fish: 'Fish',
   ps1: 'PowerShell',
   bat: 'Batch',
   cmd: 'Batch',
@@ -150,25 +199,15 @@ const LANGUAGE_NAMES: Record<string, string> = {
   scala: 'Scala',
   ex: 'Elixir',
   exs: 'Elixir',
-  erl: 'Erlang',
-  hs: 'Haskell',
   clj: 'Clojure',
   pl: 'Perl',
   m: 'Objective-C',
-  vue: 'Vue',
-  svelte: 'Svelte',
-  astro: 'Astro',
   graphql: 'GraphQL',
   gql: 'GraphQL',
   proto: 'Protocol Buffers',
-  prisma: 'Prisma',
   tf: 'Terraform',
   hcl: 'HCL',
-  zig: 'Zig',
-  nix: 'Nix',
-  groovy: 'Groovy',
   gradle: 'Gradle',
-  cmake: 'CMake',
   vim: 'Vim script',
   log: 'Log',
   csv: 'CSV',

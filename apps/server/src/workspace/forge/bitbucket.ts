@@ -45,7 +45,7 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { matchesWords } from '@ramu/shared/search/matchWords'
-import { currentBranch, git } from '../git'
+import { currentBranch, git, publishedBranch } from '../git'
 import { pushRunningHooks } from '../pushHooks'
 import {
   FILES_PAGE,
@@ -310,7 +310,7 @@ interface RawPullRequest {
   state: 'OPEN' | 'MERGED' | 'DECLINED' | 'SUPERSEDED'
   draft?: boolean
   source: { branch: { name: string }; commit?: { hash?: string } }
-  destination: { branch: { name: string } }
+  destination: { branch: { name: string }; commit?: { hash?: string } }
   links: { html: { href: string } }
   participants?: { role: string; approved?: boolean; state?: string | null }[]
 }
@@ -370,8 +370,9 @@ export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[]): Pul
 async function findPullRequest(a: Access, url?: string): Promise<RawPullRequest | null> {
   const id = url ? /\/pull-requests\/(\d+)/.exec(url)?.[1] : undefined
   if (id) return repoApi<RawPullRequest>(a, `/pullrequests/${id}`)
-  const branch = await currentBranch(a.cwd)
-  if (!branch) return null
+  const local = await currentBranch(a.cwd)
+  if (!local) return null
+  const branch = await publishedBranch(a.cwd, local)
   const query = q(`source.branch.name="${branch.replaceAll('"', '\\"')}"`)
   const states = ['OPEN', 'MERGED', 'DECLINED'].map((state) => `state=${state}`).join('&')
   const page = await repoApi<{ values: RawPullRequest[] }>(
@@ -1020,7 +1021,20 @@ interface RawListPullRequest extends RawPullRequest {
 const isFork = (raw: RawListPullRequest) =>
   !!raw.source.repository?.full_name && raw.source.repository.full_name !== raw.destination.repository?.full_name
 
-/** One pull request as a list row. Bitbucket's list carries no build status or mergeability. */
+/** Whether a pull request conflicts, as Bitbucket last said for the two commits named beside it. */
+const conflictsRead = new Map<string, { commits: string; conflicts: boolean }>()
+const CONFLICTS_KEPT = 500
+/** The commits an answer about conflicts is for: a push to either branch asks again. */
+const conflictCommits = ({ source, destination }: RawPullRequest) =>
+  source.commit?.hash && destination.commit?.hash ? `${source.commit.hash}..${destination.commit.hash}` : null
+
+/** What is already known of a pull request's conflicts; undefined when nothing was read for its commits. */
+const knownConflicts = (raw: RawPullRequest) => {
+  const known = conflictsRead.get(raw.links.html.href)
+  return known && known.commits === conflictCommits(raw) ? known.conflicts : undefined
+}
+
+/** One pull request as a list row. Bitbucket's list carries no build status, and conflicts only once they were read. */
 export function parseListPullRequest(raw: RawListPullRequest, viewer: RawUser | null): PullRequestSummary {
   const reviewers = raw.reviewers ?? []
   const same = (user: RawUser | null | undefined) => !!viewer?.uuid && user?.uuid === viewer.uuid
@@ -1048,7 +1062,7 @@ export function parseListPullRequest(raw: RawListPullRequest, viewer: RawUser | 
     ...(raw.author?.links?.avatar?.href ? { authorAvatarUrl: raw.author.links.avatar.href } : {}),
     fork: isFork(raw),
     checks: null,
-    mergeable: 'unknown',
+    mergeable: raw.state === 'OPEN' && knownConflicts(raw) ? 'conflicts' : 'unknown',
     openThreads: null,
     requestedReviewers: reviewers.map(userName).filter((name): name is string => !!name),
     ...(raw.participants
@@ -1480,6 +1494,8 @@ export async function onePullRequest(cwd: string, url: string): Promise<PullRequ
   try {
     const a = await access(cwd)
     const [viewer, raws] = await Promise.all([viewerOf(a), oneOrNone(readPullRequest(a, url), () => repoApi(a))])
+    // Only for the one that is opened: a list would take a request for each row. Its row then says so too.
+    await Promise.all(raws.filter((raw) => raw.state === 'OPEN').map((raw) => readConflicts(a, raw).catch(() => null)))
     return {
       availability: 'ready',
       service: 'bitbucket',
@@ -1561,7 +1577,7 @@ function missingReview(
       .filter((entry) => entry.role === 'REVIEWER' && !entry.approved)
       .map((entry) => userName(entry.user))
       .filter((name): name is string => !!name),
-    ...(approvals.length ? { required: true } : {}),
+    ...(approvals.length ? { required: true } : merge ? { optional: true } : {}),
     ...(refused ? { refused } : {}),
     base: pr.destination.branch.name,
     head: pr.source.commit.hash,
@@ -1573,7 +1589,8 @@ export function bitbucketMergeOptions(
   pr: RawListPullRequest,
   facts: {
     checks: ForgeCheck[]
-    conflicts: boolean
+    /** Null where they could not be read. */
+    conflicts: boolean | null
     permission: string | null
     /** Bitbucket's own merge checks; null where they could not be read. */
     merge?: RawMergeabilityCheck[] | null
@@ -1613,12 +1630,23 @@ export async function commitsBetween(cwd: string, _url: string, base: string, he
   return dropped ? null : added
 }
 
+/** Bitbucket's pull request says nothing of conflicts; it lists the files that conflict on their own. */
 const conflictsOf = (a: Access, id: number) =>
-  repoApi<{ values: { status?: string }[] }>(a, `/pullrequests/${id}/diffstat?pagelen=500`).then((page) =>
-    page.values.some((entry) => entry.status === 'merge conflict'),
-  )
+  repoApi<{ values: unknown[] }>(a, `/pullrequests/${id}/conflicts`).then((page) => page.values.length > 0)
 
-/** Bitbucket's pull request says nothing of conflicts; its diffstat marks each conflicting file. */
+/** The same for a pull request already read, asked of Bitbucket once for its two commits. */
+async function readConflicts(a: Access, raw: RawPullRequest): Promise<boolean> {
+  const known = knownConflicts(raw)
+  if (known !== undefined) return known
+  const conflicts = await conflictsOf(a, raw.id)
+  const commits = conflictCommits(raw)
+  if (commits) {
+    if (conflictsRead.size >= CONFLICTS_KEPT) conflictsRead.delete(conflictsRead.keys().next().value!)
+    conflictsRead.set(raw.links.html.href, { commits, conflicts })
+  }
+  return conflicts
+}
+
 export async function hasConflicts(cwd: string, url: string): Promise<boolean> {
   return conflictsOf(await access(cwd), idOf(url))
 }
@@ -1630,7 +1658,8 @@ export async function mergeOptions(cwd: string, url: string): Promise<MergeOptio
   const problems: ForgeProblem[] = []
   const [checks, conflicts, permission, merge] = await Promise.all([
     attempt(problems, 'bitbucket', 'checks', () => checksOf(a, pr.id)).then((found) => found ?? []),
-    conflictsOf(a, pr.id).catch(() => false),
+    // Unread they block nothing here: Bitbucket refuses a merge that conflicts, and the page does not say there are none.
+    readConflicts(a, pr).catch(() => null),
     bitbucketApi<{ values: { permission: string }[] }>(
       a.credential,
       `/user/permissions/repositories?q=${q(`repository.full_name="${full}"`)}`,

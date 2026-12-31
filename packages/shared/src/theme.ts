@@ -5,7 +5,7 @@
 
 import { contrastRatio, mixColors } from './color'
 import { sha256Hex } from './sha256'
-import { bubbleText, colorRoles } from './colorRoles'
+import { bubbleText, colorRoles, rowMarkColors } from './colorRoles'
 import {
   BACKDROP_FORMS,
   BACKDROP_IMAGE_ID,
@@ -282,6 +282,7 @@ export function themeCssVariables(variant: ThemeVariant, style?: ThemeStyle): Re
   const c = variant.colors
   const roles = colorRoles(variant)
   const onBubble = bubbleText(variant)
+  const marks = rowMarkColors(variant)
   return {
     '--window': roles.window,
     '--surface': roles.surface,
@@ -304,6 +305,9 @@ export function themeCssVariables(variant: ThemeVariant, style?: ThemeStyle): Re
     '--need': roles.need,
     '--ok': roles.ok,
     '--bad': roles.bad,
+    '--row-need': marks.need,
+    '--row-ok': marks.ok,
+    '--row-bad': marks.bad,
     '--brand-mark': style?.logoTint === 'accent' ? c.accent : c.textBody,
     '--run-wash': roles.runWash,
     '--need-wash': roles.needWash,

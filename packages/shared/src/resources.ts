@@ -283,6 +283,10 @@ export interface HostResources {
   accountEndedAt?: number | null
   /** With it, whether that was because another copy of the sign-in had renewed it. */
   accountEndedByCopy?: boolean
+  /** Chat apps and logins the person had working here that are signed out, for Needs you. */
+  signIns?: import('./hostAsks').HostSignIn[]
+  /** Devices and hosts waiting to be let in, for Needs you. */
+  pairAsks?: import('./hostAsks').HostPairAsk[]
   responsiveness?: ServiceResponsiveness
   /**
    * Set while the processor stays busy and one of Ramu's threads is what keeps it busy. Devices that know
@@ -825,7 +829,7 @@ export function resourceReport(input: ResourceReportInput) {
       : seen.slice(0, SUMMARY_THREADS)
   const full = !!input.detail || !!input.threadId
   const threads = chosen.map(({ thread, about }) => {
-    const servers = input.servers.filter((server) => server.taskId === thread.taskId)
+    const { servers, daemons } = threadServerGroups(input.servers.filter((server) => server.taskId === thread.taskId))
     return {
       threadId: thread.taskId,
       title: about.title,
@@ -846,9 +850,12 @@ export function resourceReport(input: ResourceReportInput) {
               pid: server.pid,
               port: server.port,
               process: agentSafeName(server.process),
-              ...(server.daemon ? { daemon: server.daemon } : server.web ? { url: serverUrl(server) } : {}),
+              ...(server.web ? { url: serverUrl(server) } : {}),
               ...(server.orphaned ? { orphaned: true } : {}),
             })),
+            ...(daemons.length
+              ? { buildTools: daemons.map((daemon) => ({ pid: daemon.pid, name: daemon.daemon! })) }
+              : {}),
           }
         : {
             processes: thread.items.length,

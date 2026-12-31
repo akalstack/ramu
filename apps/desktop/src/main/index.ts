@@ -140,6 +140,7 @@ import type { DeviceOs } from '@ramu/shared/types'
 import { ComputerBroadcaster } from './computerBroadcast'
 import { ComputerRegistry, LOCAL } from './computers'
 import { isSealKey } from '@ramu/shared/sealed'
+import { heldCookie } from '@ramu/shared/browserImport'
 import { BrowserImporter, IMPORT_SOURCE_IDS, type ImportSourceId } from './browserImport'
 import {
   ensureRuntime,
@@ -1470,11 +1471,13 @@ async function main() {
   browserMemory.unref()
   const browserRuntimes = new Set([browser])
   const guestPartition = (id: string) => session.fromPartition(`persist:ramu-browser:${id}`)
-  // Copies website sign-ins once, from another browser into a new hidden profile the person then keeps or discards.
+  // Copies website sign-ins once, from another browser into a profile the person chose.
   const browserImporter = new BrowserImporter({
     profiles: browserProfiles,
     home: homedir(),
     setCookie: (id, cookie) => guestPartition(id).cookies.set(cookie),
+    cookies: async (id) => (await guestPartition(id).cookies.get({})).map(heldCookie),
+    removeCookie: (id, cookie) => guestPartition(id).cookies.remove(cookie.url, cookie.name),
     countCookies: async (id) => (await guestPartition(id).cookies.get({})).length,
     flush: (id) => guestPartition(id).cookies.flushStore(),
     clearData: (id) => browserGuests.clearProfile(id),
@@ -1892,6 +1895,13 @@ async function main() {
           const staged = await browserImporter.run(args[1], args[2], args[3])
           if (!win.isDestroyed()) win.webContents.send('browser:changed', {})
           return staged
+        }
+        if (method === 'browser.import.check') return browserImporter.check(args[1], args[2], text(args[3]))
+        if (method === 'browser.import.websites') return browserImporter.websites(text(args[1]))
+        if (method === 'browser.import.remove') {
+          await browserImporter.removeImported(text(args[1]))
+          if (!win.isDestroyed()) win.webContents.send('browser:changed', {})
+          return
         }
         if (method === 'browser.import.cancel') return browserImporter.cancel(text(args[1]))
         if (method === 'browser.import.keep') {

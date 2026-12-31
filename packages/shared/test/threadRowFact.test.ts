@@ -1,3 +1,5 @@
+import { translate } from '../src/i18n'
+import type { ThreadStatus } from '../src/chat/threadStatus'
 import { expect, it } from 'vitest'
 import {
   stateIsPullRequest,
@@ -5,7 +7,7 @@ import {
   derivedBranch,
   showsHost,
   rowEmphasis,
-  rowStateWord,
+  rowStateWords,
   rowTitleBright,
   showsStateWord,
   threadRowState,
@@ -69,19 +71,24 @@ it('names a row’s project, or its chat app outside any project, and neither on
 })
 
 it('a row’s icon says state only: unread never draws one, and a blocked or waiting goal is not Needs you', () => {
-  const state = (status: { kind: string } | null, extra: Partial<Parameters<typeof threadRowState>[0]> = {}) =>
-    threadRowState({ status, done: false, ...extra })
+  const state = (
+    status: { kind: ThreadStatus['kind'] } | null,
+    extra: Partial<Parameters<typeof threadRowState>[0]> = {},
+  ) => threadRowState({ status, done: false, ...extra })
   expect(state({ kind: 'finished' })).toBeNull()
   expect(state(null)).toBeNull()
-  for (const kind of ['working', 'goal', 'checks']) expect(state({ kind })).toBe('running')
-  for (const kind of ['approval', 'input', 'turn-limit']) expect(state({ kind })).toBe('needs-you')
-  for (const kind of ['blocked', 'paused', 'stopped']) expect(state({ kind })).toBeNull()
+  for (const kind of ['working', 'goal', 'checks'] as const) expect(state({ kind })).toBe('running')
+  for (const kind of ['approval', 'input', 'turn-limit'] as const) expect(state({ kind })).toBe('needs-you')
+  for (const kind of ['blocked', 'paused', 'stopped'] as const) expect(state({ kind })).toBeNull()
   expect(state({ kind: 'failed' })).toBe('failed')
   expect(state({ kind: 'waiting' })).toBe('held')
   expect(state(null, { waits: { tone: 'need' } })).toBe('needs-you')
-  expect(state(null, { waits: { tone: 'quiet' } })).toBe('running')
+  expect(state(null, { waits: { tone: 'quiet' } })).toBe('held')
   // Only a thread marked done shows the check mark, whatever else is true of it, as only it is listed under Done.
-  for (const status of [null, ...['working', 'failed', 'waiting', 'paused', 'finished'].map((kind) => ({ kind }))])
+  for (const status of [
+    null,
+    ...(['working', 'failed', 'waiting', 'paused', 'finished'] as const).map((kind) => ({ kind })),
+  ])
     expect(state(status, { done: true, waits: { tone: 'need' } })).toBe('done')
   expect(state(null, { pullRequest: { state: 'merged', stage: 'merged' } })).toBeNull()
 })
@@ -107,18 +114,18 @@ it('an open pull request with checks running or failed takes the row’s icon, a
 })
 
 it('rows tell work under way from work that ended', () => {
-  for (const kind of ['working', 'goal', 'checks']) expect(rowEmphasis({ kind })).toBe('ongoing')
-  // Waiting its turn is not done: the softer running colour, never the grey of a finished row.
+  for (const kind of ['working', 'goal', 'checks'] as const) expect(rowEmphasis({ kind })).toBe('ongoing')
+  // Waiting is not done: a bright title, though never the colour of work.
   expect(rowEmphasis({ kind: 'waiting' })).toBe('held')
-  // A usage limit is waited out, and a blocked goal asks nothing.
+  // A usage limit is waited out, and a blocked goal asks nothing but is not over.
   expect(rowEmphasis({ kind: 'limit' })).toBe('held')
-  expect(rowEmphasis({ kind: 'blocked' })).toBe('quiet')
-  for (const kind of ['approval', 'input', 'turn-limit']) expect(rowEmphasis({ kind })).toBe('needs-you')
+  expect(rowEmphasis({ kind: 'blocked' })).toBe('held')
+  for (const kind of ['approval', 'input', 'turn-limit'] as const) expect(rowEmphasis({ kind })).toBe('needs-you')
   expect(rowEmphasis({ kind: 'failed' })).toBe('failed')
-  for (const kind of ['finished', 'stopped', 'paused']) expect(rowEmphasis({ kind })).toBe('quiet')
+  for (const kind of ['finished', 'stopped', 'paused'] as const) expect(rowEmphasis({ kind })).toBe('quiet')
   expect(rowEmphasis(null)).toBe('quiet')
-  // A chat whose threads work is ongoing; one of them needing the person or failing takes that colour.
-  expect(rowEmphasis({ kind: 'waiting' }, { tone: 'quiet' })).toBe('ongoing')
+  // A chat whose threads work only waits itself; one of them needing the person or failing takes that colour.
+  expect(rowEmphasis({ kind: 'waiting' }, { tone: 'quiet' })).toBe('held')
   expect(rowEmphasis({ kind: 'waiting' }, { tone: 'need' })).toBe('needs-you')
   expect(rowEmphasis({ kind: 'waiting' }, { tone: 'bad' })).toBe('failed')
   expect(rowTitleBright('ongoing')).toBe(true)
@@ -126,12 +133,26 @@ it('rows tell work under way from work that ended', () => {
   expect(rowTitleBright('quiet')).toBe(false)
 })
 
-it('a wait for room is said in short on a row', () => {
-  expect(rowStateWord({ short: 'Waiting for memory' })).toBe('Waiting · {2}')
-  expect(rowStateWord({ short: 'Waiting for space on {3}' })).toBe('Waiting · {2}')
-  expect(rowStateWord({ short: 'Waiting for room' })).toBe('Waiting')
-  expect(rowStateWord({ short: 'Paused to free memory' })).toBe('Paused to free memory')
-  expect(rowStateWord({ short: 'Stopped' })).toBe('Stopped')
+it('a row says what a thread waits for, and until when or for how long', () => {
+  const NOW = 10 * 60_000
+  const words = (status: Partial<ThreadStatus>, language: 'en' | 'id' = 'en') =>
+    rowStateWords(
+      { kind: 'waiting', short: '', full: '', ...status },
+      (text, values) => translate(language, text, values),
+      (at) => `T+${(at - NOW) / 60_000}`,
+      NOW,
+    )
+  const limit = { kind: 'limit', short: 'Limit reached' } as const
+  expect(words({ ...limit, until: NOW + 60_000 })).toBe('Limit reached · resumes T+1')
+  expect(words({ ...limit, until: NOW + 60_000 }, 'id')).toBe('Batas tercapai · lanjut T+1')
+  expect(words({ ...limit, until: NOW + 60_000, stops: true })).toBe('Limit reached · resets T+1')
+  expect(words({ ...limit, until: NOW - 1 })).toBe('Limit reached')
+  expect(words({ short: 'Waiting for memory', since: NOW - 3 * 60_000 })).toBe('Waiting for memory · 3m')
+  expect(words({ short: 'Waiting for memory', since: NOW - 20_000 })).toBe('Waiting for memory')
+  expect(words({ short: 'Waiting for space on {3}', values: { 3: 'A drive with a long name' } })).toBe(
+    'Waiting for disk space',
+  )
+  expect(words({ kind: 'stopped', short: 'Stopped' })).toBe('Stopped')
 })
 
 it('names the host on every chat row, as This host only for the lone local one', () => {

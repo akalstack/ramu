@@ -217,7 +217,7 @@ it('names no pull request while it works, and one phrase with one step once it h
   expect(box.textContent).not.toContain('#1')
   seen.invoke.mockResolvedValueOnce('s')
   await press('Fix checks')
-  expect(seen.invoke).toHaveBeenCalledWith('forge.sendFeedback', 't', 'r', 'checks')
+  expect(seen.invoke).toHaveBeenCalledWith('forge.fixChecks', 't', 'r', expect.stringContaining('/1'))
   await press('2 pull requests · 1 needs a fix')
   expect(box.textContent).toContain('#1')
   expect(box.textContent).toContain('#2')

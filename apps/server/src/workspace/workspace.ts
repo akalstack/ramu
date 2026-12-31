@@ -59,6 +59,7 @@ import { loadProjectConfig } from './projectConfig'
 import { skillExportRoot } from './threadFolder'
 import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
+import { restoreWorktrees, type RestoredWorktree } from './worktreeRestore'
 import { statDevice, WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT, type ProjectGroup, type ThreadFolder } from '@ramu/shared/types'
@@ -115,10 +116,11 @@ const PLACE_KEY = 'thread-place:'
 const GROUP_KEY = 'project-group:'
 
 // An asker's thread names the thread of the conversation it is listed beside, which can start after it.
-const CHANNEL = `(SELECT CASE WHEN json_extract(a.value, '$.asksIn') IS NULL THEN a.value
+const CHANNEL = `(SELECT json_patch(CASE WHEN json_extract(a.value, '$.asksIn') IS NULL THEN a.value
       ELSE json_patch(json_remove(a.value, '$.asksIn'), json_object('beside',
         (SELECT json_extract(c.value, '$') FROM app_state c
-          WHERE c.key = 'channel-conversation:' || json_extract(a.value, '$.asksIn')))) END
+          WHERE c.key = 'channel-conversation:' || json_extract(a.value, '$.asksIn')))) END,
+      CASE WHEN EXISTS (SELECT 1 FROM app_state r WHERE r.key = 'read-only-thread:' || t.id) THEN '{"asks":true}' ELSE '{}' END)
     FROM app_state a WHERE a.key = 'channel-thread:' || t.id) AS channel`
 
 const STARTED_FROM = `(SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
@@ -873,6 +875,45 @@ export class Workspace {
     return true
   }
 
+  private missingWorktrees(ctx: string): RepositoryBinding[] {
+    if (!this.workspaceIdOf(ctx)) return []
+    return this.listBindings(ctx).filter(
+      (binding) => binding.mode === 'worktree' && binding.setupState === 'ready' && !existsSync(binding.cwd),
+    )
+  }
+
+  /** Whether a folder of the thread's own worktrees, already made once, is not on disk. */
+  worktreeMissing(taskId: string): boolean {
+    return this.missingWorktrees(taskId).length > 0
+  }
+
+  /**
+   * Makes the missing worktrees of a thread or an isolated workspace again, on their own branches, and says which; an
+   * empty list when none is missing. All of them or none: it throws with the reason in words, having changed nothing.
+   */
+  bringWorktreesBack(ctx: string): Promise<RestoredWorktree[]> {
+    const workspaceId = this.workspaceIdOf(ctx)
+    if (!workspaceId) return Promise.resolve([])
+    return this.allocation.run(`setup:${workspaceId}`, () =>
+      restoreWorktrees(
+        this.missingWorktrees(ctx).map((binding) => ({
+          repoName: binding.repoName,
+          root: this.getRepository(binding.repoId).root,
+          cwd: binding.cwd,
+          branch: binding.taskBranch!,
+        })),
+        {
+          // What Ramu kept of a removed folder is named after a thread that worked in it.
+          names: (
+            this.db.prepare('SELECT id FROM tasks WHERE workspace_id = ?').all(workspaceId) as { id: string }[]
+          ).map((task) => task.id),
+          roots: this.worktreeRoots(),
+          owner: this.owner,
+        },
+      ),
+    )
+  }
+
   workspaceIdOf(ctx: string): string | null {
     return isWorktreeCtx(ctx)
       ? this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).id
@@ -1085,7 +1126,7 @@ export class Workspace {
     force = false,
     revision?: number,
     needsRefinement = false,
-    source: 'ai' | 'provider' = 'ai',
+    source: 'prompt' | 'ai' | 'provider' = 'ai',
   ): Task {
     this.getTask(id)
     const cleaned = cleanLabel(title)
@@ -1118,6 +1159,14 @@ export class Workspace {
           { source: 'prompt' | 'ai' | 'provider' | 'manual' } | undefined
       )?.source ?? 'prompt'
     )
+  }
+
+  /** Puts back the name a thread had before an agent renamed it to `renamed`, and whether that name was automatic. */
+  undoRename(id: string, before: string, source: ReturnType<Workspace['titleSource']>, renamed: string): Task {
+    if (this.getTask(id).title !== renamed) throw new Error('It was renamed again since. Rename it from its menu.')
+    return source === 'manual'
+      ? this.renameTask(id, before)
+      : this.setGeneratedTitle(id, before, true, undefined, false, source)
   }
 
   setPinned(id: string, pinned: boolean): Task {
@@ -1405,7 +1454,8 @@ export class Workspace {
       name: basename(path),
       files: 0,
       bytes: 0,
-      trashDays: this.trash.keepDays(),
+      // The computer's own trash keeps it until the person empties it.
+      trashDays: this.trash.system ? 0 : this.trash.keepDays(),
     }
     if (!(await pathExists(path))) return driveAway(path) ? { ...folder, state: 'kept', kept: 'away' } : null
     if (!inRamuFolder(path)) return { ...folder, state: 'kept', kept: 'place' }
@@ -1550,6 +1600,8 @@ export class Workspace {
     choice?: BranchChoice,
     baseBranch?: string,
     checkout?: CreateTaskInput['checkout'],
+    /** Branches to start from by repository, before `baseBranch`. */
+    bases?: ReadonlyMap<string, string>,
   ): Promise<WorktreePlanEntry[]> {
     if (choice && (!validBranchName(choice.name) || choice.name.length > 160))
       throw new Error('Invalid Git branch name')
@@ -1577,11 +1629,12 @@ export class Workspace {
       // A full local ref (refs/heads/…) is another thread's branch here, which may not be pushed; a repository of the
       // project without it starts from its current branch. With no base named, the remote's default branch is fetched
       // first, so the thread does not start from a stale or unrelated checkout.
-      const base = !baseBranch
+      const from = bases?.get(repoId) ?? baseBranch
+      const base = !from
         ? await gitCli.freshDefaultBranch(repo.root)
-        : baseBranch.startsWith('refs/heads/')
-          ? await gitCli.localBranch(repo.root, baseBranch)
-          : await gitCli.fetchedBranch(repo.root, baseBranch)
+        : from.startsWith('refs/heads/')
+          ? await gitCli.localBranch(repo.root, from)
+          : await gitCli.fetchedBranch(repo.root, from)
       const baseOid = base?.oid ?? (await gitCli.headOid(repo.root))
       const baseRef = base?.ref ?? (await gitCli.currentBranch(repo.root)) ?? baseOid
       if (!baseRef || !baseOid) throw new Error(`${repo.name} has no commits to branch from`)
@@ -1709,6 +1762,11 @@ export class Workspace {
     input: CreateTaskInput,
     plan?: WorktreePlanEntry[],
     prepareName?: () => Promise<BranchChoice>,
+    /**
+     * When the workspace to share has a missing folder that cannot be brought back, start in a new worktree from its
+     * branch instead of refusing. The caller then sets the new one up: the task's workspace is not the one asked for.
+     */
+    elseNewWorktree = false,
   ): Promise<Task> {
     const fingerprint = JSON.stringify(input)
     if (input.requestId) {
@@ -1728,9 +1786,20 @@ export class Workspace {
     }
     // Slow inference stays outside the global allocation lock. Allocation rechecks idempotency.
     const promise = (async () => {
+      let bases: Map<string, string> | undefined
+      let place = input
+      if (input.workspaceId && this.worktreeMissing(`${WORKTREE_PREFIX}${input.workspaceId}`))
+        try {
+          await this.bringWorktreesBack(`${WORKTREE_PREFIX}${input.workspaceId}`)
+        } catch (error) {
+          if (!elseNewWorktree) throw error
+          bases = await this.branchesOf(input.workspaceId)
+          place = { ...input, workspaceId: undefined }
+        }
       const choice =
-        input.mode === 'worktree' && !input.workspaceId ? (input.branchChoice ?? (await prepareName?.())) : undefined
-      const allocate = () => this.allocation.run('create', () => this.allocateTask(input, plan, choice))
+        place.mode === 'worktree' && !place.workspaceId ? (place.branchChoice ?? (await prepareName?.())) : undefined
+      const allocate = () =>
+        this.allocation.run('create', () => this.allocateTask(place, fingerprint, plan, choice, bases))
       try {
         return await allocate()
       } catch (error) {
@@ -1746,6 +1815,18 @@ export class Workspace {
       void promise.finally(() => this.preparingNames.delete(key)).catch(() => {})
     }
     return promise
+  }
+
+  /** Where a new worktree can start from each branch of an isolated workspace: those still in their repository. */
+  private async branchesOf(workspaceId: string): Promise<Map<string, string>> {
+    const branches = new Map<string, string>()
+    for (const { repoId, taskBranch } of this.listBindings(`${WORKTREE_PREFIX}${workspaceId}`)) {
+      const { root } = this.getRepository(repoId)
+      if (!taskBranch) continue
+      if (await gitCli.branchExists(root, taskBranch)) branches.set(repoId, `refs/heads/${taskBranch}`)
+      else if (await gitCli.fetchedBranch(root, taskBranch).catch(() => null)) branches.set(repoId, taskBranch)
+    }
+    return branches
   }
 
   /** A worktree on an existing branch: the local one when it is there, otherwise created from the fetched remote head. */
@@ -1783,9 +1864,14 @@ export class Workspace {
     }
   }
 
-  private async allocateTask(input: CreateTaskInput, plan?: WorktreePlanEntry[], choice?: BranchChoice): Promise<Task> {
+  private async allocateTask(
+    input: CreateTaskInput,
+    fingerprint: string,
+    plan?: WorktreePlanEntry[],
+    choice?: BranchChoice,
+    bases?: ReadonlyMap<string, string>,
+  ): Promise<Task> {
     const requestKey = input.requestId ? `task-request:${input.requestId}` : null
-    const fingerprint = JSON.stringify(input)
     if (requestKey) {
       const previous = this.getAppState<{ taskId: string; fingerprint: string } | null>(requestKey, null)
       if (previous) {
@@ -1828,6 +1914,7 @@ export class Workspace {
         choice,
         input.baseBranch,
         input.checkout,
+        bases,
       )
       if (expected) {
         if (expected.length !== repos.length || !repos.every((r) => expected.some((p) => p.repoId === r.id)))

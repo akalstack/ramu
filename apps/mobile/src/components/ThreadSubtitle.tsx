@@ -1,13 +1,14 @@
 import type { ComponentProps } from 'react'
 import { View } from 'react-native'
-import { Monitor } from '../icons'
+import { Clock, Monitor } from '../icons'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
+import { rowEmphasis, rowStateWords } from '@ramu/shared/chat/threadRowFact'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { projectNamesHost } from '@ramu/shared/workspace/projectPlace'
 import { useSay } from '../i18n'
+import { momentText } from '../runtime/momentText'
 import { useStoreFields } from '../runtime/store'
 import { STANDALONE, type Chat, type Computer } from '../runtime/types'
 import { useTheme } from '../theme'
@@ -64,11 +65,10 @@ export function ThreadSubtitle({
   const headerKind = headerStatus ? statusKind(headerStatus) : null
   const headerEmphasis = rowEmphasis(headerStatus, headerWaits)
   const headerTone = (
-    { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
+    { ongoing: 'accent', held: 'text2', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
   )[headerEmphasis]
   const waits = headerWaits && tr(headerWaits.text, headerWaits.values)
-  const state =
-    headerStatus && headerKind && headerKind !== 'running' && tr(rowStateWord(headerStatus), headerStatus.values)
+  const state = headerStatus && headerKind && headerKind !== 'running' && rowStateWords(headerStatus, tr, momentText)
   // A project waiting on its threads says so with the button's count, never twice.
   const stands: FittingPart[] =
     inChat && waits
@@ -76,13 +76,12 @@ export function ThreadSubtitle({
       : waits
         ? [
             {
-              mark: (
-                <StatusGlyph
-                  status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'running'}
-                  size={11}
-                  label={null}
-                />
-              ),
+              mark:
+                headerWaits.tone === 'quiet' ? (
+                  <Clock size={11} color={c.text2} />
+                ) : (
+                  <StatusGlyph status={headerWaits.tone === 'need' ? 'needs-you' : 'failed'} size={11} label={null} />
+                ),
               markWidth: 11,
               word: `${waits} ·`,
               tone: headerTone,
@@ -92,11 +91,15 @@ export function ThreadSubtitle({
         : state
           ? [
               {
-                mark: <StatusGlyph status={headerKind!} held={headerEmphasis === 'held'} size={11} label={null} />,
+                mark:
+                  headerEmphasis === 'held' ? (
+                    <Clock size={11} color={c.text2} />
+                  ) : (
+                    <StatusGlyph status={headerKind!} size={11} label={null} />
+                  ),
                 markWidth: 11,
                 word: `${state} ·`,
                 tone: headerTone,
-                opacity: headerEmphasis === 'held' ? 0.7 : undefined,
                 rank: 0,
               },
             ]

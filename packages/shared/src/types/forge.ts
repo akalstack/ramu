@@ -340,6 +340,11 @@ export interface RepositoryPullRequests extends PullRequestList {
    * account that found them.
    */
   outside?: boolean
+  /**
+   * With `outside`: the project here that does hold the repository, whose own account cannot read its pull requests now.
+   * Absent from older hosts.
+   */
+  heldBy?: string
   /** Still being read: its rows are the ones kept from the last read, or none yet. */
   reading?: boolean
 }
@@ -529,6 +534,8 @@ export interface MissingReview {
   from: string[]
   /** The service says the branch's rules require it. Absent when a reviewer only has not answered. */
   required?: true
+  /** The service was asked and wants no approval. Absent when its rules could not be read, and from older hosts. */
+  optional?: true
   /** Why this account cannot merge without it, as a sentence; absent when it can. */
   refused?: string
   base: string

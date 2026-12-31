@@ -265,6 +265,7 @@ export function BulkModelSheet({
           viewOnly,
           archived: chat.status === 'archived',
           hasTarget: started,
+          asks: chat.channel?.asks,
           state: chat.executionState ?? chat.status,
           current: started ? toBulkModelChoice(current) : null,
           choice: toBulkModelChoice(choice),
@@ -856,6 +857,7 @@ export function BulkModelSheet({
             else setRowTargets((current) => new Map(current).set(editingRow.key, withPick(editingRow.current, next)))
           }}
           logins
+          asks={editingRow?.chat.channel?.asks}
           access={false}
           open
           onClose={() => setEditing(null)}

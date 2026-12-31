@@ -489,11 +489,7 @@ export class SessionRecorder {
                   )
                   .get(id, event.turnId)
               : event.kind === 'agent'
-                ? this.writes
-                    .read(
-                      "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.agentId') = ? LIMIT 1",
-                    )
-                    .get(id, event.agentId)
+                ? this.writes.card(id, event.agentId)
                 : this.messageRow(id, (event as { messageId: string }).messageId, replacesMessageId)
       ) as { seq: number; event?: string } | undefined
       const previous = this.found(id, row)

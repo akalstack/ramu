@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_THEME, cardSurface, checkTheme, contrastRatio, parseTheme, type ThemeRole } from '../src/theme'
+import { mixColors } from '../src/color'
+import { rowMarkColors } from '../src/colorRoles'
 import { mobilePalette } from '../src/themeMobile'
 import { THEME_PRESETS, themePreset } from '../src/themePresets'
 
@@ -70,5 +72,33 @@ describe('built-in themes', () => {
       for (const scheme of ['light', 'dark'] as const)
         for (const [key, value] of Object.entries(mobilePalette(theme[scheme])))
           expect(value, `${theme.id} ${scheme} ${key}`).toBeTruthy()
+  })
+
+  it('keeps a row’s pull request mark readable on every row fill, and quieter the better its state', () => {
+    // How far a colour is from grey: what makes a small mark stand out beside grey text.
+    const strength = (hex: string) => {
+      const parts = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+      return Math.max(...parts) - Math.min(...parts)
+    }
+    const washed = structuredClone(DEFAULT_THEME.dark)
+    Object.assign(washed.colors, { ok: '#24402f', warn: '#4a3a1c', bad: '#5a2a28' })
+    for (const variant of [DEFAULT_THEME, ...THEME_PRESETS]
+      .flatMap((theme) => [theme.light, theme.dark])
+      .concat(washed)) {
+      const { colors: c, overlay } = variant
+      const marks = rowMarkColors(variant)
+      for (const fill of [0, 0.075, 0.1, 0.13])
+        for (const surface of [c.window, c.canvas])
+          for (const mark of Object.values(marks))
+            expect(
+              contrastRatio(mark, mixColors(surface, overlay === 'white' ? '#ffffff' : '#111118', fill)),
+              `${mark} on ${surface} at ${fill}`,
+            ).toBeGreaterThanOrEqual(3)
+    }
+    for (const variant of [DEFAULT_THEME.light, DEFAULT_THEME.dark]) {
+      const marks = rowMarkColors(variant)
+      expect(strength(marks.ok)).toBeLessThan(strength(marks.need))
+      expect(strength(marks.need)).toBeLessThan(strength(marks.bad))
+    }
   })
 })

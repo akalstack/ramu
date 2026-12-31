@@ -161,6 +161,7 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
     providerOverrides: {},
     defaultProfileId: 'default',
   }
+  const makeDefault = (id: string) => changeHost({ ...draft, agentBrowser: { ...browser, defaultProfileId: id } })
   const profileOptions = (
     catalog?.profiles ?? [
       { id: 'default', name: 'Default', builtin: true },
@@ -276,7 +277,7 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
             value={browser.defaultProfileId}
             disabled={busy}
             options={profileOptions}
-            onChange={(value) => changeHost({ ...draft, agentBrowser: { ...browser, defaultProfileId: value } })}
+            onChange={makeDefault}
           />
         </SettingsRow>
         {providers.map(([provider, name]) => (
@@ -328,6 +329,8 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
           hostId={selectedHost}
           catalog={catalog}
           refresh={refreshProfiles}
+          newTabs={browser.defaultProfileId}
+          onDefault={makeDefault}
           onRemoved={(id) => {
             const current = draftRef.current
             if (current.agentBrowser?.defaultProfileId === id)
@@ -340,6 +343,8 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
         readOnly={viewOnly}
         hostId={selectedHost}
         refreshed={refreshProfiles}
+        newTabs={browser.defaultProfileId}
+        onDefault={hosted ? makeDefault : undefined}
         onRemoved={(id) => {
           const current = draftRef.current
           if (current.agentBrowser?.defaultProfileId === id)

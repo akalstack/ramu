@@ -55,7 +55,7 @@ To bring over skills, use **Customize → Skills → Add → From Hermes or Open
 
 **Skill learning** (**Settings → Memory and learning**) decides whether agents save skills on their own: **Off**, **Ask me first** or **Save automatically** (default). It covers skills only; notes follow **Shared memory**.
 
-Before an agent finishes a task, it saves what it learned about doing that kind of task, in the same turn and without another model run. Often there is nothing to save. When there is, it works in this order:
+Before an agent finishes a task, it saves what it learned about doing that kind of task, in the same turn and without another model run. In a long thread it does so after each piece of work. It saves only when you corrected how this kind of task is done, when something failed or had to be looked up and it found what works, or when a skill it followed was wrong or incomplete. Often there is nothing to save. When there is, it works in this order:
 
 1. It corrects a skill it followed, where a step was wrong, outdated or missing.
 2. Otherwise it improves another learned skill that covers the same kind of task, after reading it.
@@ -67,7 +67,9 @@ A skill is a procedure of several steps that worked in the thread and will recur
 - **Ask me first** saves nothing by itself. A card under the turn, such as **Ramu can save 1 new skill**, waits for **Apply** or **Dismiss**. It is also listed under **Decide** in [Needs you](needs-you.md#needs-you), on the desktop and the phone.
 - **Off** saves nothing, and agents aren't told to.
 
-Agents never change a skill you wrote, an installed skill or a pinned one. A thread saves at most one new skill a day and makes at most three corrections; all threads together save at most ten times a day. One change per skill waits for you at a time.
+Agents never change a skill you wrote, an installed skill or a pinned one. A thread saves at most one new skill and makes at most three corrections a day; all threads together save at most ten times a day. One change per skill waits for you at a time.
+
+When something failed at least twice in a turn and then worked, or a step failed after the agent loaded a learned skill, Ramu reminds it once in that turn to consider saving what it found. The reminder takes no turn of its own and shows no message. Cursor agents, and agents that have to stop to take a message, get none.
 
 Each turn that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
 

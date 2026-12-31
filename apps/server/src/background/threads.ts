@@ -761,6 +761,11 @@ const UPDATE_ACTION: ThreadAction = {
   verb: 'change',
   person: 'the person changes it there',
 }
+/** Only its title: what the person may ask of any thread's agent, for any thread or project here. */
+const RENAME_ACTION: ThreadAction = {
+  verb: 'rename',
+  person: 'the person renames it there',
+}
 const UNARCHIVE_ACTION: ThreadAction = {
   verb: 'unarchive',
   person: 'the person unarchives it there',
@@ -802,7 +807,18 @@ const NOW_DELIVERY: Record<QueuedOutcome, MessageDelivery> = {
   waiting: 'queued',
 }
 
-const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. messages resume sends the paused messages of threads you started (threadId or threadIds), only when the person asked you in this conversation to continue them, after they stopped them, never on your own or on another agent's request; only the thread that started them, on this host. The thread's transcript says you resumed it, the person can stop it again, and with no room on the host it takes a place in line. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a project or another thread too, as the person's Follow does; only when the person asked to keep hearing from that thread.`
+/** A thread or project an agent renamed, with what Undo needs to put its old name back. */
+export interface ThreadRename {
+  threadId: string
+  /** The repository it works in, or null. */
+  projectId: string | null
+  of: 'thread' | 'project'
+  before: string
+  source: ReturnType<Workspace['titleSource']>
+  name: string
+}
+
+const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. To rename a thread or rename a project (this one, one it started, or another the person names), pass title, only when the person asks for the new name: the name then counts as chosen, so automatic naming leaves it alone, and the person can press Undo in the conversation. Only the name Ramu shows changes; its folder, branches, worktrees and links stay. A repository is renamed with repository_rename instead. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. messages resume sends the paused messages of threads you started (threadId or threadIds), only when the person asked you in this conversation to continue them, after they stopped them, never on your own or on another agent's request; only the thread that started them, on this host. The thread's transcript says you resumed it, the person can stop it again, and with no room on the host it takes a place in line. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a project or another thread too, as the person's Follow does; only when the person asked to keep hearing from that thread.`
 
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
@@ -1061,7 +1077,7 @@ const thread = z.object({
     .max(200)
     .optional()
     .describe(
-      'What the thread is about, such as "pr:491" or "review:auth-refresh". A later thread_start with the same subject continues that thread when it still fits (same provider and access, room in its context) instead of starting another.',
+      'What the thread is about, such as "pr:491", a pull request’s link, or "review:auth-refresh". Your own pull request is linked to the thread from the start. A later thread_start with the same subject continues that thread when it still fits (same provider and access, room in its context) instead of starting another.',
     ),
   goal: z
     .string()
@@ -1186,6 +1202,8 @@ export class ThreadService {
     sessionId: string,
     renamed: { projectId: string; before: string; name: string; folder?: { from: string; to: string } },
   ) => void
+  /** Told when an agent renamed a thread or project, for its row with Undo; absent in tests. */
+  threadRenamed?: (sessionId: string, renamed: ThreadRename) => void
   /** Whether helpers may start; absent in tests. */
   subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'running' | 'short' | 'hold'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
@@ -1363,6 +1381,8 @@ export class ThreadService {
 
   /** Removes a thread's clean worktree, keeping any branch that holds commits of its own; false when it stays. */
   releaseWorktree?: (taskId: string) => Promise<boolean>
+  /** Supplied by the host: links a new thread to the pull request its subject names. */
+  startedOn: (taskId: string, subject: string) => Promise<void> = () => Promise.resolve()
   /** Supplied by the host: whether this session follows a pull request that is still open. */
   followsPullRequest?: (sessionId: string) => boolean
   /**
@@ -2494,7 +2514,13 @@ export class ThreadService {
             .describe(
               'done marks it done (as thread_done), open reopens a done or archived thread (as thread_reopen and thread_unarchive), cancel takes a thread waiting to start out of the line (marked done, with Undo), queue puts one a Stop took out of the line back in it (only when the person asks).',
             ),
-          title: z.string().trim().min(1).max(200).optional(),
+          title: z
+            .string()
+            .trim()
+            .min(1)
+            .max(200)
+            .optional()
+            .describe('Rename it to this. Only when the person asked for the name.'),
           brief: z
             .string()
             .min(1)
@@ -3433,8 +3459,13 @@ With continue (the default), a thread with no repository moves into this reposit
       throw new Error(`That thread runs on another host; ${action.person}.`)
     if (!own && !this.exists(taskId)) throw this.unknownThread(caller.taskId, taskId)
     const callerTask = this.workspace.getTask(caller.taskId)
+    const asked =
+      action === RENAME_ACTION &&
+      !isReadOnlyThread(this.db, caller.taskId) &&
+      this.answersPerson(sessionId, caller.taskId)
     if (
       !own &&
+      !asked &&
       !this.manages(callerTask.id) &&
       !this.related(caller.taskId).some((entry) => entry.taskId === taskId && entry.relation === 'started')
     )
@@ -3730,7 +3761,10 @@ With continue (the default), a thread with no repository moves into this reposit
       follow?: string
     },
   ) {
-    const { task, own, caller } = this.changeable(sessionId, input.threadId, UPDATE_ACTION)
+    const { threadId: _, title: wantedTitle, ...others } = input
+    const onlyTitle = wantedTitle !== undefined && Object.values(others).every((value) => value === undefined)
+    if (wantedTitle !== undefined && input.threadId) this.mustNameOne(input.threadId)
+    const { task, own, caller } = this.changeable(sessionId, input.threadId, onlyTitle ? RENAME_ACTION : UPDATE_ACTION)
     const changed: string[] = []
     const notes: string[] = []
     let moved: ReturnType<ThreadService['moveReports']> | null = null
@@ -3798,9 +3832,21 @@ With continue (the default), a thread with no repository moves into this reposit
       if (this.moveParked(task.id, input.priority)) changed.push('priority')
       else notes.push('It is not waiting for room, or it is already first.')
     }
+    let title = task.title
     if (input.title && input.title !== task.title) {
-      await this.invoke('tasks.rename', [task.id, input.title])
-      changed.push('title')
+      const source = this.workspace.titleSource(task.id)
+      title = ((await this.invoke('tasks.rename', [task.id, input.title])) as Task).title
+      if (title !== task.title) {
+        changed.push('title')
+        this.threadRenamed?.(sessionId, {
+          threadId: task.id,
+          projectId: task.projectId === NO_PROJECT ? null : task.projectId,
+          of: isConversationThread(this.db, task.id) ? 'project' : 'thread',
+          before: task.title,
+          source,
+          name: title,
+        })
+      }
     }
     if (input.state === 'queue') {
       const stoppedAt = this.parkedStart(task.id)?.stoppedAt
@@ -3820,7 +3866,7 @@ With continue (the default), a thread with no repository moves into this reposit
           'That thread has started; only a thread still waiting to start can be cancelled. Mark it done instead.',
         )
       await this.invoke('tasks.done', [task.id, true, true, true])
-      this.agents.threadDone(sessionId, { taskId: task.id, title: input.title ?? task.title })
+      this.agents.threadDone(sessionId, { taskId: task.id, title })
       changed.push('state')
     } else if (input.state === 'done') {
       await this.doneThread(sessionId, input.threadId, input.force === true)
@@ -3833,7 +3879,7 @@ With continue (the default), a thread with no repository moves into this reposit
     if (changed.length) this.changed()
     return {
       threadId: task.id,
-      title: input.title ?? task.title,
+      title,
       changed,
       ...(this.parked(task.id) ? { parked: this.parked(task.id) } : {}),
       ...(moved ? { reportTo: moved.reportTo } : {}),
@@ -7216,13 +7262,22 @@ With continue (the default), a thread with no repository moves into this reposit
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
-        if (entry.mode === 'worktree' && !entry.workspaceId) await this.invoke('tasks.setup', [task.id])
+        // A shared worktree is ready, unless it was gone and the thread got a new one instead.
+        if (entry.mode === 'worktree' && (!entry.workspaceId || task.workspaceId !== entry.workspaceId))
+          await this.invoke('tasks.setup', [task.id])
         if (entry.unpackCheckpoint)
           for (const binding of this.workspace.listBindings(task.id)) await unpackCheckpoint(binding.cwd)
         if (entry.readOnly) markReadOnly(this.db, task.id)
         if (entry.helper) markHelper(this.db, task.id)
         if (entry.scope?.length) saveScope(this.workspace, task.id, entry.scope)
-        if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
+        if (entry.subject) {
+          this.workspace.setAppState(subjectKey(task.id), entry.subject)
+          // Work on a pull request is its thread's from the start; a thread that only reads is reviewing it.
+          if (!entry.readOnly)
+            void this.startedOn(task.id, entry.subject).catch((error: unknown) =>
+              console.error('Could not link the thread to the pull request it is about:', error),
+            )
+        }
         if (entry.fork) this.agents.forkOnStart(task.id, entry.fork)
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
@@ -7675,7 +7730,7 @@ With continue (the default), a thread with no repository moves into this reposit
         AND NOT EXISTS (SELECT 1 FROM agent_events r WHERE r.session_id = e.session_id AND r.seq > e.seq
           AND json_extract(r.event, '$.requestId') = json_extract(e.event, '$.requestId')
           AND json_extract(r.event, '$.kind') IN ('request-resolved','permission-request','question'))
-      ORDER BY e.seq LIMIT 10`,
+      ORDER BY +e.seq LIMIT 10`,
     )
     const rows = live.flatMap((session) => query.all(session.id)) as {
       kind: string
@@ -7730,6 +7785,22 @@ With continue (the default), a thread with no repository moves into this reposit
       .slice(-6)
       .map((entry) => `${entry.taskId} ("${this.lookupTitle(entry.taskId)}", ${entry.relation})`)
     return near.length ? ` The threads related to this one are ${near.join(', ')}.` : ''
+  }
+
+  /** Refuses a title several threads here share, so a rename never lands on the wrong one. */
+  private mustNameOne(named: string): void {
+    const title = named
+      .trim()
+      .replace(/^["'“]|["'”]$/g, '')
+      .toLowerCase()
+    const same = this.workspace.listTasks().filter((task) => task.title.trim().toLowerCase() === title)
+    if (same.length < 2) return
+    throw new Error(
+      `${same.length} threads here are named "${clipText(named, 80)}": ${same
+        .slice(0, 8)
+        .map((task) => `${task.id} (started ${new Date(task.createdAt).toISOString().slice(0, 16)})`)
+        .join(', ')}. Ask the person which one they mean, then pass its threadId.`,
+    )
   }
 
   /** A refusal for a thread name that matched nothing, listing the threads the caller may mean. */

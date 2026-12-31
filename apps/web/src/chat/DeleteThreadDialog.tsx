@@ -185,7 +185,7 @@ export function DeleteThreadDialog({
       )}
       {!!commands.length && (
         <>
-          <ul className={`my-2 max-h-48 overflow-auto space-y-1 ${SCROLL_IN_MARGIN}`}>
+          <ul className={`my-2 max-h-48 overflow-y-auto space-y-1 ${SCROLL_IN_MARGIN}`}>
             {commands.map((command) => (
               <li key={command.id}>
                 <code className="break-all text-caption">{command.command}</code>

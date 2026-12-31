@@ -4,6 +4,7 @@ import { pullRequestAsksPerson } from '@ramu/shared/pullRequests'
 import { goalClosed, goalContinues } from '@ramu/shared/chat/goalHold'
 import type { CpuCause, LowMemory } from './resources'
 import type { LowDisk } from './storage'
+import { signInId, type HostPairAsk, type HostSignIn } from '@ramu/shared/hostAsks'
 
 // Shared desktop/mobile Needs you: what needs a decision or answer from the person.
 // Keep derivation independent of rendering and apply host scope before limits or counts.
@@ -156,6 +157,10 @@ export function buildNeedsYou(input: {
   lowDisk?: NeedsYouLowDisk[]
   /** Hosts the Ramu account signed out. */
   accountEnded?: NeedsYouAccountEnded[]
+  /** Chat apps and logins signed out on a host. */
+  signIns?: NeedsYouSignIn[]
+  /** Devices and hosts waiting to be let in. */
+  pairAsks?: NeedsYouPairAsk[]
   /** Hosts whose processor stays busy, with the thread using the most of it. */
   overloaded?: NeedsYouOverload[]
   /**
@@ -193,8 +198,18 @@ export function buildNeedsYou(input: {
     )
     .sort(newestFirst)
   const failureSeen = input.failureSeen ?? (() => false)
+  const reachable = (entry: { computerId: string }) => inScope(entry.computerId) && online(entry.computerId)
+  const signIns = (input.signIns ?? []).filter(reachable)
+  const pairAsks = (input.pairAsks ?? []).filter(reachable)
+  // A thread that stopped only because its login is signed out is part of that sign-in's row.
+  const stoppedBySignIn = new Set(
+    signIns.flatMap(({ computerId, signIn }) =>
+      signIn.kind === 'provider' ? signIn.threads.map((taskId) => `${computerId}:${taskId}`) : [],
+    ),
+  )
   const failedOf = (chats: NeedsYouChat[]) =>
     chats
+      .filter((chat) => !stoppedBySignIn.has(`${chat.computerId}:${chat.taskId}`))
       .filter((chat) => chat.status === 'failed' && !needsInput(chat) && !helpersRunning(chat) && !failureSeen(chat))
       .sort(newestFirst)
   const failed = failedOf(live)
@@ -249,6 +264,8 @@ export function buildNeedsYou(input: {
     lowMemory: [] as NeedsYouLowMemory[],
     lowDisk: [] as NeedsYouLowDisk[],
     accountEnded: [] as NeedsYouAccountEnded[],
+    signIns: [] as NeedsYouSignIn[],
+    pairAsks: [] as NeedsYouPairAsk[],
     overloaded: [] as NeedsYouOverload[],
   }
   return {
@@ -258,6 +275,8 @@ export function buildNeedsYou(input: {
     lowMemory,
     lowDisk,
     accountEnded,
+    signIns,
+    pairAsks,
     overloaded,
     running,
     learningReviews,
@@ -272,7 +291,14 @@ export function buildNeedsYou(input: {
      * What the badge counts: each thread that needs you once, whatever the reasons (waiting, a failure not yet looked
      * at, a pull request), and each host alert.
      */
-    needsYou: rowThreads.size + lowMemory.length + lowDisk.length + accountEnded.length + overloaded.length,
+    needsYou:
+      rowThreads.size +
+      lowMemory.length +
+      lowDisk.length +
+      accountEnded.length +
+      signIns.length +
+      pairAsks.length +
+      overloaded.length,
     empty:
       !waiting.length &&
       !failed.length &&
@@ -280,6 +306,8 @@ export function buildNeedsYou(input: {
       !lowMemory.length &&
       !lowDisk.length &&
       !accountEnded.length &&
+      !signIns.length &&
+      !pairAsks.length &&
       !overloaded.length &&
       !running.length &&
       !learningReviews.length &&
@@ -309,6 +337,16 @@ export interface NeedsYouAccountEnded {
   byCopy?: boolean
 }
 
+export interface NeedsYouSignIn {
+  computerId: string
+  signIn: HostSignIn
+}
+
+export interface NeedsYouPairAsk {
+  computerId: string
+  ask: HostPairAsk
+}
+
 /** A host whose processor stays busy; `title` names the thread that keeps it busy, when one does, as the device knows it. */
 export interface NeedsYouOverload {
   computerId: string
@@ -324,14 +362,29 @@ export type BriefRow = (
   | { kind: 'low-memory'; memory: NeedsYouLowMemory }
   | { kind: 'low-disk'; disk: NeedsYouLowDisk }
   | { kind: 'account-ended'; account: NeedsYouAccountEnded }
+  | { kind: 'sign-in'; at: NeedsYouSignIn }
+  | { kind: 'pair-ask'; at: NeedsYouPairAsk }
   | { kind: 'overloaded'; busy: NeedsYouOverload }
 ) & { more?: number; rest?: ThreadBriefRow[] }
 
-/** A row about a host rather than a thread: low memory, a low disk, a busy processor or an ended sign-in. */
-export type HostBriefRow = Extract<BriefRow, { kind: 'low-memory' | 'low-disk' | 'account-ended' | 'overloaded' }>
+const HOST_ROWS = ['low-memory', 'low-disk', 'account-ended', 'sign-in', 'pair-ask', 'overloaded'] as const
+/**
+ * A row about a host rather than a thread: low memory, a low disk, a busy processor, an ended sign-in or a device that
+ * wants to connect.
+ */
+export type HostBriefRow = Extract<BriefRow, { kind: (typeof HOST_ROWS)[number] }>
 export type ThreadBriefRow = Exclude<BriefRow, HostBriefRow>
-export const isHostRow = (row: BriefRow): row is HostBriefRow =>
-  row.kind === 'low-memory' || row.kind === 'low-disk' || row.kind === 'account-ended' || row.kind === 'overloaded'
+export const isHostRow = (row: BriefRow): row is HostBriefRow => (HOST_ROWS as readonly string[]).includes(row.kind)
+
+/** What tells rows of one kind on one host apart: the thread, the app or login, or the request. */
+export const briefRowSubject = (row: BriefRow): string =>
+  row.kind === 'sign-in'
+    ? signInId(row.at.signIn)
+    : row.kind === 'pair-ask'
+      ? row.at.ask.id
+      : isHostRow(row)
+        ? ''
+        : row.chat.taskId
 
 /** The thread a Brief row is about, so one thread takes one row. */
 const briefThread = (row: BriefRow): string | null =>
@@ -344,7 +397,14 @@ export const BRIEF_ROWS = 5
 export const blockerRank = (kind: NeedsYouBlockerKind) =>
   kind === 'question' ? 0 : kind === 'approval' || kind === 'connector' ? 1 : 3
 const briefRank = (row: BriefRow) =>
-  row.kind === 'blocker' ? blockerRank(row.blocker.kind) : row.kind === 'failure' || row.kind === 'pull-request' ? 2 : 4
+  row.kind === 'blocker'
+    ? blockerRank(row.blocker.kind)
+    : // A device waits on the other screen and its request lapses in minutes; a sign-in stops everything that uses it.
+      row.kind === 'pair-ask' || row.kind === 'sign-in'
+      ? 1
+      : row.kind === 'failure' || row.kind === 'pull-request'
+        ? 2
+        : 4
 
 /**
  * What needs the person now: questions, then approvals, then failures and pull requests, then limits and paused goals,
@@ -352,7 +412,7 @@ const briefRank = (row: BriefRow) =>
  */
 export function briefRows(
   model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'> &
-    Partial<Pick<NeedsYouModel, 'lowDisk' | 'accountEnded' | 'overloaded'>>,
+    Partial<Pick<NeedsYouModel, 'lowDisk' | 'accountEnded' | 'signIns' | 'pairAsks' | 'overloaded'>>,
 ): BriefRow[] {
   const rows: BriefRow[] = [
     ...model.waiting.flatMap((chat): BriefRow[] => {
@@ -361,6 +421,8 @@ export function briefRows(
     }),
     ...model.failed.map((chat): BriefRow => ({ kind: 'failure', chat })),
     ...model.pullRequests.map((chat): BriefRow => ({ kind: 'pull-request', chat })),
+    ...(model.pairAsks ?? []).map((at): BriefRow => ({ kind: 'pair-ask', at })),
+    ...(model.signIns ?? []).map((at): BriefRow => ({ kind: 'sign-in', at })),
     ...model.lowMemory.map((memory): BriefRow => ({ kind: 'low-memory', memory })),
     ...(model.lowDisk ?? []).map((disk): BriefRow => ({ kind: 'low-disk', disk })),
     ...(model.accountEnded ?? []).map((account): BriefRow => ({ kind: 'account-ended', account })),
@@ -399,6 +461,7 @@ export type BriefMark =
   | 'memory'
   | 'disk'
   | 'account'
+  | 'device'
   | 'processor'
 
 export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone } {
@@ -415,6 +478,10 @@ export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone 
       return { mark: 'disk', tone: row.disk.low.critical ? 'bad' : 'warn' }
     case 'account-ended':
       return { mark: 'account', tone: 'warn' }
+    case 'sign-in':
+      return { mark: 'connector', tone: 'warn' }
+    case 'pair-ask':
+      return { mark: 'device', tone: 'warn' }
     case 'overloaded':
       return { mark: 'processor', tone: 'warn' }
     case 'blocker':
@@ -436,9 +503,11 @@ export const briefRowHost = (row: BriefRow) =>
       ? row.disk.computerId
       : row.kind === 'account-ended'
         ? row.account.computerId
-        : row.kind === 'overloaded'
-          ? row.busy.computerId
-          : row.chat.computerId
+        : row.kind === 'sign-in' || row.kind === 'pair-ask'
+          ? row.at.computerId
+          : row.kind === 'overloaded'
+            ? row.busy.computerId
+            : row.chat.computerId
 
 /** Threads finished since the last visit, for the Brief's one summary line. */
 export const finishedSince = (model: Pick<NeedsYouModel, 'completed'>, visit: number) =>

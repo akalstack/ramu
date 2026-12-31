@@ -96,7 +96,7 @@ export function SkillFiles({
   return (
     <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(150px,200px)_minmax(0,1fr)]">
       <ul
-        className="m-0 flex max-h-80 list-none flex-col gap-0.5 overflow-auto rounded-(--radius-s) bg-fill p-1"
+        className="m-0 flex max-h-80 list-none flex-col gap-0.5 overflow-y-auto rounded-(--radius-s) bg-fill p-1"
         aria-label={t('Files')}
       >
         {row(skillFile)}

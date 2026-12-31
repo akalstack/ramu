@@ -22,10 +22,11 @@ import type {
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
-import { commitBranchInfo, currentBranch, git, headOid } from '../workspace/git'
+import { commitBranchInfo, currentBranch, git, headOid, publishedBranch, pushedBranches } from '../workspace/git'
 import {
   commitChecks,
   commitChecksFeedback,
+  listPullRequests,
   mergeQueueRemoval,
   noVerdictChecks,
   pullRequestConflicts,
@@ -172,6 +173,9 @@ interface PushWatch {
   sessionId: string
   since: number
 }
+
+/** What an author's work on a pull request changed for its thread: it is linked, or linked and followed too. */
+export type PullRequestWorkLink = 'linked' | 'followed'
 
 /** What the thread row needs of a pull request read from its branch. */
 const linkOf = (pr: PullRequestInfo) => ({
@@ -465,32 +469,131 @@ export class PullRequestWatchService {
     if (!this.status(cwd, url).threads.some((thread) => thread.id === sessionId))
       throw new Error('Choose a thread in this checkout.')
     const branch = await currentBranch(cwd)
-    const { pullRequest: pr } = await pullRequestStatus(cwd)
-    if (!branch || !pr || pr.url !== url || pr.state !== 'open')
+    const { pullRequest: pr } = await pullRequestStatus(cwd, url)
+    if (!branch || pr?.state !== 'open' || pr.url !== url || !(await this.isOn(cwd, branch, pr)))
       throw new Error('This branch no longer has that open pull request. Refresh and try again.')
-    const existing = this.list().find((watch) => watch.cwd === cwd && watch.url === url)
-    if (existing?.sessionId === sessionId) return
+    if (this.following(cwd, url) === sessionId) return
+    await this.start({ cwd, branch, repoId, sessionId, role: role ?? this.roleOf(url) }, pr)
+  }
+
+  /** Whether a checkout has a pull request's branch out, under whatever local name it was given. */
+  private async isOn(cwd: string, branch: string, pr: PullRequestInfo): Promise<boolean> {
+    if (branch === pr.headBranch || (await publishedBranch(cwd, branch)) === pr.headBranch) return true
+    if (pr.headCommit && (await headOid(cwd)) === pr.headCommit) return true
+    return (await pushedBranches(cwd)).includes(pr.headBranch)
+  }
+
+  /** Begins a watch, taking it over from the thread that had it in this checkout or is done with it elsewhere. */
+  private async start(
+    at: Pick<Watch, 'cwd' | 'branch' | 'repoId' | 'sessionId'> & { role: PullRequestRole },
+    pr: PullRequestInfo,
+  ): Promise<void> {
+    const { role: side, ...place } = at
+    const { cwd, repoId, sessionId } = place
+    const { url } = pr
     const connectionId = await resolvedConnectionId(cwd)
     const account = await resolvedAccountChoice(cwd)
-    const side = role ?? this.roleOf(url)
+    const ended = this.list().filter((entry) => entry.url === url && (entry.cwd === cwd || this.isDone(entry)))
+    // What another thread was told, or saw before it, is not news to the one that takes over.
+    const before = ended.find((entry) => entry.sessionId !== sessionId && entry.role !== 'reviewer')
     const watch: Watch = {
+      ...place,
       id: randomUUID(),
-      cwd,
-      repoId,
-      branch,
       url,
-      sessionId,
       connectionId,
       account,
-      delivered: {},
+      delivered: side === 'author' ? (before?.delivered ?? {}) : {},
+      ...(side === 'author' && before?.seen ? { seen: before.seen } : {}),
       since: Date.now(),
       ...owedGreen(pr),
       ...(side === 'reviewer' ? { role: side, ...(pr.headCommit ? { head: pr.headCommit } : {}) } : {}),
     }
-    this.save([...this.list().filter((w) => w.cwd !== cwd || w.url !== url), watch])
+    const gone = new Set(ended.map(({ id }) => id))
+    this.save([...this.list().filter(({ id }) => !gone.has(id)), watch])
     this.index?.link(this.agents.get(sessionId).taskId, repoId, { ...linkOf(pr), role: side })
     this.changed()
     this.nextPoll = 0
+  }
+
+  /** A watch whose thread is over: marked done, archived or deleted. */
+  private isDone(watch: Watch): boolean {
+    try {
+      const task = this.workspace.getTask(this.agents.get(watch.sessionId).taskId)
+      return !!task.doneAt || task.status === 'archived'
+    } catch {
+      return true
+    }
+  }
+
+  /**
+   * A thread did an author's work on a pull request: pushed to its branch or wrote on it. From then on it is the
+   * thread's, and while its branch is checked out here the thread also hears of its checks and reviews, unless a
+   * thread still at work on it does. Null when nothing changed, as for one the person removed from this thread.
+   */
+  async work(taskId: string, cwd: string, repoId: string, url: string): Promise<PullRequestWorkLink | null> {
+    const { index } = this
+    if (!index || this.stopping || index.dismissed(taskId, url)) return null
+    const task = this.workspace.getTask(taskId)
+    if (task.status === 'archived') return null
+    const linked = index.linkedOf(taskId).some((entry) => entry.url === url)
+    const holder = this.heldBy(url)
+    if (linked && holder && this.agents.get(holder).taskId === taskId) return null
+    // A project that merges or answers for the threads it started leads that work; the thread doing it keeps it.
+    if (this.workspace.checkoutOf(taskId, repoId).taskId !== taskId && this.workedOn(url, taskId)) return null
+    const { pullRequest: pr } = await pullRequestStatus(cwd, url)
+    if (pr?.url !== url) return null
+    if (!linked) index.link(taskId, repoId, { ...linkOf(pr), role: 'author' })
+    const told = linked ? null : 'linked'
+    const session = this.agents
+      .list(taskId)
+      .findLast((entry) => !entry.parentId && entry.state !== 'stopped' && this.worksIn(entry, cwd, repoId))
+    const branch = await currentBranch(cwd)
+    if (pr.state !== 'open' || task.doneAt || holder || !session || !branch) return told
+    if (!(await this.isOn(cwd, branch, pr))) return told
+    await this.start({ cwd, branch, repoId, sessionId: session.id, role: 'author' }, pr)
+    return 'followed'
+  }
+
+  /** The session still at work that hears about a pull request, in whichever checkout. */
+  heldBy(url: string): string | null {
+    return this.list().find((entry) => entry.url === url && !this.isDone(entry) && this.valid(entry))?.sessionId ?? null
+  }
+
+  /** Whether another thread, neither done nor archived, has a pull request as its work. */
+  private workedOn(url: string, except: string): boolean {
+    return !!this.index?.threadsFor(url).some((id) => {
+      const task = id === except ? undefined : this.workspace.findTask(id)
+      return !!task && !task.doneAt && task.status !== 'archived'
+    })
+  }
+
+  /**
+   * Links the person's own open pull request whose branch this checkout just pushed to, under whatever local name.
+   * False when there is none, so the push itself is followed.
+   */
+  private async workOnPushed(taskId: string, cwd: string, repoId: string): Promise<boolean> {
+    if (!this.index) return false
+    const pushed = new Set(await pushedBranches(cwd))
+    if (!pushed.size) return false
+    const { pullRequests } = await listPullRequests(cwd, { includeClosed: false })
+    const pr = pullRequests.find(
+      (entry) => entry.state === 'open' && !entry.fork && entry.group === 'mine' && pushed.has(entry.headBranch),
+    )
+    if (!pr) return false
+    await this.work(taskId, cwd, repoId, pr.url)
+    return this.list().some((watch) => watch.url === pr.url && watch.cwd === cwd)
+  }
+
+  /** The thread no longer has this pull request, so nothing about it is delivered there. */
+  endFor(taskId: string, url: string): void {
+    this.remove((watch) => {
+      if (watch.url !== url) return false
+      try {
+        return this.agents.get(watch.sessionId).taskId === taskId
+      } catch {
+        return false
+      }
+    })
   }
 
   /** The person's side of a pull request as the last list read it; their own unless it says otherwise. */
@@ -654,6 +757,8 @@ export class PullRequestWatchService {
     if (this.stopping) return
     const { branch } = await commitBranchInfo(cwd)
     if (!branch || this.list().some((watch) => watch.cwd === cwd && watch.branch === branch)) return
+    // Which pull request it belongs to can be unknown (offline, signed out); the push is then followed by itself.
+    if (await this.workOnPushed(taskId, cwd, repoId).catch(() => false)) return
     const sha = await headOid(cwd)
     if (sha) this.follow(taskId, cwd, repoId, branch, sha)
   }
@@ -773,10 +878,15 @@ export class PullRequestWatchService {
     return threads
   }
 
-  /** Both automatic and manual feedback use the watched thread's ordinary durable input queue. */
-  async sendFeedback(cwd: string, kind: PullRequestFeedbackKind): Promise<string | null> {
-    const { pullRequest: pr } = await pullRequestStatus(cwd)
-    const watch = this.list().find((watch) => watch.cwd === cwd && watch.url === pr?.url)
+  /**
+   * Both automatic and manual feedback use the watched thread's ordinary durable input queue. Named by `url`, the pull
+   * request may be watched from another checkout than `cwd`; one that left its branch does not count.
+   */
+  async sendFeedback(cwd: string, kind: PullRequestFeedbackKind, url?: string): Promise<string | null> {
+    const { pullRequest: pr } = await pullRequestStatus(cwd, url)
+    const watch = url
+      ? await this.watchOn(url, cwd)
+      : this.list().find((watch) => watch.cwd === cwd && watch.url === pr?.url)
     if (!watch || !pr || pr.state !== 'open') return null
     if (kind === 'reviews') {
       const all = await this.threadsOf(watch, pr)
@@ -790,7 +900,7 @@ export class PullRequestWatchService {
         throw new Error('The watch or branch changed while collecting feedback. Refresh and try again.')
       return watch.sessionId
     }
-    const prompt = await pullRequestFeedback(cwd, kind, watch.url)
+    const prompt = await pullRequestFeedback(watch.cwd, kind, watch.url)
     // Asked by hand, the fixes start counting again.
     const fix = kind === 'checks' && this.enabled(watch.url, 'fixChecks') ? nextFix(undefined, pr, false).run : null
     const note = fix && (watch.role ?? 'author') === 'author' ? fixNote(pr, 1, this.holdPush(watch.url)) : undefined
@@ -799,6 +909,16 @@ export class PullRequestWatchService {
     if (fix) this.update(watch.id, { fix })
     if (kind === 'checks') this.beganFixing(watch, pr)
     return watch.sessionId
+  }
+
+  /** The watch of `url` whose checkout has its branch: the one in `cwd`, or its author's before a reviewer's. */
+  private async watchOn(url: string, cwd: string): Promise<Watch | undefined> {
+    const rank = (watch: Watch) => (watch.cwd === cwd ? 0 : watch.role === 'reviewer' ? 2 : 1)
+    const watches = this.list()
+      .filter((watch) => watch.url === url && this.valid(watch))
+      .sort((a, b) => rank(a) - rank(b))
+    for (const watch of watches) if ((await currentBranch(watch.cwd).catch(() => null)) === watch.branch) return watch
+    return undefined
   }
 
   /** Whether this is the session's checkout of the repository; for a project's, the repository's own folder. */

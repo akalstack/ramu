@@ -171,7 +171,7 @@ it('turns the empty-box play button into Try again only when the tray makes it p
   expect(limitResume(limitTrayView(passed, false, NOW))).toMatchObject({ active: true, label: 'Resume' })
 })
 
-it('keeps limit information visible but disables retry and auto-resume changes for viewers', () => {
+it('shows a viewer the words alone: no button, and no auto-resume change', () => {
   const html = renderToStaticMarkup(
     createElement(LimitTrayRow, {
       wait: known,
@@ -182,7 +182,7 @@ it('keeps limit information visible but disables retry and auto-resume changes f
     }),
   )
   expect(html).toContain('Limit reached')
-  expect(html).toMatch(/<button[^>]*disabled=""/)
+  expect(html).not.toContain('data-variant')
   expect(state.menus[0]?.disabled).toBe(true)
 })
 
@@ -224,4 +224,33 @@ it('puts the move to a place with room on the line, and trying the limit again b
   // Once the limit may be over, trying again is the one press.
   expect(parts(passed)[1]).not.toContain('data-move')
   expect(parts(known, true)[1]).not.toContain('data-choices')
+})
+
+it('gives the button the menu of other logins, which stands for it when none is suggested', () => {
+  const parts = (wait: ProviderWaitState, extra: Partial<ComponentProps<typeof LimitTrayRow>> = {}) => {
+    const mains: string[] = []
+    const html = renderToStaticMarkup(
+      createElement(LimitTrayRow, {
+        wait,
+        now: NOW,
+        autoResume: autoResumeControl({}, undefined, () => {}),
+        onTry: () => {},
+        logins: (main) => {
+          mains.push(main ? renderToStaticMarkup(createElement('i', null, main)) : 'menu')
+          return createElement('i', { 'data-logins': '' })
+        },
+        ...extra,
+      }),
+    )
+    return { mains, details: html.split('data-details')[1]! }
+  }
+  const suggested = parts(known, { move: createElement('b', null, 'Switch to Work') })
+  expect(suggested.mains).toEqual(['<i><b>Switch to Work</b></i>'])
+  // Nothing suggested: the button is the menu, and trying again moves behind the words.
+  const none = parts(known)
+  expect(none.mains).toEqual(['menu'])
+  expect(none.details).toContain('Try anyway')
+  // A limit that may be over keeps trying as the one press, with the arrow beside it.
+  expect(parts(guessed).mains[0]).toContain('Try again')
+  expect(parts(known, { readOnly: true }).mains).toEqual([])
 })

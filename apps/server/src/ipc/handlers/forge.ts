@@ -36,7 +36,7 @@ import type {
 } from '@ramu/shared/types'
 import { reviewRequestPrompt } from '../../workspace/forge/reviewPrompt'
 import type { DraftEdit, PullRequestDrafts } from '../../background/pullRequestDrafts'
-import { performWrite, unsupportedWrite } from '../../background/pullRequestWrites'
+import { CHANGES_ROW, performWrite, unsupportedWrite } from '../../background/pullRequestWrites'
 import { PullRequestCreations, type CreationProgress } from '../../background/pullRequestCreations'
 import { commentSource, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import { mergeNoteText } from '@ramu/shared/mergeWait'
@@ -60,7 +60,7 @@ import { gitExclusive, withoutAgentCredits, writingSettings } from '../helpers'
 import { id, partId } from '../schemas'
 import { LIST_DEPTH } from '@ramu/shared/listPages'
 import type { UpdateBranchResult } from '@ramu/shared/pullRequestConflicts'
-import { fixChecks } from '../fixChecks'
+import { handFeedback } from '../fixChecks'
 import { resolveConflicts, type ThreadHandover } from '../resolveConflicts'
 import type { HandlerContext, RegisterHandlers } from '../types'
 
@@ -1229,6 +1229,20 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         }
       },
     },
+    'forge.addressReviews': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+      ): Promise<UpdateBranchResult | { start: ThreadHandover }> => {
+        const { cwd, pr } = await openPullRequest(taskId, repoId, url)
+        if (pr.fork) throw new Error('This pull request comes from a fork. Its author has to address its review.')
+        if (outsideRepository(repoId)) throw new Error('Clone this repository to address the review in a thread.')
+        const fetchRef = headRefOf(await forge.serviceOf(cwd), pr.number)
+        return redacted(() => handFeedback(ctx, 'reviews', { taskId, repoId, cwd, pr, fetchRef }))
+      },
+    },
     'forge.fixChecks': {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (
@@ -1242,7 +1256,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         const working = ctx.fixWork?.of(url, pr)
         if (working) return { where: 'thread' as const, ...working, conflicts: 0, pushed: false }
         const fetchRef = headRefOf(await forge.serviceOf(cwd), pr.number)
-        return redacted(() => fixChecks(ctx, { taskId, repoId, cwd, pr, fetchRef }))
+        return redacted(() => handFeedback(ctx, 'checks', { taskId, repoId, cwd, pr, fetchRef }))
       },
     },
     'forge.avatar': {
@@ -1363,18 +1377,8 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, url: string) => {
         const task = workspace.getTask(taskId)
         if (!ctx.pullRequestIndex) throw new Error('Pull requests are unavailable.')
-        const linked = ctx.pullRequestIndex.linksOf(task).find((entry) => entry.url === url)
-        // A watch this thread keeps on it ends too, so it no longer reports to a thread it was taken from.
-        const watches = ctx.pullRequestWatches
-        if (linked && watches)
-          await (async () => {
-            const cwd = gitCwdOf(taskId, linked.repoId)
-            const watching = watches.status(cwd, url).sessionId
-            if (watching && agents.list(taskId).some((session) => session.id === watching))
-              await watches.watch(cwd, linked.repoId, url, null)
-          })().catch(() => {
-            // A repository the thread no longer has keeps no watch here to end.
-          })
+        // Nothing about it is delivered to a thread it was taken from.
+        ctx.pullRequestWatches?.endFor(taskId, url)
         ctx.pullRequestIndex.unlink(taskId, url)
         return ctx.pullRequestIndex.linksOf(task)
       },
@@ -1492,6 +1496,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         ctx.pullRequestIndex?.invalidate(repoId)
         // The page reads the threads again after a write in one; a comment outside them can answer a review too.
         if (write.kind === 'comment') void ctx.pullRequestIndex?.rereadThreads(repoId, cwd, url)
+        if (CHANGES_ROW.has(write.kind)) void ctx.pullRequestIndex?.reread(cwd, url)
         return typeof postedId === 'string' ? postedId : null
       },
     },

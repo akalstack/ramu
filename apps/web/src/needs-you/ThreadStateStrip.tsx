@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { askerLeft } from '@ramu/shared/providers/askers'
 import { limitHolder } from '@ramu/shared/chat/providerWait'
 import {
   finishedStateKeys,
@@ -33,6 +34,7 @@ import { timeAgo } from '../Menu'
 import type { AutoResumeControl } from '../models/autoResumeMenu'
 import { LimitMoveButton, LimitMoveRow, openNearbyModels, useLimitMove } from '../models/LimitMove'
 import { LimitTrayRow } from '../models/ProviderWait'
+import { LoginMenu, useOtherLogins } from '../models/LoginMenu'
 import type { LimitRetry } from '../models/useLimitRetry'
 import type { LimitRoute } from '../models/useLimitRoute'
 import { useAccountLabel } from '../settings/accountNames'
@@ -62,8 +64,8 @@ interface StripProps {
   /** The conversation its messages and goal belong to. */
   sessionId?: string
   limit?: LimitActions
-  /** The thread is about to go on, so the conversation follows its end again. */
-  onContinue?: () => void
+  /** The thread is about to go on: the conversation follows its end again, on the model the person picked. */
+  onContinue?: () => unknown
 }
 
 const NO_FOLLOW: LimitActions['follow'] = { current: null }
@@ -398,6 +400,9 @@ function LimitLine({
 }) {
   const loginLabel = useAccountLabel('mention')
   const wait = limit.retry.wait
+  // On a provider it may not run on, no login there helps: its one step is back.
+  const left = !!wait && askerLeft(wait.provider, wait.reason)
+  const logins = useOtherLogins(move && !left ? limit.settings : null)
   if (!wait) return null
   return (
     <LimitTrayRow
@@ -410,6 +415,19 @@ function LimitLine({
       busy={limit.retry.busy}
       onTry={limit.retry.tryNow}
       move={move?.move && <LimitMoveButton move={move} />}
+      logins={
+        move && logins
+          ? (main) => (
+              <LoginMenu
+                logins={logins}
+                main={main}
+                disabled={move.busy}
+                onPick={move.pick}
+                onOtherModel={onPickModel}
+              />
+            )
+          : undefined
+      }
       choices={move && <LimitMoveRow move={move} onPickModel={onPickModel} />}
     />
   )

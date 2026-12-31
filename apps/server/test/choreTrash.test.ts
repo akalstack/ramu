@@ -1,6 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { openDb, type Db } from '../src/db'
 import { ChoreTrash } from '../src/background/choreTrash'
@@ -59,6 +68,65 @@ it('refuses to undo over a different file in the original place, until it is mov
   rmSync(path)
   await trash.undo(step.id)
   expect(readFileSync(path, 'utf8')).toBe('before')
+})
+
+/** The computer's trash, stood in for by a folder: the real one is never touched by a test. */
+function standIn(refuses: (path: string) => boolean = () => false) {
+  const bin = join(tmp, 'Bin')
+  mkdirSync(bin, { recursive: true })
+  const taken: string[] = []
+  trash.system = {
+    put: async (paths) =>
+      paths.map((path, index) => {
+        if (refuses(path)) return null
+        const stored = join(bin, `${index}-${basename(path)}`)
+        renameSync(path, stored)
+        return stored
+      }),
+    taken: async (stored) => void taken.push(stored),
+  }
+  return { bin, taken }
+}
+
+it('uses the computer’s trash, takes files back from it, and keeps in its own what a disk has no trash for', async () => {
+  const { bin, taken } = standIn((path) => path.endsWith('usb.txt'))
+  const one = file('one.txt')
+  const usb = file('usb.txt')
+  const step = await trash.trash('t1', [one, usb], 'Old files', never)
+  expect(step.count).toBe(2)
+  expect(readdirSync(bin)).toEqual(['0-one.txt'])
+  expect(existsSync(usb)).toBe(false)
+  await trash.undo(step.id)
+  expect(readFileSync(one, 'utf8')).toBe('one.txt')
+  expect(readFileSync(usb, 'utf8')).toBe('usb.txt')
+  expect(taken).toEqual([join(bin, '0-one.txt')])
+})
+
+it('says a file is gone from the computer’s trash and changes nothing', async () => {
+  const { bin } = standIn()
+  const [one, two] = [file('one.txt'), file('two.txt')]
+  const step = await trash.trash('t1', [one, two], 'Old files', never)
+  rmSync(join(bin, '1-two.txt'))
+  await expect(trash.undo(step.id)).rejects.toThrow(/two\.txt is no longer in the trash\. Nothing was changed/)
+  expect(existsSync(one)).toBe(false)
+  expect(readdirSync(bin)).toEqual(['0-one.txt'])
+})
+
+it('never empties the computer’s trash, and remembers a step for as long as its files are there', async () => {
+  const { bin } = standIn()
+  const folder = join(work, 'Taxes')
+  file('Taxes/a.txt')
+  const step = await trash.trashFolders('t1', [folder], 'Folder of the deleted thread "Taxes"')
+  expect(await trash.folders()).toMatchObject([{ stepId: step.id, name: 'Taxes', goesAt: null }])
+  const later = Date.now() + 400 * 86_400_000
+  await trash.sweep(later)
+  expect(readdirSync(bin)).toEqual(['0-Taxes'])
+  expect(await trash.restoreFolder(step.id)).toEqual({ state: 'restored', path: folder })
+  expect(readFileSync(join(folder, 'a.txt'), 'utf8')).toBe('Taxes/a.txt')
+  const again = await trash.trash('t1', [folder], 'Again', never)
+  rmSync(join(bin, '0-Taxes'), { recursive: true })
+  await trash.sweep(later)
+  expect(trash.steps('t1').map(({ id }) => id)).not.toContain(again.id)
 })
 
 it('backs up originals and copies them back over a change on Undo', async () => {

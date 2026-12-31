@@ -31,7 +31,10 @@ export interface ThreadServer {
   owner: Omit<ResourceItem, 'rssBytes'>
   /** Its owner has ended; the server outlived it and is easy to forget. */
   orphaned: boolean
-  /** A build tool's daemon kept up between builds, such as `Gradle daemon`: never opened, and safe to stop at any time. */
+  /**
+   * A build tool's own process, such as `Gradle daemon` or `Kotlin daemon`: part of the build that started it, so it is
+   * never opened nor listed as a server.
+   */
   daemon?: string
 }
 
@@ -44,6 +47,7 @@ const BUILD_DAEMONS: readonly [RegExp, string][] = [
   [/worker\.org\.gradle\.process\.internal\.worker\.GradleWorkerMain/, 'Gradle worker'],
   [/org\.jetbrains\.kotlin\.daemon\.KotlinCompileDaemon/, 'Kotlin daemon'],
   [/org\.mvndaemon\.mvnd\.daemon\.DaemonMain/, 'Maven daemon'],
+  [/(^|[\s.])bloop\.(BloopServer|Bloop|Server)(\s|$)/, 'Bloop server'],
   [/A-server\.jar|--server_jvm_out/, 'Bazel server'],
   [/(^|\/)buck2d(\s|$)/, 'Buck2 daemon'],
   [/(^|\/)sccache(\s|$)/, 'sccache'],
@@ -57,6 +61,20 @@ const BUILD_DAEMONS: readonly [RegExp, string][] = [
 /** The build daemon a process is, from its command line, or null for anything else. */
 export function buildDaemon(command: string): string | null {
   return BUILD_DAEMONS.find(([pattern]) => pattern.test(command))?.[1] ?? null
+}
+
+/**
+ * The build tool a listening process belongs to, or null: its own command line names one, or that of a process it runs
+ * under, such as a compiler a Gradle daemon started. `commands` are the arguments of the processes between it and the
+ * agent or command that owns it, nearest first. A shell's line quotes other commands, so it says nothing about itself.
+ */
+export function buildHelper(commands: readonly (readonly string[])[]): string | null {
+  for (const argv of commands) {
+    if (!argv.length || SHELLS.has(basename(argv[0]!).replace(/^-/, ''))) continue
+    const tool = buildDaemon(argv.join(' '))
+    if (tool) return tool
+  }
+  return null
 }
 
 /**

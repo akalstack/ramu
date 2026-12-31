@@ -283,7 +283,7 @@ export function AgentContentView({
                 {t('Terminal')} {item.terminalId}
               </span>
               <pre
-                className={`m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption ${SCROLL_IN_MARGIN}`}
+                className={`m-0 max-h-64 overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption ${SCROLL_IN_MARGIN}`}
               >
                 {item.output ?? t('The provider sent a terminal reference with no output.')}
               </pre>
@@ -297,7 +297,7 @@ export function AgentContentView({
               {item.description && <p className="m-0 text-muted-foreground">{item.description}</p>}
               {item.text !== undefined && (
                 <pre
-                  className={`m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption ${SCROLL_IN_MARGIN}`}
+                  className={`m-0 max-h-64 overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption ${SCROLL_IN_MARGIN}`}
                 >
                   {item.text}
                 </pre>

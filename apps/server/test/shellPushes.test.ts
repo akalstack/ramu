@@ -14,7 +14,7 @@ it('follows a git push the agent ran once it finishes without an error', () => {
   pushes.observe('s1', result('a', false, true))
   expect(pushed).not.toHaveBeenCalled()
   pushes.observe('s1', result('a'))
-  expect(pushed).toHaveBeenCalledWith('s1', 'push')
+  expect(pushed).toHaveBeenCalledWith('s1', 'push', expect.stringContaining('git push'))
   pushes.observe('s1', result('a'))
   expect(pushed).toHaveBeenCalledOnce()
 })
@@ -44,7 +44,7 @@ it('reports gh pr commands that change a pull request, apart from pushes, and no
   expect(changed).not.toHaveBeenCalled()
   shell.observe('s1', use('b', 'gh pr edit 12 --title x'))
   shell.observe('s1', result('b'))
-  expect(changed).toHaveBeenCalledWith('s1', 'pull-request')
+  expect(changed).toHaveBeenCalledWith('s1', 'pull-request', expect.any(String))
   shell.observe('s1', use('c', 'gh pr merge 12 --squash'))
   shell.observe('s1', result('c', true))
   expect(changed).toHaveBeenCalledOnce()
@@ -55,7 +55,7 @@ it('reports a pull request the agent opened, after the push of the same line', (
   const shell = new ShellPushes(changed)
   shell.observe('s1', use('a', 'git push -u origin feature && gh pr create --fill'))
   shell.observe('s1', result('a'))
-  expect(changed.mock.calls).toEqual([
+  expect(changed.mock.calls.map((call) => call.slice(0, 2))).toEqual([
     ['s1', 'push'],
     ['s1', 'opened'],
   ])

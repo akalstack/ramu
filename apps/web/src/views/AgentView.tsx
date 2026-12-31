@@ -41,10 +41,15 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { conversationInUse } from '../lib/conversationInUse'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
-import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import {
+  agentActivityLabel,
+  isTurnThinking,
+  latestCall,
+  messageLast,
+  turnStartedAt,
+} from '@ramu/shared/chat/agentActivity'
 import { keepPauses, NO_PAUSES, pausedSince, turnPauses, workClock } from '@ramu/shared/chat/turnPauses'
 import { canMoveCommands } from '@ramu/shared/chat/workRow'
-import { toolIsRunning } from '@ramu/shared/chat/toolStatus'
 import { moveToBackground } from './agent/lib/moveToBackground'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
 import { GoalChip, useShownGoal } from '../chat/GoalChip'
@@ -59,9 +64,9 @@ import { takeParkedDraft } from '../composer/parkedDraft'
 import { TranscriptFind } from './agent/components/TranscriptFind'
 import { FindingText, includesEvent } from '../chat/unfold'
 import { EventSequences, hiddenTurnKey, useSteadySequences } from './agent/lib/openRows'
-import { RowButtons } from './agent/lib/shownButtons'
+import { ShownRows } from './agent/lib/shownSteps'
 import { TranscriptShown } from './agent/lib/transcriptShown'
-import { createShownButtons } from '@ramu/shared/chat/shownButtons'
+import { createShownSteps } from '@ramu/shared/chat/shownSteps'
 import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
@@ -185,7 +190,7 @@ import { TurnStatus } from './agent/components/TurnStatus'
 import { conversationBlocks } from './agent/lib/conversationBlocks'
 import { createTurnClock } from './agent/lib/turnClock'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
-import { holdStatus, latestMovableCall } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, queuedCall } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { showsThread } from '@ramu/shared/chat/reportPlaces'
@@ -194,7 +199,9 @@ import { revealFound } from '../lib/revealFound'
 import { ConversationState } from '../chat/ConversationState'
 import { SelectionActions } from './agent/components/SelectionActions'
 import { EditFromHereDialog } from './agent/components/EditFromHereDialog'
+import { OpenAnswerChip } from './agent/components/OpenAnswerChip'
 import { QueuedEditChip } from './agent/components/QueuedEditChip'
+import { AskerModels } from '../models/ModelSets'
 import {
   addWaitingSend,
   changeWaitingSend,
@@ -308,7 +315,7 @@ export const AgentView = memo(function AgentView({
   // instead of a card above the message box that stayed until the next send or a trip to another thread.
   useEffect(() => {
     if (!error || !visible) return
-    notifyError(error, translate('That didn’t work'))
+    notifyError(translate('That didn’t work'), errorText(error))
     setError(null)
   }, [error, visible, setError])
   // Uploaded files wait with the text for the next send, across chat switches and restarts.
@@ -661,28 +668,37 @@ export const AgentView = memo(function AgentView({
   // Hidden, loading or behind its host: what gets drawn now was written while the reader was away.
   const settling = useSettling(!visible || !pageShown || hydrating || catchingUp || hostConnecting || hostOffline)
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, settling)
-  const { hiddenTurns, pageTurns, showEarlierTurns, readingEarlier, showAllTurns, showQuote, jumpNeedle, jumping } =
-    useTurnPaging({
-      view,
-      visible,
-      taskId: session?.taskId,
-      events,
-      eventSequences,
-      onOpenQuestion: (requestId) => {
-        setQuestionDockOpen(true)
-        openQuestion(requestId)
-      },
-      blocks,
-      turns,
-      scroller,
-      stick,
-      reach,
-      readHistory,
-      earlierLeft: earlierLeft && !hostOffline,
-      readEarlier,
-      openQuotedWork,
-      hostName,
-    })
+  const {
+    hiddenTurns,
+    pageTurns,
+    showEarlierTurns,
+    fillTurns,
+    readingEarlier,
+    showAllTurns,
+    showQuote,
+    jumpNeedle,
+    jumping,
+  } = useTurnPaging({
+    view,
+    visible,
+    taskId: session?.taskId,
+    events,
+    eventSequences,
+    onOpenQuestion: (requestId) => {
+      setQuestionDockOpen(true)
+      openQuestion(requestId)
+    },
+    blocks,
+    turns,
+    scroller,
+    stick,
+    reach,
+    readHistory,
+    earlierLeft: earlierLeft && !hostOffline,
+    readEarlier,
+    openQuotedWork,
+    hostName,
+  })
   const moreTurns = hiddenTurns > 0 || (earlierLeft && !hostOffline)
   // Next goes to a waiting thread's card here rather than away to the thread, and opens its form.
   useCardsOnPage(host.id, visible, (taskId, missing) => {
@@ -1539,6 +1555,8 @@ export const AgentView = memo(function AgentView({
       const stoppedHere = interrupted
       setInterrupted(false)
       try {
+        // A model picked in the message box and not applied yet is what the person expects this to run on.
+        await applyPendingSettings()
         await invoke('agent.submit', view.sessionId, RESUME_PROMPT, 'steer', [], [])
       } catch (error) {
         if (stoppedHere) setInterrupted(true)
@@ -1585,7 +1603,7 @@ export const AgentView = memo(function AgentView({
   const lastTurnClock = liveTurnStart === null ? null : workClock(liveTurnStart, lastTurnPaused)
   const thinking = useMemo(() => isTurnThinking(events), [events])
   const [turnClock] = useState(createTurnClock)
-  const [rowButtons] = useState(createShownButtons)
+  const [shownRows] = useState(createShownSteps)
   const transcript: TranscriptContext = useSameFields<TranscriptContext>({
     turnClock,
     sessionId: view.sessionId,
@@ -1673,7 +1691,10 @@ export const AgentView = memo(function AgentView({
     const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
     // With tool calls hidden this line is where the latest call shows, as its row would: in place, until the next one or
     // the turn's end.
-    const call = toolCalls === 'hidden' && liveWorking && !waitingStatus && !hostOffline ? latestCall(events) : null
+    const call =
+      toolCalls === 'hidden' && liveWorking && !waitingStatus && !hostOffline
+        ? latestCall(events, (id) => !!queuedCall(thread?.hold, id))
+        : null
     const state: StatusLineState = {
       offline: hostOffline,
       held: turnHold || openingShown ? (statusLabel ?? undefined) : undefined,
@@ -1685,20 +1706,16 @@ export const AgentView = memo(function AgentView({
       thinking: thinking && !lastTurn?.ended && !waitingStatus,
       goal: liveGoal?.status === 'active',
       paused: hostOffline ? undefined : lastTurnClock?.why,
+      messageLast: messageLast(events),
     }
-    // With tool calls hidden this line carries "Run in background", unless the open steps show it on the call's row.
-    const move = transcript.onBackground
     const stepsKey =
       toolCalls === 'hidden' && lastTurn?.items.some((block) => !conversationBlocks([block], toolCalls).length)
         ? hiddenTurnKey(lastTurn.items[0], eventSequences)
         : undefined
-    const movableId =
-      toolCalls === 'hidden' && move
-        ? latestMovableCall(events, (id) => toolIsRunning(results.get(id), true), thread?.hold)
-        : null
     return () => (
       <TurnStatus
-        movable={movableId && move ? { id: movableId, move } : undefined}
+        callId={call?.id}
+        onBackground={call?.movable ? transcript.onBackground : undefined}
         state={state}
         clock={turnClock}
         since={lastTurnClock?.since ?? null}
@@ -2027,7 +2044,7 @@ export const AgentView = memo(function AgentView({
                             <FindScope found={found} work={earlier.work}>
                               <EventSequences.Provider value={steadySequences}>
                                 <TranscriptShown.Provider value={visible}>
-                                  <RowButtons.Provider value={rowButtons}>
+                                  <ShownRows.Provider value={shownRows}>
                                     <TranscriptList
                                       key={chatKey}
                                       rows={transcriptRows}
@@ -2062,8 +2079,10 @@ export const AgentView = memo(function AgentView({
                                       jumpSlot={scrollButtonSlot}
                                       conversation={chatKey}
                                       onEarlier={moreTurns ? showEarlierTurns : undefined}
+                                      onFill={moreTurns ? fillTurns : undefined}
+                                      filling={readingEarlier}
                                     />
-                                  </RowButtons.Provider>
+                                  </ShownRows.Provider>
                                 </TranscriptShown.Provider>
                               </EventSequences.Provider>
                             </FindScope>
@@ -2196,6 +2215,7 @@ export const AgentView = memo(function AgentView({
                             onContinue={() => {
                               stick.current = true
                               scrollToEnd.current?.()
+                              return applyPendingSettings()
                             }}
                           />
                         )}
@@ -2329,6 +2349,7 @@ export const AgentView = memo(function AgentView({
                               {queuedEdit.edit && (
                                 <QueuedEditChip kind={queuedEdit.edit.kind} onCancel={queuedEdit.cancel} />
                               )}
+                              {thread?.channel?.asks && !viewOnly && <OpenAnswerChip sessionId={view.sessionId} />}
                               {session && (
                                 <ProviderRouteChip
                                   sessionId={view.sessionId}
@@ -2383,15 +2404,17 @@ export const AgentView = memo(function AgentView({
                           disabled={!session}
                           controls={
                             session && (
-                              <AgentControls
-                                // A change the host still holds is the person's choice, so the picker keeps naming it.
-                                settings={pendingSettings ?? heldSettings ?? session.settings}
-                                current={session.settings}
-                                onChange={pickSettings}
-                                disabled={viewOnly}
-                                running={working}
-                                trailing={<ContextMeter context={context} />}
-                              />
+                              <AskerModels asks={!!thread?.channel?.asks}>
+                                <AgentControls
+                                  // A change the host still holds is the person's choice, so the picker keeps naming it.
+                                  settings={pendingSettings ?? heldSettings ?? session.settings}
+                                  current={session.settings}
+                                  onChange={pickSettings}
+                                  disabled={viewOnly}
+                                  running={working}
+                                  trailing={<ContextMeter context={context} />}
+                                />
+                              </AskerModels>
                             )
                           }
                           onShowQuote={showQuote}

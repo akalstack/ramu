@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, Clock3, RefreshCw, WifiOff } from '@/icons'
 import type { NoFallbackReason } from '@ramu/shared/providers/routing'
+import { SWITCH_BACK } from '@ramu/shared/providers/askers'
 import { limitTrayView, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
@@ -10,12 +11,17 @@ import { StateLine, StateText } from '../needs-you/StateLine'
 import { autoResumeLabel, autoResumeSection, autoResumeTitle, type AutoResumeControl } from './autoResumeMenu'
 import { useRestartingHosts } from '../workspace/restartingHosts'
 
-const ACTION_LABEL = { 'try-again': 'Try again', 'try-anyway': 'Try anyway', resume: 'Resume' } as const
+const ACTION_LABEL = {
+  'try-again': 'Try again',
+  'try-anyway': 'Try anyway',
+  resume: 'Resume',
+  'switch-back': SWITCH_BACK,
+} as const
 
 /**
  * The line for a thread at a usage limit. The thread is not failed: messages are kept and sent when it continues. Its
  * one button moves it to a place with room when there is one and the limit has a known end, and tries the limit again
- * otherwise. Everything else opens from its words. Presentational: the container supplies the actions.
+ * otherwise; with other logins of the provider, an arrow beside it opens them. Everything else opens from its words. Presentational: the container supplies the actions.
  */
 export function LimitTrayRow({
   wait,
@@ -28,6 +34,7 @@ export function LimitTrayRow({
   noFallback,
   holder,
   move,
+  logins,
   choices,
 }: {
   /** The login it waits for, from `limitHolder`. */
@@ -43,6 +50,8 @@ export function LimitTrayRow({
   onTry: () => void
   /** The button that takes it to a place with room, when there is one. */
   move?: ReactNode
+  /** Adds the menu of the provider's other logins to the button, or stands for it when given none. */
+  logins?: ((main: ReactNode | undefined) => ReactNode) | undefined
   /** Everywhere else it can go on, for what the words open. */
   choices?: ReactNode
 }) {
@@ -60,13 +69,15 @@ export function LimitTrayRow({
     'You can keep writing. Messages you send now are queued and the wait continues. Stop clears the wait.',
   )
   const moves = !readOnly && !view.primary && !!move
+  // With other logins but none suggested, choosing one is the usual next step while the limit is known to stand.
+  const chooses = !readOnly && !view.primary && !move && !!logins
   const tryButton = (
     <Button
       variant={view.primary ? 'default' : 'ghost'}
       size="xs"
       // The line is caption-sized; the app button would otherwise draw body text at full control height.
       className={`h-6 min-h-6 flex-none px-2 py-0 text-caption ${view.primary ? '' : 'text-muted-foreground'}`}
-      disabled={busy || readOnly}
+      disabled={busy}
       onClick={onTry}
     >
       {t(ACTION_LABEL[view.action])}
@@ -79,13 +90,22 @@ export function LimitTrayRow({
       // The message box says so too, but only until something is typed.
       detail={`${detail} · ${t('new messages are queued')}`}
       tooltip={[`${title} · ${detail}`, note, wait.reason, queues].filter(Boolean).join('\n')}
-      actions={moves ? move : tryButton}
+      // A device that may only view the host sees the words alone.
+      actions={
+        readOnly
+          ? undefined
+          : logins
+            ? logins(moves ? move : chooses ? undefined : tryButton)
+            : moves
+              ? move
+              : tryButton
+      }
       details={
         <>
           <StateText>{[`${title} · ${detail}`, note, wait.reason, queues].filter(Boolean).join('\n')}</StateText>
           {!readOnly && choices}
           <div className="flex items-center gap-2">
-            {moves && tryButton}
+            {(moves || chooses) && tryButton}
             <Menu
               disabled={readOnly}
               label={autoResumeTitle(autoResume)}

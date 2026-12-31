@@ -247,3 +247,18 @@ it('writes kept updates before another transaction, and when the database closes
   db.close()
   expect(saved()[0]!.event).toEqual({ text: 'closing' })
 })
+
+it('finds a helper’s card again after its row was removed and its number went to another', () => {
+  const writes = eventWrites(db)
+  const card = (agentId: string, name: string) => ev({ kind: 'agent', agentId, name })
+  writes.insert('s', ev({ kind: 'text', text: 'one' }))
+  const seq = writes.insert('s', card('a', 'A'))
+  expect(writes.card('s', 'a')).toMatchObject({ seq })
+  expect(writes.card('s', 'a')).toMatchObject({ seq })
+  db.prepare("DELETE FROM agent_events WHERE session_id = 's' AND seq = ?").run(seq)
+  expect(writes.insert('s', card('b', 'B'))).toBe(seq)
+  expect(writes.card('s', 'a')).toBeUndefined()
+  const again = writes.insert('s', card('a', 'A again'))
+  expect(writes.card('s', 'a')).toMatchObject({ seq: again })
+  expect(writes.card('s', 'b')).toMatchObject({ seq })
+})

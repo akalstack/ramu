@@ -32,8 +32,10 @@ export function ActionDialog({
   const { viewOnly, canWrite } = useHostWriteAccess()
   return (
     <Dialog
-      title={action.type === 'rename' ? t('Rename') : t('Delete permanently?')}
-      confirmLabel={action.type === 'rename' ? t('Rename') : t('Delete')}
+      title={
+        action.type === 'rename' ? t('Rename') : action.permanent ? t('Delete permanently?') : t('Move to the trash?')
+      }
+      confirmLabel={action.type === 'rename' ? t('Rename') : action.permanent ? t('Delete') : t('Move to the trash')}
       danger={action.type === 'delete'}
       busy={busy}
       confirmDisabled={viewOnly}
@@ -47,13 +49,22 @@ export function ActionDialog({
       {action.type === 'delete' ? (
         <>
           <p>
-            {action.entries.length === 1
-              ? t('This item and its contents will be deleted permanently.')
-              : t('These {0} items and their contents will be deleted permanently.', {
-                  '0': action.entries.length,
-                })}
+            {!action.permanent
+              ? action.entries.length === 1
+                ? t('This item and its contents go to the trash of the computer they are on.')
+                : t('These {0} items and their contents go to the trash of the computer they are on.', {
+                    '0': action.entries.length,
+                  })
+              : action.entries.length === 1
+                ? t('There is no trash where this item is. It and its contents will be deleted permanently.')
+                : t(
+                    'There is no trash where these {0} items are. They and their contents will be deleted permanently.',
+                    {
+                      '0': action.entries.length,
+                    },
+                  )}
           </p>
-          <pre className="confirm-paths max-h-[240px] overflow-auto p-2.5 [border:1px_solid_transparent] rounded-(--radius-s) text-caption bg-fill">
+          <pre className="confirm-paths max-h-[240px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 [border:1px_solid_transparent] rounded-(--radius-s) text-caption bg-fill">
             {action.entries.map((entry) => entry.path).join('\n')}
           </pre>
         </>

@@ -1,6 +1,12 @@
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { pullRequestStage } from '@ramu/shared/pullRequests'
+import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import type {
+  PullRequestList,
   PullRequestListsPart,
   PullRequestSummary,
   PullRequestThread,
@@ -20,6 +26,7 @@ import {
   reviewThreads,
 } from '../src/workspace/forge'
 import { currentBranch } from '../src/workspace/git'
+import { publishRemoteUrl } from '../src/workspace/forge/github'
 import { standInCheckout } from '../src/workspace/forge/standIn'
 
 vi.mock('../src/workspace/forge', async (load) => {
@@ -39,6 +46,10 @@ vi.mock('../src/workspace/forge', async (load) => {
 })
 vi.mock('../src/workspace/forge/standIn', () => ({ standInCheckout: vi.fn() }))
 vi.mock('../src/workspace/forge/azure', () => ({ azureRepositoryOf: vi.fn(async () => null) }))
+vi.mock('../src/workspace/forge/github', async (load) => {
+  const actual = await load<typeof import('../src/workspace/forge/github')>()
+  return { ...actual, publishRemoteUrl: vi.fn(async () => null) }
+})
 vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
 
 let db: Db, ws: Workspace, index: PullRequestIndex, changed: () => void
@@ -478,6 +489,15 @@ describe('pull requests on thread rows', () => {
     })
   })
 
+  it('reads the saved drafts once for all of a thread its pull requests', async () => {
+    await at(0)
+    for (const number of [2, 3])
+      index.link('worktree', 'repo', { number, url: `https://github.com/o/r/pull/${number}` })
+    index.drafts = vi.fn(() => [])
+    expect(index.linksOf(tasks[0]!).length).toBeGreaterThan(1)
+    expect(index.drafts).toHaveBeenCalledTimes(1)
+  })
+
   it('tracks reviewer stages separately from author threads across drafting, sending and author pushes', async () => {
     const waiting = { approvals: 1, from: ['me'], codeOwner: false, conversations: 0, changesBy: [], queue: false }
     vi.mocked(listPullRequests).mockResolvedValue({
@@ -897,5 +917,117 @@ describe('reading a thread’s open pull requests again', () => {
     // Nothing of it is open now, so nothing is asked.
     await index.rereadOpen('worktree')
     expect(onePullRequest).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('one answer about a pull request everywhere', () => {
+  const url = 'https://bitbucket.org/ws/api/pull-requests/9'
+  const ready = pr({ number: 9, url, checks: 'success', headCommit: 'c1' })
+  const asked = { ...ready, requestedReviewers: ['noah'], updatedAt: 20 }
+  const found = (row: PullRequestSummary) => ({
+    service: 'bitbucket' as const,
+    origin: 'bitbucket.org',
+    repository: 'ws/api',
+    remote: 'https://bitbucket.org/ws/api.git',
+    viewer: 'me',
+    pr: row,
+  })
+  const only = (...pullRequests: PullRequestSummary[]) => ({
+    availability: 'ready' as const,
+    viewer: 'me',
+    pullRequests,
+  })
+  const rowOf = async (force = false) =>
+    (await index.overview({ includeClosed: false, force }))
+      .flatMap((entry) => entry.pullRequests)
+      .find((row) => row.url === url)
+  const badge = (row: PullRequestSummary | undefined) =>
+    row && pullRequestStatusOf({ pr: row, stage: pullRequestStage(row) })
+  beforeEach(() => {
+    vi.setSystemTime(1_000_000_000_000)
+    vi.spyOn(ws, 'listProjects').mockReturnValue([{ id: 'p', name: 'Shop' }] as ReturnType<Workspace['listProjects']>)
+    vi.spyOn(ws, 'listRepositories').mockReturnValue([{ id: 'repo', projectId: 'p', name: 'r', root: CHECKOUT }])
+  })
+
+  it('says a reviewer was asked on the list as soon as the page has read it, with no read of the list', async () => {
+    vi.mocked(listPullRequests).mockResolvedValue(only(ready))
+    index.link('worktree', 'repo', { url, number: 9, title: 'Change' })
+    expect(badge(await rowOf(true))).toMatchObject({ key: 'ready' })
+    const reads = vi.mocked(listPullRequests).mock.calls.length
+    vi.setSystemTime(1_000_000_010_000)
+    vi.mocked(onePullRequest).mockResolvedValue(only(asked))
+    await index.one('/repo', url)
+    expect(badge(await rowOf())).toMatchObject({ key: 'waiting', badge: { label: 'Waiting on review' } })
+    expect(index.forTask(tasks[0]!)).toMatchObject({ stage: 'review-required' })
+    expect(vi.mocked(listPullRequests).mock.calls).toHaveLength(reads)
+  })
+
+  it('does so for a row an account search found', async () => {
+    vi.mocked(listInvolvedElsewhere).mockResolvedValue([found(ready)])
+    expect(badge(await rowOf(true))).toMatchObject({ key: 'ready' })
+    vi.setSystemTime(1_000_000_010_000)
+    vi.mocked(onePullRequest).mockResolvedValue(only(asked))
+    await index.one('/repo', url)
+    expect(badge(await rowOf())).toMatchObject({ key: 'waiting' })
+  })
+
+  it('never takes an older read over a newer one', async () => {
+    let answer = (_list: ReturnType<typeof only>) => {}
+    vi.mocked(listPullRequests).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const listing = index.list('/repo', 'repo', { includeClosed: false, force: true })
+    vi.setSystemTime(1_000_000_010_000)
+    vi.mocked(onePullRequest).mockResolvedValue(only(asked))
+    await index.one('/repo', url)
+    // The list was asked for first and answers last.
+    answer(only(ready))
+    expect((await listing).pullRequests[0]!.requestedReviewers).toEqual(['noah'])
+  })
+
+  it('reads the row again after somebody was asked or taken off, and tells the apps only when it changed', async () => {
+    vi.mocked(listPullRequests).mockResolvedValue(only(ready))
+    await rowOf(true)
+    const told = vi.fn()
+    index.onAnnounced = told
+    vi.setSystemTime(1_000_000_010_000)
+    vi.mocked(onePullRequest).mockResolvedValue(only(ready))
+    await index.reread('/repo', url)
+    expect(told).not.toHaveBeenCalled()
+    vi.setSystemTime(1_000_000_020_000)
+    vi.mocked(onePullRequest).mockResolvedValue(only(asked))
+    await index.reread('/repo', url)
+    expect(told).toHaveBeenCalledTimes(1)
+    expect(badge(await rowOf())).toMatchObject({ key: 'waiting' })
+  })
+
+  describe('in an entry with several repositories', () => {
+    let root: string
+    const list = (api: PullRequestList) =>
+      vi.mocked(listPullRequests).mockImplementation(async (cwd) => (basename(cwd) === 'api' ? api : only()))
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'ramu-pr-entry-'))
+      const entry = ['web', 'api'].map((name) => ({ id: name, projectId: 'p', name, root: join(root, name) }))
+      for (const repo of entry) mkdirSync(join(repo.root, '.git'), { recursive: true })
+      vi.spyOn(ws, 'listProjects').mockReturnValue([{ id: 'p', name: 'shop' }] as never)
+      vi.spyOn(ws, 'listRepositories').mockReturnValue(entry)
+      vi.mocked(publishRemoteUrl).mockImplementation(async (cwd) => `git@bitbucket.org:ws/${basename(cwd)}.git`)
+      vi.mocked(listInvolvedElsewhere).mockResolvedValue([found(ready)])
+    })
+    afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+    it('keeps a pull request its repository has not listed yet with that repository', async () => {
+      list(only())
+      const pages = await index.overview({ includeClosed: false, force: true })
+      expect(pages.map((page) => [page.repoId, !!page.outside, page.pullRequests.length])).toEqual([
+        ['web', false, 0],
+        ['api', false, 1],
+      ])
+    })
+
+    it('names the project when its own account cannot read the repository', async () => {
+      list({ availability: 'signed-out', viewer: null, pullRequests: [] } as PullRequestList)
+      const pages = await index.overview({ includeClosed: false, force: true })
+      expect(pages.at(-1)).toMatchObject({ outside: true, heldBy: 'shop', pullRequests: [{ url }] })
+      expect(pages.find((page) => page.repoId === 'api')!.pullRequests).toEqual([])
+    })
   })
 })

@@ -269,6 +269,19 @@ describe.each(['interrupt', 'close'] as const)('a thread the person stopped (%s)
   })
 })
 
+it('reads what waits again for a list only when the thread moved on', async () => {
+  const listed = () => agents.pausedMessages(child, agents.listByTask('Child').get('Child')![0]!.cursor)
+  expect(listed()).toBeNull()
+  await stop()
+  await message('Carry on')
+  expect(listed()).toMatchObject({ messages: 1, why: 'stopped' })
+  const read = vi.spyOn(agents['parts'].store, 'latestEvent')
+  expect(listed()).toMatchObject({ messages: 1 })
+  expect(read.mock.calls.filter(([, kind]) => kind === 'queue')).toEqual([])
+  await message('And this')
+  expect(listed()).toMatchObject({ messages: 2 })
+})
+
 it('leaves the database alone when the host closes during a look at a waiting branch', async () => {
   await stop()
   agents.enqueueBackground(child, 'Checks failed', { cwd: join(root, 'Child'), branch: 'x' }, { kind: 'ramu' } as never)

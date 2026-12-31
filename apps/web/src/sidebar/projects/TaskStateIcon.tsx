@@ -6,7 +6,7 @@ import { pausedHeadline, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { workClock, workedFor } from '@ramu/shared/chat/turnPauses'
 import { resumeTime } from '../../models/limitCopy'
 import { StatusGlyph } from '@/components/status-glyph'
-import { Check, CircleHelp, GitPullRequest } from '@/icons'
+import { Check, CircleHelp, Clock, GitPullRequest } from '@/icons'
 import { timeAgo } from '../../Menu'
 import { statusKind, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { useHeld } from '../../lib/steadyActivity'
@@ -14,16 +14,16 @@ import { rowWaits } from './WaitedThreads'
 import { useRowStatus } from './useRowStatus'
 import {
   rowEmphasis,
-  rowStateWord,
+  rowStateWords,
   stateIsPullRequest,
   threadRowState,
   type RowEmphasis,
 } from '@ramu/shared/chat/threadRowFact'
 
-/** A row's colour by how it reads (`rowEmphasis`); waiting its turn keeps the running colour, drawn softer. */
+/** A row's colour by how it reads (`rowEmphasis`); only work going on has the running colour. */
 const TEXT: Record<RowEmphasis, string> = {
   ongoing: 'text-(--run)',
-  held: 'text-(--run) opacity-70',
+  held: 'text-muted-foreground',
   'needs-you': 'text-need',
   failed: 'text-bad',
   quiet: 'text-muted-foreground',
@@ -39,7 +39,7 @@ function useRowState(task: Task, unread: boolean, done: boolean) {
   const status = useRowStatus(task, unread, done)
   // Anything that needs the person shows at once; only a plain stop waits to see whether the turn carries on.
   const held = useHeld(isWorking(status)) && !done && (!status || status.kind === 'finished')
-  // Waiting on threads at work reads as work under way; one of them needing the person or failing takes its colour.
+  // While it waits on threads, one of them needing the person or failing takes its colour.
   const waits = held || done ? null : rowWaits(task)
   const state = held ? 'running' : threadRowState({ status, waits, pullRequest: task.pullRequest, done })
   return { status, held, waits, state }
@@ -54,28 +54,29 @@ export function useStateIconIsPullRequest(task: Task, unread: boolean, done: boo
   return stateIsPullRequest(state)
 }
 
-function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRowState> }) {
+function RowStateGlyph({ row }: { row: ReturnType<typeof useRowState> }) {
   const { status, held, waits, state } = row
   if (!state) return null
   const statusLabel = waits
     ? t(waits.text, waits.values)
     : held || !status
       ? t('Agent working')
-      : status.kind === 'limit' && task.waitingUntil
-        ? t('Limit reached · resumes around {0}', { '0': resumeTime(task.waitingUntil) })
+      : status.kind === 'limit'
+        ? rowStateWords(status, t, resumeTime)
         : t(status.full, status.values)
   if (state === 'running')
     return <StatusGlyph status="running" goal={status?.kind === 'goal'} label={statusLabel} className="task-state" />
   if (state === 'failed') return <StatusGlyph status="failed" label={statusLabel} className="task-state" />
-  if (state === 'held') return <StatusGlyph status="idle" held label={statusLabel} className="task-state" />
   const [Icon, tone, label] =
     state === 'needs-you'
       ? ([CircleHelp, 'text-need', statusLabel] as const)
-      : state === 'checks-failed'
-        ? ([GitPullRequest, 'text-bad', t('Checks failed')] as const)
-        : state === 'checks-running'
-          ? ([GitPullRequest, 'text-muted-foreground', t('Checks running')] as const)
-          : ([Check, 'text-muted-foreground opacity-60', t('Done')] as const)
+      : state === 'held'
+        ? ([Clock, 'text-muted-foreground', statusLabel] as const)
+        : state === 'checks-failed'
+          ? ([GitPullRequest, 'text-bad', t('Checks failed')] as const)
+          : state === 'checks-running'
+            ? ([GitPullRequest, 'text-muted-foreground', t('Checks running')] as const)
+            : ([Check, 'text-muted-foreground opacity-60', t('Done')] as const)
   return (
     <span
       className={`task-state inline-flex size-3.5 flex-none items-center justify-center ${tone}`}
@@ -87,6 +88,20 @@ function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRo
       <Icon size={14} aria-hidden="true" />
     </span>
   )
+}
+
+/** What a thread waits for, with how long it has or until when, kept current by the minute while it shows. */
+export function WaitWords({ status }: { status: ThreadStatus }) {
+  useLanguage()
+  const [now, setNow] = useState(Date.now)
+  const timed = status.since !== undefined || status.until !== undefined
+  useEffect(() => {
+    if (!timed) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [timed, status.since, status.until])
+  return <>{rowStateWords(status, t, resumeTime, now)}</>
 }
 
 /**
@@ -118,19 +133,19 @@ export function TaskEnd({
   const { status, held, waits } = row
   const tone: RowEmphasis = held ? 'ongoing' : rowEmphasis(status, waits)
   const hidesMark = hidePullRequestState && stateIsPullRequest(row.state)
-  const mark = row.state && !hidesMark ? <RowStateGlyph task={task} row={row} /> : null
+  const mark = row.state && !hidesMark ? <RowStateGlyph row={row} /> : null
   const time = (
-    <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
+    <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-end">
       {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
       {word ??
         (!timeOnly && waits ? (
           <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>
             {t(waits.text, waits.values)}
           </span>
-        ) : !timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
+        ) : !timeOnly && (status?.kind === 'waiting' || status?.kind === 'limit' || status?.kind === 'checks') ? (
           // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
           <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>
-            {t(rowStateWord(status), status.values)}
+            <WaitWords status={status} />
           </span>
         ) : (held || isWorking(status)) && task.turnStartedAt ? (
           <RunTime

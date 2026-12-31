@@ -1,3 +1,4 @@
+import { ASKER_PROVIDERS, ASKER_STAYS } from '@ramu/shared/providers/askers'
 import type { NoFallbackReason } from '../providers/routing'
 import type { AgentProvider, AgentSessionState, AgentSettings, ProviderCatalog, ReasoningEffort, Task } from '../types'
 import {
@@ -48,6 +49,7 @@ export type BulkModelSkipReason =
   | 'fast-unsupported'
   | 'handoff-too-large'
   | 'in-progress'
+  | 'asks-only'
   | 'host-offline'
   | 'view-only'
   | 'unsupported-host'
@@ -201,6 +203,7 @@ export function classifyBulkConfigureError(
     return { reason: 'account-mismatch', message }
   if (/does not support that reasoning effort/i.test(message)) return { reason: 'effort-unsupported', message }
   if (/Fast mode is not available/i.test(message)) return { reason: 'fast-unsupported', message }
+  if (message === ASKER_STAYS) return { reason: 'asks-only', message }
   if (/too large to carry/i.test(message)) return { reason: 'handoff-too-large', message }
   if (/already in progress/i.test(message)) return { reason: 'in-progress', message }
   if (/not available/i.test(message) || /not signed in/i.test(message)) return { reason: 'model-unavailable', message }
@@ -413,6 +416,8 @@ export function previewBulkModelItem(input: {
   hasTarget: boolean
   state?: AgentSessionState | Task['status'] | null
   current?: BulkModelChoice | null
+  /** The thread answers someone who may only ask, so it stays on `ASKER_PROVIDERS`. */
+  asks?: boolean
   choice: BulkModelChoice
   /** Provider config on this item's host, when known. */
   providerConfig?: ProviderConfiguration
@@ -423,6 +428,8 @@ export function previewBulkModelItem(input: {
   if (input.viewOnly) return { status: 'skip', reason: 'view-only', message: 'This device is view-only on this host.' }
   if (input.archived) return { status: 'skip', reason: 'archived', message: 'This thread is archived.' }
   if (!input.hasTarget) return { status: 'skip', reason: 'no-session', message: 'This thread has not started yet.' }
+  if (input.asks && input.choice.provider !== input.current?.provider && !ASKER_PROVIDERS.has(input.choice.provider))
+    return { status: 'skip', reason: 'asks-only', message: ASKER_STAYS }
 
   if (input.providerConfig) {
     const accountCheck = validateBulkAccountOnConfig(
@@ -667,6 +674,8 @@ export function bulkSkipReasonText(reason?: BulkModelSkipReason): string {
       return 'Fast mode is not available for this model'
     case 'handoff-too-large':
       return 'Conversation is too large to hand off'
+    case 'asks-only':
+      return 'It answers someone who can only ask, so it stays on Claude Code'
     case 'in-progress':
       return 'Another model change is in progress'
     case 'done':

@@ -4,6 +4,7 @@ import { shownChat } from '../../../runtime/chatSettings'
 import { chosenLogin } from '@ramu/shared/chat/threadSettings'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { noteThreadHost } from '@ramu/shared/resources'
+import { leavesViewEmpty } from '@ramu/shared/chat/earlierFill'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import { summaryAliases, turnClockRow, turnTopRow } from '../../../runtime/turnTop'
 import { outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
@@ -161,7 +162,7 @@ import {
   ApprovalsAboveComposer,
   MessageMenuProvider,
   TranscriptListRow,
-  rowButtons,
+  shownSteps,
   useAnsweringRow,
   type ItemMeta,
 } from '../../../components/Transcript'
@@ -211,6 +212,7 @@ import { useSendsLasting } from '../../../runtime/useSendsLasting'
 import { outboxBlocked, outboxDelivering, outboxTryingAgain } from '../../../runtime/waitingOutbox'
 import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
+import { OpenAnswerChip, useOpenAnswer } from '../../../components/OpenAnswerChip'
 import { isResumePrompt, RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { queuedAsSent, queuedShows, sendAllIds } from '@ramu/shared/chat/queueActions'
 import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker } from '@ramu/shared/chat/steerRows'
@@ -1023,6 +1025,17 @@ function ChatView({
   const setStaged = (next: { chatId: string; model: import('../../../components/Composer').ModelChoice } | null) => {
     if (modelDraftKey) store.setDraft(modelDraftKey, next ? JSON.stringify(next.model) : '')
   }
+  const openAnswer = useOpenAnswer(
+    chat?.computerId ?? '',
+    chat?.channel?.asks && !viewOnly ? (chat.sessionId ?? undefined) : undefined,
+  )
+  /** Trying again runs on the model picked in the message box, as the next message would. */
+  const applyStaged = async () => {
+    if (!staged || staged.chatId !== chat?.id) return
+    const { provider, model, effort, settings } = staged.model
+    await store.setModel(chat.id, provider, model, effort, settings)
+    setStaged(null)
+  }
   // A model left for the next send when the thread comes to a usage limit goes now: the turn waiting there takes it.
   const atWait = !!chat && !viewOnly && chat.status !== 'running' && !!limitWaitOf(chat.items, chat.doneAt)
   useEffect(() => {
@@ -1300,6 +1313,21 @@ function ChatView({
       .then(more, () => asked && showToast(tr('Earlier turns could not be loaded.')))
       .finally(() => setReadingEarlier(false))
   }
+  // Rows that do not fill the screen cannot be scrolled up, so the turns before them come by themselves.
+  const fills = useRef({ chat: id, asked: 0 })
+  const fillable = listReady && onScreen && earlierLeft && !readingEarlier
+  useEffect(() => {
+    if (!fillable) return
+    if (fills.current.chat !== id) fills.current = { chat: id, asked: 0 }
+    const frame = requestAnimationFrame(() => {
+      const list = scroll.current?.getState()
+      if (!list || !leavesViewEmpty(list.contentLength, list.scrollLength, fills.current.asked)) return
+      fills.current.asked++
+      showEarlier(false)
+    })
+    return () => cancelAnimationFrame(frame)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs as the list is ready and as its rows change; showEarlier reads the screen as it is then
+  }, [fillable, id, pageRows.length])
   // A quote in the composer leads back to the message it came from: that row scrolls to the top and the quoted words
   // light up in it, as a find's match does.
   const [found, setFound] = useState<{
@@ -2410,6 +2438,7 @@ function ChatView({
               ...(chat.goal ? { openGoal: () => setGoalOpen(true) } : {}),
               fork: (seq) => void forkFromReply(seq),
               continueElsewhere: confirmContinue,
+              beforeRetry: applyStaged,
               // A chat has no branch to fork: its replies start threads in a project instead.
               ...(isConversation(chat) ? { startThread: (text: string) => setStartFrom(text.slice(0, 20_000)) } : {}),
               goTo: (itemId) => {
@@ -2739,14 +2768,16 @@ function ChatView({
                                     }}
                                     callShown={toolCalls === 'hidden'}
                                     steps={
-                                      workLine !== undefined && clockRow?.id === workLine && clockRow.items.length
+                                      workLine !== undefined &&
+                                      clockRow?.id === workLine &&
+                                      (clockRow.items.length || clockRow.under)
                                         ? {
                                             open: workOpen,
                                             toggle: () => openRows.set(`summary:${workLine}`, !workOpen),
                                           }
                                         : undefined
                                     }
-                                    rowButtons={rowButtons}
+                                    shownSteps={shownSteps}
                                     chat={chat}
                                     // Only a message going out now: one in doubt or waiting for a host says so on its own row.
                                     sending={going.length > 0}
@@ -2853,7 +2884,10 @@ function ChatView({
                                   parked={parked.data}
                                   follow={setFollowLimitMove}
                                   onMoveOn={setMoveOn}
-                                  onContinue={followSend}
+                                  onContinue={() => {
+                                    followSend()
+                                    return applyStaged()
+                                  }}
                                   onShowGoal={() => setGoalOpen(true)}
                                 >
                                   {(goalSaid) => (
@@ -2969,13 +3003,22 @@ function ChatView({
                               return sent
                             }}
                             extraContent={
+                              !!openAnswer ||
                               readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0 ||
                               (attachedComments.length > 0 && !editing && !queuedEdit.edit)
                             }
                             header={
+                              openAnswer ||
                               attachedComments.length ||
                               readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
                                 <>
+                                  {openAnswer && chat.sessionId ? (
+                                    <OpenAnswerChip
+                                      open={openAnswer}
+                                      hostId={chat.computerId}
+                                      sessionId={chat.sessionId}
+                                    />
+                                  ) : null}
                                   {!editing && !queuedEdit.edit ? (
                                     <PendingReviewComments
                                       groups={attachedComments}
@@ -3074,6 +3117,7 @@ function ChatView({
                             offline={offline}
                             restore={restore}
                             limited={!!limit && !running}
+                            asks={chat.channel?.asks}
                             loginPending={!chat.sessionId}
                             resumeLabel={
                               limit && !stopped ? (limit.action === 'resume' ? t.resume : t.tryAgain) : undefined

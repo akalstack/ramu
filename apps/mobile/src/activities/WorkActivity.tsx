@@ -23,8 +23,9 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
   const id = props.locale === 'id'
   const failedCount = props.failed || 0
   const doneCount = props.done || 0
+  const heldCount = props.held || 0
+  const workingCount = Math.max(0, props.running - heldCount)
   const tone = props.tone
-  const need = props.need || 'input'
   const rows = props.rows || []
   // Out of date only once iOS says so.
   const stale = !!environment.isStale
@@ -41,7 +42,9 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
           ? pick('#ff6f66', '#c8312b', island)
           : which === 'done'
             ? pick('#4cc77a', '#1a7f45', island)
-            : pick('#9d90ff', '#5b47e6', island)
+            : which === 'waiting'
+              ? pick('#a5a5ae', '#6e6e78', island)
+              : pick('#9d90ff', '#5b47e6', island)
   const accent = toneColor(tone, false)
   const islandAccent = toneColor(tone, true)
   // Ramu's own mark, a template image in the activity's asset catalog, in the system's primary color: white on the
@@ -59,14 +62,14 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
   )
   const symbol =
     tone === 'attention'
-      ? need === 'limit'
-        ? 'hourglass'
-        : 'hand.raised.fill'
+      ? 'hand.raised.fill'
       : tone === 'failed'
         ? 'xmark.circle.fill'
         : tone === 'done'
           ? 'checkmark.circle.fill'
-          : 'ellipsis'
+          : tone === 'waiting'
+            ? 'clock'
+            : 'ellipsis'
   const statusWord = (status: string) =>
     status === 'approval'
       ? id
@@ -92,15 +95,24 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
                 ? id
                   ? 'Selesai'
                   : 'Done'
-                : id
-                  ? 'Bekerja'
-                  : 'Working'
+                : status === 'waiting'
+                  ? id
+                    ? 'Menunggu'
+                    : 'Waiting'
+                  : id
+                    ? 'Bekerja'
+                    : 'Working'
   const statusTone = (status: string) =>
-    status === 'failed' ? 'failed' : status === 'done' ? 'done' : status === 'working' ? 'working' : 'attention'
+    status === 'failed' || status === 'done' || status === 'working'
+      ? status
+      : status === 'limit' || status === 'waiting'
+        ? 'waiting'
+        : 'attention'
   // Only counts that are not zero; with none left the work is simply over.
   const parts: string[] = []
   if (props.waiting > 0) parts.push(props.waiting + (id ? ' perlu kamu' : ' needs you'))
-  if (props.running > 0) parts.push(props.running + (id ? ' berjalan' : ' running'))
+  if (workingCount > 0) parts.push(workingCount + (id ? ' berjalan' : ' running'))
+  if (heldCount > 0) parts.push(heldCount + (id ? ' menunggu' : ' waiting'))
   if (failedCount > 0) parts.push(failedCount + (id ? ' gagal' : ' failed'))
   if (props.running + props.waiting === 0 && doneCount > 0) parts.push(doneCount + (id ? ' selesai' : ' done'))
   const headline = parts.length ? parts.join(' · ') : id ? 'Semua pekerjaan selesai' : 'All work done'
@@ -120,9 +132,13 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
           ? id
             ? 'Ketuk untuk meninjau'
             : 'Tap to review'
-          : id
-            ? 'Agen sedang bekerja'
-            : 'Agents working'
+          : tone === 'waiting'
+            ? id
+              ? 'Lanjut dengan sendirinya'
+              : 'Goes on by itself'
+            : id
+              ? 'Agen sedang bekerja'
+              : 'Agents working'
   const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
   const row = (entry: { title: string; status: string } | undefined, island: boolean) =>
     entry ? (
@@ -221,7 +237,7 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
               {Math.min(99, props.waiting)}
             </Text>
           </HStack>
-        ) : tone === 'working' && !stale && props.running > 0 && !stillText ? (
+        ) : tone === 'working' && !stale && workingCount > 0 && !stillText ? (
           // How long the work has gone on, counted by iOS itself; how many threads run is in the expanded view. A
           // running timer takes all the width it is offered, so it gets only what its digits need: "9:59", then
           // "59:59" from the first update near ten minutes. A time that outgrows its width shrinks instead of wrapping.
@@ -244,9 +260,9 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
       </HStack>
     ),
     minimal:
-      tone === 'working' && !stale && props.running > 0 ? (
+      tone === 'working' && !stale && workingCount > 0 ? (
         <Text modifiers={[font({ size: 14, weight: 'semibold', design: 'monospaced' }), foregroundStyle(islandAccent)]}>
-          {Math.min(99, props.running)}
+          {Math.min(99, workingCount)}
         </Text>
       ) : (
         <Image systemName={symbol} color={islandAccent} modifiers={[font({ size: 14 })]} />

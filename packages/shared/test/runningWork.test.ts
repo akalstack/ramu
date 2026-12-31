@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { BackgroundTerminalInfo } from '../src/api'
 import { backgroundCommands } from '../src/chat/backgroundCommands'
-import { runningWork } from '../src/chat/runningWork'
+import { buildName, runningWork } from '../src/chat/runningWork'
 import type { ThreadServer } from '../src/servers'
 import type { AgentTask } from '../src/types'
 
@@ -56,4 +56,27 @@ it('keeps a command no server can be matched to in its own row', () => {
   expect(ids(work)).toEqual(['3000:3000', '4000:4000', 'p'])
   expect(work.servers.every((row) => !row.command && !row.stopsCommand)).toBe(true)
   expect(runningWork([], []).count).toBe(0)
+})
+
+it('shows a build as its command alone, named for what it builds, without the ports its tools use', () => {
+  const owner = { kind: 'command', id: 'apk', name: './phone.sh android' } as const
+  const tool = (port: number, pid: number, daemon: string) => ({ ...server(port, owner, pid), web: false, daemon })
+  const helpers = [tool(51001, 7, 'Gradle daemon'), tool(51002, 7, 'Gradle daemon'), tool(51003, 8, 'Kotlin daemon')]
+  const commands = backgroundCommands([{ ...terminal('apk'), command: './phone.sh android' }], [])
+  const work = runningWork([], commands, helpers)
+  expect(work.count).toBe(1)
+  expect(work.commands[0]).toMatchObject({ id: 'apk', name: './phone.sh android', build: 'Android build' })
+  // A development server the same command starts keeps its row, which stands for the command as before.
+  const serving = runningWork([server(8081, owner)], commands, helpers)
+  expect(ids(serving)).toEqual(['8081:8081'])
+  expect(serving.servers[0]).toMatchObject({ command: { id: 'apk' }, stopsCommand: true })
+})
+
+it('names a build only when the command is one', () => {
+  expect(buildName('cd android && ./gradlew :app:assembleRelease')).toBe('Android build')
+  expect(buildName('npx expo run:ios')).toBe('iOS build')
+  expect(buildName('./gradlew build')).toBe('Gradle build')
+  expect(buildName('./make-it.sh', ['Gradle daemon'])).toBe('Gradle build')
+  expect(buildName('tail -f android/build.log')).toBeNull()
+  expect(buildName('pnpm dev')).toBeNull()
 })

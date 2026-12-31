@@ -489,7 +489,7 @@ describe('a thread a paired host started here', () => {
     await threads.queueForHost(device, 'Child', { action: 'edit', ids: [messageId], text: 'From farther' })
     const sent = await during(threads.queueForHost(device, 'Child', { action: 'send' }))
     expect(sent.messages).toEqual([expect.objectContaining({ id: messageId, result: 'steered' })])
-    expect(prompts().at(-1)).toBe('From farther')
+    expect(prompts().at(-1)).toMatch(/^From farther(\n\n<ramu-context>|$)/)
     expect(waitingTexts()).toEqual(['Mine'])
     await expect(
       threads.queueForHost({ ...(device as object), id: 'other' } as never, 'Child', { action: 'list' }),

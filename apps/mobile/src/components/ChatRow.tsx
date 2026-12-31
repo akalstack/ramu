@@ -34,6 +34,7 @@ import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
 import { Laptop, Monitor, Server, Smartphone } from '../icons'
 import { useStoreValue } from '../runtime/store'
+import { chatRowStands } from '@ramu/shared/chat/threadBoard'
 import { boardSummary } from '../runtime/startedSummary'
 import { sameThread } from '../runtime/shareRows'
 import { useDelayedStatus } from '../runtime/useDelayedStatus'
@@ -159,9 +160,7 @@ export const ChatRow = memo(function ChatRow({
   // Where it stands, as a coloured word at the end of the row's last line; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
   // A new thread whose host is reachable is being started there, not waiting.
-  // A thread waiting its turn, or on threads it started, says it with its mark alone (whose label gives its place in
-  // line or what it waits on), so a list of waiting threads does not repeat one word; one asking you or failed says it.
-  const stateWord = inBoard || !(waits ? waits.tone === 'quiet' : status?.kind === 'waiting') ? state.word : null
+  const stateWord = state.word
   // One its host refused, or never confirmed, is not starting any more: its message waits inside for the person.
   const stuck = useStoreValue(({ outbox }) => {
     const item = chat.pending ? outbox.find((item) => item.chatId === chat.id && outboxNeedsPerson(item)) : undefined
@@ -313,21 +312,21 @@ export const ChatRow = memo(function ChatRow({
   // message, with its host at the end. A host too old to send the preview gives the reply the phone read itself.
   // What the chat itself asks, or that it failed, comes before how its threads stand.
   const own = !waits && (emphasis === 'needs-you' || emphasis === 'failed')
-  const split = conversation && !selecting && !own ? boardSummary(threads) : []
+  const stands = chatRowStands(threads, status)
+  const split = conversation && !selecting && !own ? boardSummary(stands.parts) : []
   const height = useRowHeight(ROW_HEIGHT.phone)
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
-      {split.length ? (
-        <SummaryLine parts={split} />
-      ) : word ? (
+      {split.length ? <SummaryLine parts={split} /> : null}
+      {(!split.length || (stands.own && stateWord)) && word ? (
         <T
           size={font.caption}
           weight="500"
           tone={wordTone}
           numberOfLines={1}
           // A waited thread's title gives way before the marks after it; other words keep their width.
-          style={[waits ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }, state.soft]}
+          style={waits ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }}
         >
           {word}
         </T>
@@ -530,7 +529,12 @@ export const ChatRow = memo(function ChatRow({
                         >
                           {`#${fact.pullRequest.number}`}
                         </T>
-                        {prMark ? <PullRequestStateMark icon={prMark.icon} tone={prMark.tone} size={12} /> : null}
+                        {/* 6px from the number, as on the desktop. */}
+                        {prMark ? (
+                          <View style={{ marginLeft: 3 }}>
+                            <PullRequestStateMark icon={prMark.icon} tone={prMark.tone} size={12} inRow />
+                          </View>
+                        ) : null}
                         {otherOpenPullRequests(fact.pullRequest) ? (
                           <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                             {`+${otherOpenPullRequests(fact.pullRequest)}`}

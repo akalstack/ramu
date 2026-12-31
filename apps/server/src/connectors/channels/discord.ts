@@ -2,6 +2,8 @@ import { chatMessage, chatMessages } from './format'
 import { MediaError, mediaName, quotedNote, readBody, type IncomingMedia } from './media'
 import {
   isSilent,
+  maybeArrived,
+  SendUnsure,
   TokenRefused,
   UPLOAD_MS,
   type ChannelFile,
@@ -153,8 +155,10 @@ export class DiscordTransport implements ChannelTransport {
       })
     } catch (error) {
       if (signal?.aborted) throw error
-      // eslint-disable-next-line preserve-caught-error -- the request carries the token, so its error is never passed on.
-      throw new Error('Discord could not be reached. Check this host’s internet connection.')
+      // The request carries the token, so its error is never passed on.
+      throw new (maybeArrived(error) ? SendUnsure : Error)(
+        'Discord could not be reached. Check this host’s internet connection.',
+      )
     }
     if (response.status === 204) return undefined as T
     const answer = (await response.json().catch(() => ({}))) as T & {

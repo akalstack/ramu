@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Dropdown } from '../Menu'
 import { BrowserImportPanel } from './BrowserImportPanel'
+import { RemoveImportedSignIns } from './RemoveImportedSignIns'
 import { useStagedValue } from './stagedChanges'
 import { accountKey } from '@ramu/shared/identities'
 import { AccountIdentityPicker, IdentityDropdown, useAccountIdentities } from './AccountIdentity'
@@ -20,12 +21,17 @@ import { AccountIdentityPicker, IdentityDropdown, useAccountIdentities } from '.
 export function HostBrowserSettings({
   hostId,
   refreshed,
+  newTabs,
+  onDefault,
   onRemoved,
   readOnly = false,
 }: {
   hostId: string
   readOnly?: boolean
   refreshed(): Promise<void>
+  /** The profile new tabs use; choosing another is offered only while new tabs open in this host's Chromium. */
+  newTabs: string
+  onDefault?: (id: string) => void
   onRemoved(id: string): void
 }) {
   const access = useRef({ hostId, readOnly })
@@ -203,8 +209,18 @@ export function HostBrowserSettings({
           {profiles?.profiles
             .filter((profile) => !profile.temporary)
             .map((profile) => (
-              <div key={profile.id} className="flex items-center gap-2 text-caption">
-                <span className="flex-1">{profile.builtin ? t(profile.name) : profile.name}</span>
+              <div key={profile.id} className="flex flex-wrap items-center gap-2 text-caption">
+                <span className="min-w-0 flex-1 truncate">
+                  {profile.builtin ? t(profile.name) : profile.name}
+                  {onDefault && profile.id === newTabs && (
+                    <span className="text-muted-foreground"> · {t('Used for new tabs')}</span>
+                  )}
+                </span>
+                {onDefault && profile.id !== newTabs && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDefault(profile.id)}>
+                    {t('Use as default')}
+                  </Button>
+                )}
                 <AccountIdentityPicker
                   accountKey={accountKey('browser', profile.id)}
                   name={profile.builtin ? t(profile.name) : profile.name}
@@ -259,6 +275,13 @@ export function HostBrowserSettings({
                 >
                   {t('Clear website data')}
                 </Button>
+                <RemoveImportedSignIns
+                  hostId={hostId}
+                  scope="host"
+                  profile={profile}
+                  disabled={busy}
+                  onRemoved={() => void act(async () => {})}
+                />
                 {!profile.builtin && (
                   <Button
                     size="sm"
@@ -279,6 +302,7 @@ export function HostBrowserSettings({
             hostId={hostId}
             scope="host"
             existing={profiles?.profiles ?? []}
+            newTabs={newTabs}
             busy={busy}
             onChanged={() => void act(async () => {})}
           />

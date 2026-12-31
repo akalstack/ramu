@@ -685,7 +685,7 @@ export class UserRequests {
       .prepare(
         `SELECT seq, event FROM agent_events WHERE session_id = ?
          AND json_extract(event, '$.kind') IN ('question-state', 'request-resolved')
-         AND json_extract(event, '$.requestId') = ? ORDER BY seq`,
+         AND json_extract(event, '$.requestId') = ? ORDER BY +seq`,
       )
       .all(id, requestId) as { seq: number; event: string }[]
     for (const row of rows) this.host.emit(id, JSON.parse(row.event) as AgentEvent, row.seq)

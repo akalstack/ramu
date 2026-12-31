@@ -158,6 +158,9 @@ it('does not repeat a card on screen, and says it once the card is out of view',
   const approval = request('approval')
   expect(unsaidReasons([approval, failure], view)).toEqual([failure])
   expect(unsaidReasons([approval], { ...view, hidden: new Set(['approval']) })).toEqual([approval])
+  // An error whose card goes on in a new thread is said there alone.
+  const gone = { ...failure, error: 'The folder this thread works in is gone: /work/shop.' }
+  expect(unsaidReasons([gone], view)).toEqual([])
   // Not drawn at all, or asked in a helper's conversation: only the line says it.
   expect(unsaidReasons([approval], { ...view, cards: [] })).toEqual([approval])
   const helper = request('question', 'q', 'helper')

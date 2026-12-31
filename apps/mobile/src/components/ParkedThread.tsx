@@ -385,7 +385,7 @@ export function WaitingDetails({
     <>
       <View style={{ paddingHorizontal: space.l + 4, gap: space.s }}>
         <T tone="text2">
-          {wait.line}
+          {wait.full}
           {status.next ? `. ${say(status.next)}` : ''}
         </T>
         {limited ? (

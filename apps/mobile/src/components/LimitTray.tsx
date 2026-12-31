@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { Clock3 } from '../icons'
+import { ASKER_PROVIDERS, SWITCH_BACK } from '@ramu/shared/providers/askers'
 import { threadsHeldWith, type BulkModelItemRequest } from '@ramu/shared/chat/bulkModelChange'
 import { autoResumeOverride } from '@ramu/shared/chat/limitPolicy'
 import { limitHolder } from '@ramu/shared/chat/providerWait'
@@ -15,7 +16,8 @@ import { threadChoice } from '../runtime/modelPick'
 import type { Chat } from '../runtime/types'
 import { Option, OptionGroup } from './ChoiceOption'
 import { ModelChip, type ModelChoice } from './Composer'
-import { StateNotice } from './StateNotice'
+import { LoginSheet, useOtherLogins } from './LimitLogins'
+import { StateNotice, type StateNoticeAction } from './StateNotice'
 import { SetUpFallback, useMoveItems, useMoveName } from './LimitMoves'
 import { useNextRoute } from './ProviderRouteChip'
 import { Button, T } from './ui'
@@ -91,7 +93,14 @@ export function useLimit(chat: Chat | undefined, follow?: LimitFollow) {
     whole: `${detail.charAt(0).toUpperCase() + detail.slice(1)} · ${say('new messages are queued')}${why ? `. ${why}` : ''}`,
     move,
     action: {
-      label: model.action === 'resume' ? t.resume : model.action === 'try-again' ? t.tryAgain : t.tryAnyway,
+      label:
+        model.action === 'switch-back'
+          ? say(SWITCH_BACK)
+          : model.action === 'resume'
+            ? t.resume
+            : model.action === 'try-again'
+              ? t.tryAgain
+              : t.tryAnyway,
       primary: model.primary,
       disabled: trying || offline,
       onPress: () => {
@@ -105,6 +114,41 @@ export function useLimit(chat: Chat | undefined, follow?: LimitFollow) {
       },
     },
   }
+}
+
+/** The other logins of a chat at its limit and the model picker behind them, opened by the arrow on its line. */
+export function LimitLoginSheet({
+  chat,
+  move,
+}: {
+  chat: Chat
+  move: NonNullable<NonNullable<ReturnType<typeof useLimit>>['move']>
+}) {
+  const store = useStore()
+  const [picking, setPicking] = useState(false)
+  return (
+    <>
+      <LoginSheet
+        computerId={chat.computerId}
+        logins={move.logins}
+        open={move.choosing}
+        onClose={() => move.setChoosing(false)}
+        onPick={move.pick}
+        onOtherModel={() => setPicking(true)}
+      />
+      <ModelChip
+        value={move.runs}
+        computerId={chat.computerId}
+        asks={chat.channel?.asks}
+        open={picking}
+        onClose={() => setPicking(false)}
+        onChange={(next) => {
+          move.take(next)
+          void store.setModel(chat.id, next.provider, next.model, next.effort, next.settings)
+        }}
+      />
+    </>
+  )
 }
 
 /** What a limit's line opens: the wait in full, where else to continue and this thread's Auto-resume choice. */
@@ -123,7 +167,7 @@ export function LimitDetails({
       <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
         {limit.whole}
       </T>
-      {limit.move ? <LimitMoveRows chat={chat} move={limit.move} /> : null}
+      {limit.move ? <LimitMoveRows chat={chat} move={limit.move} retry={limit.action} /> : null}
       {store.appPreferences[chat.computerId] ? <AutoResumeRows chatId={chat.id} onPicked={onDone} /> : null}
     </>
   )
@@ -159,17 +203,22 @@ function useLimitMove(
   const store = useStore()
   const moveItems = useMoveItems(chat?.computerId ?? '')
   const nameOf = useMoveName(chat?.computerId ?? '')
+  const say = useSay()
   const [busy, setBusy] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   // Moving a thread that has done nothing hands nothing over, so those go along unless the person says otherwise.
   const [takesUnbegun, setTakesUnbegun] = useState(true)
   const [takesBegun, setTakesBegun] = useState(false)
   const runs = chat && threadChoice(chat)
+  // On a provider it may not run on, no login there helps: its one step is back.
+  const left = !!chat?.channel?.asks && !!runs && !ASKER_PROVIDERS.has(runs.provider)
   const on: LimitChoice | undefined = runs && {
     provider: runs.provider,
     model: runs.model,
     effort: (runs.effort || null) as LimitChoice['effort'],
     accountId: runs.settings?.accountId ?? 'default',
   }
+  const logins = useOtherLogins(chat?.computerId ?? '', left ? undefined : on)
   const held =
     chat && on
       ? threadsHeldWith(
@@ -208,13 +257,35 @@ function useLimitMove(
 
   const viewer = store.computers.some((pc) => pc.id === chat?.computerId && pc.access === 'viewer')
   if (!chat || !on || !runs || viewer || !chat.sessionId || !store.isOnline(chat.computerId)) return null
+  const go = (to: LimitChoice) => {
+    setBusy(true)
+    void moveItems([{ taskId: chat.taskId, choice: to }, ...along(to)]).finally(() => setBusy(false))
+  }
+  const words = choice ? chatMoveLabel(nameOf({ on, to: choice })) : null
+  const more = logins ? { label: say('Choose another login'), onPress: () => setChoosing(true) } : undefined
   return {
-    words: choice ? chatMoveLabel(nameOf({ on, to: choice })) : null,
-    move: () => {
-      if (!choice) return
-      setBusy(true)
-      void moveItems([{ taskId: chat.taskId, choice }, ...along(choice)]).finally(() => setBusy(false))
-    },
+    words,
+    move: () => choice && go(choice),
+    /** Goes on now on another login of the same provider, which only the person picks. */
+    pick: (accountId: string) => go({ ...on, accountId }),
+    logins,
+    choosing,
+    setChoosing,
+    /** The line's own button: `retry` is what it does with no place to go to, or once the limit may be over. */
+    lineAction: (retry: StateNoticeAction): StateNoticeAction =>
+      retry.primary
+        ? { ...retry, more }
+        : words
+          ? {
+              label: say(words.text, words.values),
+              primary: true,
+              disabled: busy,
+              onPress: () => choice && go(choice),
+              more,
+            }
+          : logins
+            ? { label: say('Switch login'), primary: true, disabled: busy, onPress: () => setChoosing(true) }
+            : retry,
     busy,
     noFallback,
     runs,
@@ -231,7 +302,15 @@ function useLimitMove(
  * As on the desktop: one button for the best place with room, the model picker for any other, and whether the threads
  * held with the chat go along. It can be another subscription login, so only a press takes it.
  */
-function LimitMoveRows({ chat, move }: { chat: Chat; move: NonNullable<ReturnType<typeof useLimitMove>> }) {
+function LimitMoveRows({
+  chat,
+  move,
+  retry,
+}: {
+  chat: Chat
+  move: NonNullable<ReturnType<typeof useLimitMove>>
+  retry: StateNoticeAction
+}) {
   const store = useStore()
   const say = useSay()
   const [picking, setPicking] = useState(false)
@@ -242,6 +321,10 @@ function LimitMoveRows({ chat, move }: { chat: Chat; move: NonNullable<ReturnTyp
         {words ? (
           <Button kind="primary" size="sm" title={say(words.text, words.values)} disabled={busy} onPress={move.move} />
         ) : null}
+        {/* The line's button switches the login, so trying again stands here. */}
+        {!retry.primary && (words || move.logins) ? (
+          <Button kind="secondary" size="sm" title={retry.label} disabled={retry.disabled} onPress={retry.onPress} />
+        ) : null}
         <Button
           kind="secondary"
           size="sm"
@@ -249,7 +332,9 @@ function LimitMoveRows({ chat, move }: { chat: Chat; move: NonNullable<ReturnTyp
           disabled={busy}
           onPress={() => setPicking(true)}
         />
-        {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
+        {noFallback && noFallback !== 'asks-only' ? (
+          <SetUpFallback computerId={chat.computerId} reason={noFallback} />
+        ) : null}
       </View>
       {held.unbegun.length || held.begun.length ? (
         <OptionGroup>
@@ -282,6 +367,7 @@ function LimitMoveRows({ chat, move }: { chat: Chat; move: NonNullable<ReturnTyp
       <ModelChip
         value={runs}
         computerId={chat.computerId}
+        asks={chat.channel?.asks}
         open={picking}
         onClose={() => setPicking(false)}
         onChange={(next) => {

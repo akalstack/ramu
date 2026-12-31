@@ -1,3 +1,4 @@
+import { ASKER_STAYS } from '../src/providers/askers'
 import { expect, it } from 'vitest'
 import {
   autoResumeChoiceOf,
@@ -98,6 +99,10 @@ it('chooses the tray button: quiet Try anyway for a known reset, primary Try aga
     action: 'try-anyway',
     resetAt: 9_000,
   })
+  // A thread that answers someone who may only ask, moved where it cannot run: trying again there only fails.
+  const left = { ...guess, provider: 'codex' as const, reason: ASKER_STAYS }
+  expect(limitTrayView(left, true, now)).toMatchObject({ action: 'switch-back', primary: true })
+  expect(limitTrayView({ ...left, provider: 'claude-code' }, true, now).action).toBe('try-again')
   expect(limitTrayView(guess, true, now)).toEqual({ case: 'auto-unknown', primary: true, action: 'try-again' })
   expect(limitTrayView(future, false, now)).toEqual({
     case: 'off-known',

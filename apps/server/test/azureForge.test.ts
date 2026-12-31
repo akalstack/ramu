@@ -1208,7 +1208,7 @@ describe('completing without a review', () => {
   it('completes without skipping a policy where nothing requires the reviewer', async () => {
     const fake = served({})
     try {
-      expect(await mergeOptions(fake.dir, prUrl)).toEqual(options({ from: ['Bo'] }))
+      expect(await mergeOptions(fake.dir, prUrl)).toEqual(options({ from: ['Bo'], optional: true }))
       await pullRequestAction(fake.dir, prUrl, now)
       expect(fake.written()).toEqual([
         {

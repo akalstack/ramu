@@ -23,10 +23,11 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { AgentContentView } from '../../../chat/AgentContentView'
 import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { failedResult } from '@ramu/shared/chat/turnResult'
+import { worktreeRestoredLine } from '@ramu/shared/chat/worktreeRestored'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
 import { QUEUE_CHANGED_LINES, QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
 import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
-import { Bot, CircleAlert, KeyRound, Minimize2, Pencil, Play, RotateCcw } from '@/icons'
+import { Bot, CircleAlert, FolderTree, KeyRound, Minimize2, Pencil, Play, RotateCcw } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion, ThreadReportOrigin } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
 import { ElicitationCard } from '../../../chat/ElicitationCard'
@@ -350,6 +351,23 @@ export function EventRow({
       )
     case 'continued':
       return <ContinuedCard event={e} sessionId={sessionId} taskId={taskId} />
+    case 'worktree-restored': {
+      const line = worktreeRestoredLine(e)
+      const title = translate(line.title.text, line.title.values)
+      return (
+        <TranscriptRow
+          label={title}
+          role="status"
+          icon={<FolderTree />}
+          title={title}
+          below={
+            <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+              {translate(line.detail.text, line.detail.values)}
+            </p>
+          }
+        />
+      )
+    }
     case 'checkout-clash':
       return <CheckoutClashCard event={e} sessionId={sessionId} taskId={taskId} readOnly={readOnly} />
     case 'project-context':

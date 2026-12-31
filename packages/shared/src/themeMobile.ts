@@ -1,5 +1,5 @@
 import { cardSurface, type ThemeVariant } from './theme'
-import { sunkenSurface } from './colorRoles'
+import { rowMarkColors, sunkenSurface } from './colorRoles'
 
 /** The phone's color roles, named as in `tokens.ts`. Surfaces, text and status come from the theme; fills and lines from its overlay ink. */
 export interface MobilePalette {
@@ -36,6 +36,8 @@ export interface MobilePalette {
   needWash: string
   bad: string
   badWash: string
+  /** The softened status colours of a thread row's pull request mark. */
+  rowMark: Record<'ok' | 'need' | 'bad', string>
   terminal: string
 }
 
@@ -89,6 +91,7 @@ export function mobilePalette(variant: ThemeVariant): MobilePalette {
     needWash: rgba(c.warn, dark ? 0.14 : 0.12),
     bad: c.bad,
     badWash: rgba(c.bad, dark ? 0.1 : 0.09),
+    rowMark: rowMarkColors(variant),
     terminal: c.codeBackground,
   }
 }

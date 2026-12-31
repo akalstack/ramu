@@ -11,9 +11,15 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname } from 'node:path'
-import { isBuiltInProfile, validProfileId } from '@ramu/shared/browser'
-import type { BrowserProfileCatalog, BrowserProfileInfo } from '@ramu/shared/types/browser'
+import { DEFAULT_PROFILE_ID, isBuiltInProfile, validProfileId } from '@ramu/shared/browser'
+import { SAVED_PROFILE } from '@ramu/shared/browserImport'
+import type { BrowserImportedSite, BrowserProfileCatalog, BrowserProfileInfo } from '@ramu/shared/types/browser'
 
+/** Websites one import copied here, so they can be taken out again. Names and the date only, never a cookie. */
+interface ImportRecord {
+  at: number
+  sites: string[]
+}
 interface SavedProfile {
   id: string
   name: string
@@ -21,6 +27,7 @@ interface SavedProfile {
   importedAt?: number
   /** An import in progress or awaiting Keep/Discard: hidden from agents and the catalog, never usable for a tab. */
   staged?: boolean
+  imports?: ImportRecord[]
 }
 export interface BrowserProfileFiles {
   read(path: string): string
@@ -28,7 +35,8 @@ export interface BrowserProfileFiles {
 }
 const files: BrowserProfileFiles = {
   read(path) {
-    if (statSync(path).size > 64000) throw new Error('Oversized browser profile catalog')
+    // Names of imported websites are most of it: a full profile has a few thousand.
+    if (statSync(path).size > 4_000_000) throw new Error('Oversized browser profile catalog')
     return readFileSync(path, 'utf8')
   },
   write(path, text) {
@@ -61,9 +69,32 @@ const cleanName = (value: unknown): string => {
   return name
 }
 
+const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+/** What an import left on record; anything unreadable is dropped, since it only offers to take websites out again. */
+const importRecords = (value: unknown): ImportRecord[] =>
+  (Array.isArray(value) ? value : [])
+    .filter((entry): entry is ImportRecord => count(entry?.at) && Array.isArray(entry?.sites))
+    .map(({ at, sites }) => ({ at, sites: sites.filter((site) => typeof site === 'string' && site.length <= 253) }))
+    .filter((entry) => entry.sites.length)
+const without = (records: readonly ImportRecord[], sites: readonly string[]): ImportRecord[] => {
+  const gone = new Set(sites)
+  return records
+    .map(({ at, sites }) => ({ at, sites: sites.filter((site) => !gone.has(site)) }))
+    .filter((entry) => entry.sites.length)
+}
+const withImports = (records: readonly ImportRecord[]) =>
+  records.length
+    ? {
+        importedAt: Math.max(...records.map((entry) => entry.at)),
+        importedSites: records.reduce((sum, entry) => sum + entry.sites.length, 0),
+      }
+    : {}
+
 /** Atomic local catalog. A damaged catalog never overwrites metadata for existing website identities. */
 export class BrowserProfiles {
   private records: SavedProfile[] = []
+  /** Default is not one of the records, so what was imported into it stands beside them. */
+  private defaultImports: ImportRecord[] = []
   private readonly busy = new Set<string>()
   private error: string | undefined
   constructor(
@@ -72,7 +103,7 @@ export class BrowserProfiles {
   ) {
     try {
       const raw: unknown = JSON.parse(storage.read(path))
-      const object = raw as { version?: unknown; profiles?: unknown }
+      const object = raw as { version?: unknown; profiles?: unknown; defaultImports?: unknown }
       if (!object || object.version !== 1 || !Array.isArray(object.profiles) || object.profiles.length > 20)
         throw new Error('Invalid catalog')
       const seen = new Set<string>()
@@ -100,8 +131,10 @@ export class BrowserProfiles {
             ? { importedAt: profile.importedAt }
             : {}),
           ...(profile.staged === true ? { staged: true } : {}),
+          ...(importRecords(profile.imports).length ? { imports: importRecords(profile.imports) } : {}),
         })
       }
+      this.defaultImports = importRecords(object.defaultImports)
     } catch (error) {
       this.records = []
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
@@ -113,11 +146,23 @@ export class BrowserProfiles {
   catalog(): BrowserProfileCatalog {
     return {
       profiles: [
-        { id: 'default', name: 'Default', builtin: true, temporary: false, createdAt: null },
+        {
+          id: DEFAULT_PROFILE_ID,
+          name: 'Default',
+          builtin: true,
+          temporary: false,
+          createdAt: null,
+          ...withImports(this.defaultImports),
+        },
         { id: 'temporary', name: 'Temporary', builtin: true, temporary: true, createdAt: null },
         ...this.records
           .filter((profile) => !profile.staged)
-          .map(({ staged: _staged, ...profile }) => ({ ...profile, builtin: false, temporary: false })),
+          .map(({ staged: _staged, imports, ...profile }) => ({
+            ...profile,
+            ...withImports(imports ?? []),
+            builtin: false,
+            temporary: false,
+          })),
       ],
       ...(this.error ? { error: this.error } : {}),
     }
@@ -142,10 +187,53 @@ export class BrowserProfiles {
   stagedIds(): string[] {
     return this.records.filter((profile) => profile.staged).map((profile) => profile.id)
   }
-  private save(next: SavedProfile[]) {
+  private save(next: SavedProfile[], defaultImports = this.defaultImports) {
     if (this.error) throw new Error(this.error)
-    this.storage.write(this.path, JSON.stringify({ version: 1, profiles: next }))
+    this.storage.write(
+      this.path,
+      JSON.stringify({ version: 1, profiles: next, ...(defaultImports.length ? { defaultImports } : {}) }),
+    )
     this.records = next
+    this.defaultImports = defaultImports
+  }
+  /** Refuses a profile sign-ins cannot stay in: Temporary, a staged import, or one that is gone. */
+  requireSaved(id: string): BrowserProfileInfo {
+    if (this.error) throw new Error(this.error)
+    const profile = this.catalog().profiles.find((entry) => entry.id === id && !entry.temporary)
+    if (!profile) throw new Error(SAVED_PROFILE)
+    return profile
+  }
+  private importsOf(id: string): ImportRecord[] {
+    return id === DEFAULT_PROFILE_ID
+      ? this.defaultImports
+      : (this.records.find((profile) => profile.id === id)?.imports ?? [])
+  }
+  private saveImports(id: string, imports: ImportRecord[]): void {
+    if (id === DEFAULT_PROFILE_ID) this.save(this.records, imports)
+    else
+      this.save(
+        this.records.map((profile) => {
+          if (profile.id !== id) return profile
+          const { imports: _old, ...rest } = profile
+          return imports.length ? { ...rest, imports } : rest
+        }),
+      )
+  }
+  /** Websites an import copied into the profile, by name. */
+  importedSites(id: string): BrowserImportedSite[] {
+    return this.importsOf(id)
+      .flatMap(({ at, sites }) => sites.map((domain) => ({ domain, at })))
+      .sort((a, b) => a.domain.localeCompare(b.domain))
+  }
+  /** Remembers which websites an import copied: a website copied again counts from its last import. */
+  recordImport(id: string, sites: readonly string[], at = Date.now()): void {
+    if (!sites.length) return
+    this.saveImports(id, [...without(this.importsOf(id), sites), { at, sites: [...sites] }])
+  }
+  /** Forgets imported websites whose cookies are gone: these, or all of them after website data was cleared. */
+  forgetImports(id: string, sites?: readonly string[]): void {
+    const imports = this.importsOf(id)
+    if (imports.length) this.saveImports(id, sites ? without(imports, sites) : [])
   }
   private name(value: unknown, except?: string): string {
     const name = cleanName(value)
@@ -181,7 +269,15 @@ export class BrowserProfiles {
     const importedAt = Date.now()
     this.save(
       this.records.map((profile) =>
-        profile.id === id ? { id, name, createdAt: profile.createdAt, importedAt } : profile,
+        profile.id === id
+          ? {
+              id,
+              name,
+              createdAt: profile.createdAt,
+              importedAt,
+              ...(profile.imports ? { imports: profile.imports } : {}),
+            }
+          : profile,
       ),
     )
     return { id, name, createdAt: staged.createdAt, importedAt, builtin: false, temporary: false }

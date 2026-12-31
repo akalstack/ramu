@@ -1,18 +1,26 @@
 // The Threads list beside a chat: which one group each thread is in, the same on the desktop and the phone.
 import type { Task } from '../types/workspace'
 import type { TaskPullRequest } from '../types/forge'
-import { workGroup } from '../workGroups'
 import { shownDone } from './threadDone'
-import { rowEmphasis } from './threadRowFact'
-import { threadStatus } from './threadStatus'
+import { threadStanding, threadStatus, type ThreadStatus } from './threadStatus'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
 
 /**
- * The groups in the order they show. `idle` holds what fits nowhere else: a thread the person stopped or paused, a goal
- * that is blocked, or one nothing was sent to. None of them works, asks something, has work to review or is finished.
+ * The groups in the order they show. `working` is only what runs now; `waiting` goes on by itself later, and also holds a
+ * blocked goal, first and marked, since it asks nothing that Needs you could show but does not go on without the person.
+ * `idle` holds what fits nowhere else: a thread the person stopped or paused, or one nothing was sent to.
  * `finished` ended by itself and is still open; only a thread marked done is under `done`, so nothing else moves a row there.
  */
-export const THREAD_BOARD_GROUPS = ['needs-you', 'review', 'working', 'merging', 'finished', 'idle', 'done'] as const
+export const THREAD_BOARD_GROUPS = [
+  'needs-you',
+  'review',
+  'working',
+  'waiting',
+  'merging',
+  'finished',
+  'idle',
+  'done',
+] as const
 export type ThreadBoardGroup = (typeof THREAD_BOARD_GROUPS)[number]
 
 /** Each group's heading, an English catalog key. */
@@ -20,13 +28,14 @@ export const THREAD_BOARD_LABELS: Record<ThreadBoardGroup, string> = {
   'needs-you': 'Needs you',
   review: 'Ready for review',
   working: 'Working',
+  waiting: 'Waiting',
   merging: 'Merging',
   finished: 'Finished',
   idle: 'Idle',
   done: 'Done',
 }
 
-type BoardTask = LifecycleTask & Partial<Pick<Task, 'goalState' | 'lifecycle'>>
+type BoardTask = LifecycleTask & Partial<Pick<Task, 'goalState' | 'lifecycle' | 'step' | 'waitingOn'>>
 
 /** Whether the pull request's service, or Ramu, merges it without the person doing anything more. */
 const mergesItself = (pr: Pick<TaskPullRequest, 'merging' | 'onHold'>) =>
@@ -45,7 +54,8 @@ function pullRequestGroup(pr: TaskPullRequest | null | undefined): 'review' | 'm
 /**
  * The one group a thread is in, or null for an archived one, which no list shows. One marked done is done whatever else
  * is true of it, as its row's check mark says (`threadRowState`). Of the others what asks the person comes first, then
- * work going on or in line, then its pull request, then how it ended. A thread that only waits for its pull request's checks to merge it is merging, not working.
+ * work going on, then what it waits for, then its pull request, then how it ended. A thread that only waits for its pull
+ * request's checks to merge it is merging, not waiting.
  */
 export function threadBoardGroup(
   task: BoardTask,
@@ -53,22 +63,16 @@ export function threadBoardGroup(
 ): ThreadBoardGroup | null {
   if (task.status === 'archived') return null
   if (shownDone(task)) return 'done'
-  const need = workGroup(task, goal)
-  if (need === 'needs-you') return 'needs-you'
+  if (task.status === 'needs-input' || task.status === 'failed') return 'needs-you'
+  const standing = threadStanding(task, goal)
+  if (standing === 'needs-you' || standing === 'working') return standing
   const life = threadLifecycle(task, goal, task.lifecycle)
   const wait = life.waiting
   const pullRequest = pullRequestGroup(task.pullRequest)
   if (wait?.on === 'checks' && !wait.commands && pullRequest === 'merging') return 'merging'
-  if (
-    need === 'running' ||
-    wait?.on === 'room' ||
-    wait?.on === 'thread' ||
-    wait?.on === 'checks' ||
-    wait?.on === 'limit'
-  )
-    return 'working'
-  // Paused or blocked work, whose pull request may still be half done.
-  if (wait?.on === 'person' || wait?.on === 'paused') return 'idle'
+  if (standing === 'waiting' || standing === 'blocked') return 'waiting'
+  // Paused work, whose pull request may still be half done.
+  if (standing === 'paused') return 'idle'
   if (pullRequest) return pullRequest
   if (life.state === 'queued' || life.outcome === 'stopped') return 'idle'
   return 'finished'
@@ -81,9 +85,9 @@ export interface ThreadBoardSection<T> {
 
 type ListedTask = BoardTask & Pick<Task, 'createdAt' | 'lastActiveAt' | 'turnStartedAt'>
 
-/** Running threads, then those in line by their place, then the rest that wait. */
-const linePlace = (task: BoardTask) => {
-  if (task.status === 'running' && !task.hold) return 0
+/** A blocked goal, which only the person can move, then those in line by their place, then the rest that wait. */
+const linePlace = (task: BoardTask, goal: LifecycleGoal | null | undefined) => {
+  if (threadStanding(task, goal) === 'blocked') return 0
   return task.hold?.kind === 'room' ? 1 + (task.hold.position ?? 0) : Number.MAX_SAFE_INTEGER
 }
 
@@ -108,10 +112,12 @@ export function threadBoard<T extends ListedTask>(
     if (!list) return []
     const threadsInOrder = list.sort((a, b) =>
       group === 'working'
-        ? linePlace(a) - linePlace(b) || a.createdAt - b.createdAt
-        : group === 'done'
-          ? (b.doneAt ?? b.lastActiveAt) - (a.doneAt ?? a.lastActiveAt)
-          : b.lastActiveAt - a.lastActiveAt,
+        ? a.createdAt - b.createdAt
+        : group === 'waiting'
+          ? linePlace(a, goalOf(a)) - linePlace(b, goalOf(b)) || a.createdAt - b.createdAt
+          : group === 'done'
+            ? (b.doneAt ?? b.lastActiveAt) - (a.doneAt ?? a.lastActiveAt)
+            : b.lastActiveAt - a.lastActiveAt,
     )
     return [{ group, threads: threadsInOrder }]
   })
@@ -119,7 +125,7 @@ export function threadBoard<T extends ListedTask>(
 
 /** One part of a chat row's status: an English catalog key with its number, and whether it asks the person. */
 export interface ThreadBoardCount {
-  group: 'working' | 'needs-you' | 'review'
+  group: 'working' | 'waiting' | 'needs-you' | 'review'
   text: string
   values: Record<string, number>
 }
@@ -145,10 +151,12 @@ export function threadBoardCounts(
 export function threadBoardTotals(sections: readonly ThreadBoardSection<unknown>[]): ThreadBoardCount[] {
   const count = (group: ThreadBoardGroup) => sections.find((section) => section.group === group)?.threads.length ?? 0
   const working = count('working')
+  const waiting = count('waiting')
   const needsYou = count('needs-you')
   const review = count('review')
   const parts: ThreadBoardCount[] = []
   if (working) parts.push({ group: 'working', text: '{0} working', values: { 0: working } })
+  if (waiting) parts.push({ group: 'waiting', text: '{0} waiting', values: { 0: waiting } })
   if (needsYou)
     parts.push({
       group: 'needs-you',
@@ -160,8 +168,8 @@ export function threadBoardTotals(sections: readonly ThreadBoardSection<unknown>
 }
 
 /**
- * The same for a chat's one row, which has room for less: how many wait for a review only while none works or needs the
- * person; nothing at all when every thread rests.
+ * The same for a chat's one row, which has room for less: how many wait for a review only while none works, waits or
+ * needs the person; nothing at all when every thread rests.
  */
 export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>[]): ThreadBoardCount[] {
   const totals = threadBoardTotals(sections)
@@ -169,9 +177,34 @@ export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>
   return pressing.length ? pressing : totals
 }
 
+/** How many of a host's threads work and how many wait or stand blocked, as their rows and groups say it. */
+export function standingCounts<T extends BoardTask>(
+  tasks: readonly T[],
+  goalOf: (task: T) => LifecycleGoal | null | undefined = (task) => task.goalState,
+): { working: number; waiting: number } {
+  const counts = { working: 0, waiting: 0 }
+  for (const task of tasks) {
+    const group = threadBoardGroup(task, goalOf(task))
+    if (group === 'working' || group === 'waiting') counts[group]++
+  }
+  return counts
+}
+
+/**
+ * A chat's row while the chat itself stands at a usage limit: with none of its threads at work, the limit says more
+ * than how many wait, so the row says its own state (`own`) in place of that count.
+ */
+export function chatRowStands<Part extends Pick<ThreadBoardCount, 'group'>>(
+  parts: readonly Part[],
+  status: Pick<ThreadStatus, 'kind'> | null | undefined,
+): { own: boolean; parts: readonly Part[] } {
+  if (status?.kind !== 'limit' || parts.some(({ group }) => group === 'working')) return { own: false, parts }
+  return { own: true, parts: parts.filter(({ group }) => group !== 'waiting') }
+}
+
 /** How many threads a summary lists; the rest wait behind View all. */
 export const SUMMARY_THREADS = 3
-const SUMMARY_THREAD_GROUPS = ['needs-you', 'working', 'merging', 'review'] as const
+const SUMMARY_THREAD_GROUPS = ['needs-you', 'working', 'waiting', 'merging', 'review'] as const
 
 /**
  * The threads a summary lists, most pressing first: those that ask the person, failed, work, wait their turn or have
@@ -181,7 +214,7 @@ export function summaryThreads<T extends BoardTask>(
   sections: readonly ThreadBoardSection<T>[],
   goalOf: (task: T) => LifecycleGoal | null | undefined = (task) => task.goalState,
 ): T[] {
-  const failed = (task: T) => rowEmphasis(threadStatus(task, false, goalOf(task))) === 'failed'
+  const failed = (task: T) => threadStatus(task, false, goalOf(task))?.kind === 'failed'
   return SUMMARY_THREAD_GROUPS.flatMap((group) => {
     const threads = sections.find((section) => section.group === group)?.threads ?? []
     return group === 'needs-you'

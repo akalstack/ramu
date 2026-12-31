@@ -20,6 +20,7 @@ import { clearView } from '../../../lib/clearView'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
 import { PANE_MOVED, usePaneShown } from '../../../workspace/paneShown'
 import { NEAR_BOTTOM_PX } from '../constants'
+import { leavesViewEmpty } from '@ramu/shared/chat/earlierFill'
 import { REVEAL_PAD_PX, revealShift } from '@ramu/shared/chat/disclosureReveal'
 import { endShift, glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
 import {
@@ -136,6 +137,8 @@ export function TranscriptList({
   layout = 'thread',
   conversation,
   onEarlier,
+  onFill,
+  filling = false,
 }: {
   rows: TranscriptRow[]
   header: ReactNode
@@ -165,6 +168,10 @@ export function TranscriptList({
    * end asks, so a thread opened at its end stays on its last page.
    */
   onEarlier?: () => void
+  /** Adds the turns before the first row because those there leave the view partly empty. The end stays followed. */
+  onFill?: () => void
+  /** Earlier turns are on their way. */
+  filling?: boolean
 }) {
   useLanguage()
   const list = useRef<LegendListRef | null>(null)
@@ -184,7 +191,9 @@ export function TranscriptList({
   const [ready, setReady] = useState(false)
   const [waited, setWaited] = useState(false)
   const [revealed, setRevealed] = useState(false)
-  if (!revealed && ready && (!behind || waited)) setRevealed(true)
+  // Rows that leave the view empty get the turns before them first, so the conversation opens in one step.
+  const [short, setShort] = useState(false)
+  if (!revealed && ready && ((!behind && !short) || waited)) setRevealed(true)
   useEffect(() => {
     const timer = setTimeout(() => setWaited(true), CATCH_UP_MS)
     return () => clearTimeout(timer)
@@ -488,6 +497,27 @@ export function TranscriptList({
       window.removeEventListener(PANE_MOVED, onMoved)
     }
   }, [shown, viewport])
+
+  // A page that does not fill the view cannot be scrolled, so nothing would ever ask for the turns before it.
+  const fills = useRef(0)
+  const fillable = !!onFill
+  const fill = useRef(onFill)
+  useLayoutEffect(() => {
+    fill.current = onFill
+  })
+  useEffect(() => {
+    if (!ready || !fillable || !shown || !viewport) return setShort(false)
+    if (filling) return
+    // Once the new rows are measured; the list sizes itself a frame after it has them.
+    const frame = requestAnimationFrame(() => {
+      const empty = leavesViewEmpty(viewport.scrollHeight, viewport.clientHeight, fills.current)
+      setShort(empty)
+      if (!empty) return
+      fills.current++
+      fill.current?.()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [ready, fillable, filling, shown, viewport, data])
 
   // Whatever moved the end without the list hearing of it (rows settling while the window was covered, say), a reader
   // who follows it sees the last row.

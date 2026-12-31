@@ -36,7 +36,7 @@ import {
 import type { ForgeAccountStore } from '../forgeAccounts'
 import type { CiRun, OpenedPullRequest, PullRequestCreateInput } from './adapter'
 import { findExecutable } from '../../providers/providerBinaries'
-import { branchExists, commitBranchInfo, currentBranch, git, headOid, publishRemote } from '../git'
+import { branchExists, commitBranchInfo, currentBranch, git, headOid, publishedBranch, publishRemote } from '../git'
 import { pushRunningHooks } from '../pushHooks'
 import {
   GithubApiError,
@@ -751,17 +751,6 @@ async function hasRemote(cwd: string): Promise<boolean> {
   return !!(await git(cwd, ['remote']).catch(() => '')).trim()
 }
 
-/**
- * The branch name on the remote: the upstream's when it tracks one (local names may differ), else the local name. A
- * branch that tracks the default branch was started from it and publishes under its own name.
- */
-async function remoteBranchName(cwd: string, branch: string): Promise<string> {
-  const merge = (await git(cwd, ['config', '--get', `branch.${branch}.merge`]).catch(() => '')).trim()
-  if (!merge.startsWith('refs/heads/')) return branch
-  const tracked = merge.slice('refs/heads/'.length)
-  return tracked === (await commitBranchInfo(cwd)).defaultBranch ? branch : tracked
-}
-
 /** Whether GitHub calls can work for this checkout at all: a remote, and a signed-in `gh` or a usable saved token. */
 export async function githubAvailability(cwd: string): Promise<ForgeAvailability> {
   if (!(await hasRemote(cwd))) return 'no-remote'
@@ -789,7 +778,7 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   const branch = await currentBranch(cwd)
   if (!branch) return { availability: 'ready', pullRequest: null }
   try {
-    const head = url ?? (await remoteBranchName(cwd, branch))
+    const head = url ?? (await publishedBranch(cwd, branch))
     if (direct) {
       const found = await findPullRequest(direct, { ...(url ? { url } : {}), branch: head }).catch(directFailure)
       return { availability: 'ready', pullRequest: found ? parsePullRequest(found as RawPullRequest) : null }

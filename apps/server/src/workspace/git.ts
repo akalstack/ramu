@@ -778,6 +778,37 @@ export async function continuationFacts(cwd: string) {
   return { branch, remoteUrl, commit: pushedAt.trim() || local, dirtyFiles, unpushed, pushed: !!pushedAt.trim() }
 }
 
+/**
+ * The branch name on the remote: the upstream's when it tracks one (local names may differ), else the local name. A
+ * branch that tracks the default branch was started from it and publishes under its own name.
+ */
+export async function publishedBranch(cwd: string, branch: string): Promise<string> {
+  const merge = (await git(cwd, ['config', '--get', `branch.${branch}.merge`]).catch(() => '')).trim()
+  if (!merge.startsWith('refs/heads/')) return branch
+  const tracked = merge.slice('refs/heads/'.length)
+  return tracked === (await commitBranchInfo(cwd)).defaultBranch ? branch : tracked
+}
+
+/**
+ * The remote branches a checkout that just pushed may have pushed to: its own, or when that is not at this commit
+ * (`git push origin HEAD:other`), every one that is. The default branch is never among them.
+ */
+export async function pushedBranches(cwd: string): Promise<string[]> {
+  const { branch, defaultBranch } = await commitBranchInfo(cwd)
+  const own = branch && (await publishedBranch(cwd, branch))
+  const listed = await git(cwd, [
+    'for-each-ref',
+    '--points-at',
+    'HEAD',
+    '--format=%(refname:lstrip=3)',
+    'refs/remotes',
+  ]).catch(() => '')
+  const here = [...new Set(listed.split('\n').map((name) => name.trim()))].filter(
+    (name) => name && name !== 'HEAD' && name !== defaultBranch,
+  )
+  return own && own !== defaultBranch && here.includes(own) ? [own] : here
+}
+
 /** Prefer the remote's recorded HEAD; common names cover repositories without one. No network request. */
 export async function commitBranchInfo(cwd: string): Promise<{ branch: string | null; defaultBranch: string | null }> {
   const branch = await currentBranch(cwd)

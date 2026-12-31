@@ -69,7 +69,7 @@ const describe = (item: StorageItem, caller: StorageCaller) => ({
   removable: item.removable,
   safe: isSafeToFree(item),
   afterRemoval: isUnlinkedItem(item)
-    ? 'Goes to Ramu’s trash, where the person can restore it'
+    ? 'Goes to the trash, where the person can restore it'
     : STORAGE_UNDO_TEXT[item.undo],
   youMay: item.removable ? storageFreeDecision(caller, item) : 'refuse',
 })

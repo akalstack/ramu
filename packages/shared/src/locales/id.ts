@@ -1,6 +1,20 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  '{0} is signed out on {1}':
+    '{0} keluar dari akun di {1}',
+  'Messages are not answered':
+    'Pesan tidak dijawab',
+  '1 thread stopped':
+    '1 thread berhenti',
+  '{0} threads stopped':
+    '{0} thread berhenti',
+  '{0} wants to connect to {1}':
+    '{0} ingin terhubung ke {1}',
+  '{0} wants its agents to work on {1}':
+    '{0} ingin agennya bekerja di {1}',
+  'Compare its number first':
+    'Cocokkan nomornya dulu',
   'The Ramu account signed {0} out': 'Akun Ramu mengeluarkan {0}',
   'The Ramu account signed this host out on {0}': 'Akun Ramu mengeluarkan host ini pada {0}',
   'The Ramu account signed this phone out on {0}': 'Akun Ramu mengeluarkan ponsel ini pada {0}',
@@ -2602,6 +2616,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Drop to add this folder': 'Lepas untuk menambahkan folder ini',
   'Build daemons': 'Daemon build',
   'Stop build daemons': 'Hentikan daemon build',
+  'Android build': 'Build Android',
+  'iOS build': 'Build iOS',
+  'Gradle build': 'Build Gradle',
+  'Xcode build': 'Build Xcode',
+  'Build tool': 'Alat build',
   'Kept up between builds; Ramu stops them once the thread has rested ten minutes.':
     'Tetap berjalan di antara build; Ramu menghentikannya setelah thread diam sepuluh menit.',
   '{0} servers left running': '{0} server yang masih berjalan',
@@ -2740,8 +2759,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'After committing': 'Setelah commit',
   'Agent audio': 'Audio agent',
   'Agent image': 'Gambar agent',
-  'Agents you give this profile to can use these website sessions. Nothing is shared with other computers.':
-    'Agent yang kamu beri profil ini bisa memakai sesi situs web ini. Tidak ada yang dibagikan ke komputer lain.',
   'All changes in Changes ({0})': 'Semua perubahan di Changes ({0})',
   'All · {0}': 'Semua · {0}',
   'Allow main display': 'Izinkan layar utama',
@@ -2794,8 +2811,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Context {0}% full, {1} of {2} tokens used': 'Konteks {0}% penuh, {1} dari {2} token terpakai',
   'Continue on this Mac': 'Lanjutkan di Mac ini',
   Control: 'Kendali',
-  'Copies sign-in cookies once into a new Ramu profile on this computer. Passwords, history and extensions are not copied, and {0} is never changed.':
-    'Menyalin cookie login satu kali ke profil Ramu baru di komputer ini. Kata sandi, riwayat, dan ekstensi tidak disalin, dan {0} tidak pernah diubah.',
   'Copy {0} cookies from {1} websites into a new profile named {2} on this computer?':
     'Salin {0} cookie dari {1} situs web ke profil baru bernama {2} di komputer ini?',
   'Copying…': 'Menyalin…',
@@ -2834,8 +2849,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Host: 'Host',
   'Host browser': 'Browser host',
   'Image preview unavailable': 'Preview gambar tidak tersedia',
-  'Import copies sign-in cookies once into a new profile. Nothing is read until you choose a browser, and the source browser is never changed.':
-    'Impor menyalin cookie login satu kali ke profil baru. Tidak ada yang dibaca sampai kamu memilih browser, dan browser sumber tidak pernah diubah.',
   'Import sessions': 'Impor sesi',
   'Import signed-in sessions': 'Impor sesi yang sudah login',
   'Import signed-in sessions from {0}': 'Impor sesi yang sudah login dari {0}',
@@ -3225,6 +3238,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop and let me decide': 'Berhenti dan biarkan saya memutuskan',
   'Switch, then stop if none has room': 'Beralih, lalu berhenti jika tidak ada yang punya kuota',
   'Limit reached · resumes around {0}': 'Batas tercapai · lanjut sekitar {0}',
+  'Limit reached · resumes {0}': 'Batas tercapai · lanjut {0}',
+  'Limit reached · resets {0}': 'Batas tercapai · direset {0}',
   '{0} · Limit reached': '{0} · Batas tercapai',
   'Limit has reset': 'Batas sudah direset',
   'Still limited': 'Masih dibatasi',
@@ -4768,7 +4783,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Delete {0} items…': 'Hapus {0} item…',
   'Delete permanently?': 'Hapus permanen?',
   'This item and its contents will be deleted permanently.': 'Item ini dan isinya akan dihapus permanen.',
-  'These {0} items and their contents will be deleted permanently.': '{0} item ini dan isinya akan dihapus permanen.',
+  'Move to the trash?': 'Pindahkan ke tempat sampah?',
+  'This item and its contents go to the trash of the computer they are on.':
+    'Item ini dan isinya dipindahkan ke tempat sampah komputer tempatnya berada.',
+  'These {0} items and their contents go to the trash of the computer they are on.':
+    '{0} item ini dan isinya dipindahkan ke tempat sampah komputer tempatnya berada.',
+  'There is no trash where this item is. It and its contents will be deleted permanently.':
+    'Tidak ada tempat sampah di lokasi item ini. Item dan isinya akan dihapus permanen.',
+  'There is no trash where these {0} items are. They and their contents will be deleted permanently.':
+    'Tidak ada tempat sampah di lokasi {0} item ini. Item dan isinya akan dihapus permanen.',
   'Tracked edits go back to their staged version. Untracked files are deleted permanently. Staged changes are kept.':
     'Edit pada file tracked kembali ke versi staged. File untracked dihapus permanen. Perubahan staged tetap ada.',
   'A host marked Pair again no longer accepts this device. Forget it, then pair again with a new code.':
@@ -8000,8 +8023,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'OAuth client ID': 'ID klien OAuth',
   Sidebar: 'Sidebar',
   'Choose a browser': 'Pilih browser',
-  'Copy sign-ins from a browser on this computer into a new profile, once. Nothing is read until you choose, and that browser is never changed.':
-    'Salin login dari browser di komputer ini ke profil baru, sekali saja. Tidak ada yang dibaca sampai kamu memilih, dan browser itu tidak pernah diubah.',
   'Looking…': 'Mencari…',
   'Needs Full Disk Access to read its sign-ins': 'Perlu Akses Disk Penuh untuk membaca loginnya',
   'No browser found': 'Tidak ada browser ditemukan',
@@ -8084,7 +8105,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Reviewers: 'Reviewer',
   Labels: 'Label',
   Assignees: 'Penanggung jawab',
-  'Merge automatically once required checks pass': 'Merge otomatis setelah pemeriksaan wajib lolos',
   'Changed by an agent in {0}': 'Diubah agent di {0}',
   'This settings card is gone.': 'Kartu pengaturan ini sudah tidak ada.',
   Applied: 'Diterapkan',
@@ -10508,7 +10528,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Halaman dan dokumen yang disimpan di Ramu. Memublikasikannya tetap bertanya.',
   'Notes agents keep for later threads; each can be edited or forgotten in Settings.':
     'Catatan yang disimpan agent untuk thread berikutnya; masing-masing bisa diubah atau dilupakan di Pengaturan.',
-  'Moves files to Ramu’s trash or backs them up; Undo restores them. Frees safe disk space. Unsaved work asks you, and in Full access it is left alone.':
+  'Moves files to the trash or backs them up; Undo restores them. Frees safe disk space. Unsaved work asks you, and in Full access it is left alone.':
     'Memindahkan file ke tempat sampah Ramu atau mencadangkannya; Undo memulihkannya. Mengosongkan ruang disk yang aman. Pekerjaan yang belum tersimpan akan menanyakan kamu dulu, dan di Akses penuh dibiarkan.',
   'Runs one of the person’s routines once, as it is.': 'Menjalankan salah satu rutinitas orang itu sekali, apa adanya.',
   'Reads Ramu’s own records: repositories, models, settings, skills, tools, pull requests, disk use and the problem log.':
@@ -10713,6 +10733,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its reviewers are asked once it is ready.': 'Reviewer-nya diminta begitu siap.',
   'Merge once checks pass': 'Merge setelah check lolos',
   'Merge when ready': 'Merge saat siap',
+  'Review is optional': 'Review tidak wajib',
+  'Merge once it is reviewed': 'Merge setelah direview',
+  'Merge once it can': 'Merge begitu bisa',
+  'Shown through another account': 'Ditampilkan lewat akun lain',
+  '{0} is on this host as {1}, but the account {1} uses can’t read its pull requests right now. Review, comment and merge here; to work on it in a thread, check that account.':
+    '{0} ada di host ini sebagai {1}, tetapi akun yang dipakai {1} sedang tidak bisa membaca pull request-nya. Review, beri komentar, dan merge di sini; untuk mengerjakannya di thread, periksa akun itu.',
   'Reply drafted by Ramu · check and send': 'Balasan disusun oleh Ramu · periksa lalu kirim',
   'Assigned to you, mentioning you or in your repositories': 'Ditugaskan ke kamu, menyebutmu, atau di repositorimu',
   'Choose the repository': 'Pilih repositori',
@@ -12063,7 +12089,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deletes media in done and archived threads. Can’t be undone.':
     'Menghapus media di thread selesai dan arsip. Permanen.',
   'Deletes old updates, runtimes and logs. Can’t be undone.': 'Menghapus pembaruan, runtime, dan log lama. Permanen.',
-  'Removes files in Ramu’s trash for good. Can’t be undone.': 'Menghapus file di sampah Ramu secara permanen.',
+  'Only Ramu’s own trash, where backups and files from disks without a trash go. Can’t be undone.': 'Hanya sampah milik Ramu, tempat cadangan dan file dari disk tanpa tempat sampah. Tidak bisa dibatalkan.',
   'Archives never-used repository notes; you can restore them.':
     'Mengarsipkan catatan repositori yang tak pernah dipakai; bisa dipulihkan.',
   'Archives unused skills Ramu created.': 'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
@@ -12802,6 +12828,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The fallback login is off.': 'Login fallback dimatikan.',
   'The fallback model is not available on this host.': 'Model fallback tidak tersedia di host ini.',
   'No fallback model is allowed for started threads.': 'Tidak ada model fallback yang diizinkan untuk thread yang dimulai.',
+  'This thread answers someone who can only ask, so it stays on Claude Code.':
+    'Thread ini menjawab orang yang hanya bisa bertanya, jadi tetap di Claude Code.',
+  'It answers someone who can only ask, so it stays on Claude Code':
+    'Thread ini menjawab orang yang hanya bisa bertanya, jadi tetap di Claude Code',
+  'This thread runs on Claude Code': 'Thread ini berjalan di Claude Code',
+  'Switch back to Claude Code': 'Kembali ke Claude Code',
+  'I can’t answer this right now. The answer comes here later.':
+    'Saya belum bisa menjawab ini sekarang. Jawabannya menyusul di sini.',
+  'The answer goes to {name} on {app}': 'Jawabannya dikirim ke {name} di {app}',
+  'Don’t send it to them': 'Jangan kirim ke orang itu',
+  'Lets you keep the answer in Ramu': 'Untuk menyimpan jawabannya di Ramu saja',
   'No fallback model can be used now.': 'Tidak ada model fallback yang bisa dipakai sekarang.',
   'Near its limit until {0}': 'Mendekati batas hingga {0}',
   'Near its limit': 'Mendekati batas',
@@ -13376,6 +13413,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ganti nama foldernya juga',
   'Threads, worktrees and terminals follow. The repository online and its remotes stay as they are. Editors and terminals outside Ramu need the new path.':
     'Thread, worktree, dan terminal ikut berpindah. Repositori online dan remote-nya tetap. Editor dan terminal di luar Ramu perlu lokasi yang baru.',
+  'Renamed a thread':
+    'Mengganti nama thread',
+  'Renaming a thread':
+    'Mengganti nama thread',
   'Renamed {0} to {1}':
     '{0} diganti namanya menjadi {1}',
   'Only the name in Ramu changed.':
@@ -13444,7 +13485,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} files, {1}': '{0} file, {1}',
   'You can restore it from Storage for 1 day.': 'Bisa dipulihkan dari Penyimpanan selama 1 hari.',
   'You can restore it from Storage for {0} days.': 'Bisa dipulihkan dari Penyimpanan selama {0} hari.',
-  'You can restore it from Storage until Ramu’s trash is emptied.': 'Bisa dipulihkan dari Penyimpanan sampai tempat sampah Ramu dikosongkan.',
+  'You can restore it from Storage until the trash is emptied.': 'Bisa dipulihkan dari Penyimpanan sampai tempat sampah dikosongkan.',
   'Folder restored to {0}': 'Folder dipulihkan ke {0}',
   'Not restored: something else is at {0} now. Move or rename it first.': 'Tidak dipulihkan: sudah ada yang lain di {0}. Pindahkan atau ganti namanya dulu.',
   'The folder could not be moved to the trash and is still at {0}: {1}': 'Folder tidak bisa dipindahkan ke tempat sampah dan masih ada di {0}: {1}',
@@ -13459,12 +13500,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Delete, keep folder': 'Hapus, simpan folder',
   'Delete and trash folder': 'Hapus beserta folder',
   'Leftover project folders': 'Folder proyek sisa',
-  'Not linked to any project. They go to Ramu’s trash, where you can restore them.': 'Tidak terhubung ke proyek mana pun. Pindah ke tempat sampah Ramu dan bisa dipulihkan dari sana.',
+  'Not linked to any project. They go to the trash, and you can restore them from here.': 'Tidak terhubung ke proyek mana pun. Pindah ke tempat sampah dan bisa dipulihkan dari sini.',
   'Empty folders': 'Folder kosong',
   'Move to the trash': 'Pindahkan ke tempat sampah',
-  'Moved 1 folder to Ramu’s trash': '1 folder dipindahkan ke tempat sampah Ramu',
-  'Moved {0} folders to Ramu’s trash': '{0} folder dipindahkan ke tempat sampah Ramu',
-  'Leftover project folders go to Ramu’s trash instead.': 'Folder proyek sisa dipindahkan ke tempat sampah Ramu.',
+  'Moved 1 folder to the trash': '1 folder dipindahkan ke tempat sampah',
+  'Moved {0} folders to the trash': '{0} folder dipindahkan ke tempat sampah',
+  'Leftover project folders go to the trash instead.': 'Folder proyek sisa dipindahkan ke tempat sampah.',
   'The browser is being set up on this host for the first time. Try again in a minute.':
     'Browser sedang disiapkan di host ini untuk pertama kali. Coba lagi dalam satu menit.',
   'Chromium download could not start. Retry Setup on the owning host.':
@@ -13541,4 +13582,39 @@ export const indonesian: Readonly<Record<string, string>> = {
   'this host cannot write down speech': 'host ini tidak bisa menuliskan ucapan',
   'writing down voice notes is off on this host': 'penulisan pesan suara dimatikan di host ini',
   'Ramu can write down voice notes on your own computer. Turn on Voice notes in Settings → Hosts and devices → Chat apps.': 'Ramu bisa menuliskan pesan suara di komputer Anda sendiri. Nyalakan Pesan suara di Pengaturan → Host dan perangkat → Aplikasi chat.',
+  'Room not known': 'Sisa kuota tidak diketahui',
+  'Choose another login': 'Pilih akun lain',
+  'Keep waiting': 'Tetap menunggu',
+  'Copies sign-in cookies once into a Ramu profile on this computer. Passwords, history and extensions are not copied, and {0} is never changed.': 'Menyalin cookie login satu kali ke profil Ramu di komputer ini. Kata sandi, riwayat, dan ekstensi tidak disalin, dan {0} tidak pernah diubah.',
+  'Copy sign-ins from a browser on this computer into a Ramu profile, once. Nothing is read until you choose, and that browser is never changed.': 'Salin login dari browser di komputer ini ke profil Ramu, satu kali. Tidak ada yang dibaca sebelum Anda memilih, dan browser itu tidak pernah diubah.',
+  'Import into': 'Impor ke',
+  'New profile': 'Profil baru',
+  'New tabs': 'Tab baru',
+  'Used for new tabs': 'Dipakai untuk tab baru',
+  'Use as default': 'Jadikan bawaan',
+  'Looking at what {0} has…': 'Melihat isi {0}…',
+  'Copy {0} cookies from {1} websites into {2} on this computer?': 'Salin {0} cookie dari {1} situs web ke {2} di komputer ini?',
+  'Agents using this profile can open these websites signed in as you.': 'Agen yang memakai profil ini bisa membuka situs web ini dengan login Anda.',
+  'Nothing is shared with other computers.': 'Tidak ada yang dibagikan ke komputer lain.',
+  '{0} already has cookies for these websites, which may be a sign-in. They stay unless you tick Replace.': '{0} sudah punya cookie untuk situs web ini, yang mungkin berisi login. Cookie itu tetap ada kecuali Anda mencentang Ganti.',
+  '{0} has {1} cookies and would have {2}, but one profile keeps about {3}. Go back and choose fewer websites, or a new profile.': '{0} punya {1} cookie dan akan menjadi {2}, padahal satu profil menyimpan sekitar {3}. Kembali dan pilih lebih sedikit situs web, atau profil baru.',
+  '{0} websites kept the cookies this profile already had.': '{0} situs web tetap memakai cookie yang sudah ada di profil ini.',
+  'Could not replace {0}, so the earlier cookies were put back.': 'Tidak bisa mengganti {0}, jadi cookie sebelumnya dikembalikan.',
+  'Could not replace {0} or put its earlier cookies back. Sign in there again.': 'Tidak bisa mengganti {0} atau mengembalikan cookie sebelumnya. Login lagi di sana.',
+  'Remove imported sign-ins': 'Hapus login yang diimpor',
+  'Remove imported sign-ins from {0}?': 'Hapus login yang diimpor dari {0}?',
+  'Removes the cookies of these websites from this profile. A website you signed in to again since the import is signed out too. Every other website stays as it is.': 'Menghapus cookie situs web ini dari profil ini. Situs web yang Anda masuki lagi setelah impor juga ikut keluar. Semua situs web lain tetap seperti semula.',
+  'Choose a saved browser profile.': 'Pilih profil browser yang tersimpan.',
+  'This profile cannot keep that many cookies. Choose fewer websites, or import into a new profile.': 'Profil ini tidak bisa menyimpan cookie sebanyak itu. Pilih lebih sedikit situs web, atau impor ke profil baru.',
+  'This profile already has cookies for every website you chose. Replace one, or choose others.': 'Profil ini sudah punya cookie untuk semua situs web yang Anda pilih. Ganti salah satunya, atau pilih yang lain.',
+  'The cookies could not be saved, so this profile is as it was before.': 'Cookie tidak bisa disimpan, jadi profil ini tetap seperti semula.',
+  'Some cookies could not be removed. Close the tabs of this profile and try again.': 'Sebagian cookie tidak bisa dihapus. Tutup tab profil ini lalu coba lagi.',
+  'The drive is not connected': 'Drive tidak terhubung',
+  'The missing worktree was made again on {0}.': 'Worktree yang hilang dibuat lagi di {0}.',
+  'The missing worktrees of {0} were made again.': 'Worktree {0} yang hilang dibuat lagi.',
+  'Changes that were not committed are not in it. Ramu kept a copy in Git: {0}':
+    'Perubahan yang belum di-commit tidak ada di dalamnya. Ramu menyimpan salinannya di Git: {0}',
+  'Changes that were not committed could not be brought back.':
+    'Perubahan yang belum di-commit tidak bisa dikembalikan.',
+  'That request expired. Ask the device to try again.': 'Permintaan itu sudah kedaluwarsa. Minta perangkatnya mencoba lagi.',
 }

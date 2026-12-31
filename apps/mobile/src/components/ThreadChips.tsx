@@ -44,10 +44,10 @@ export function ThreadChips({
   const [runningOpen, setRunningOpen] = useState(false)
   const commands = useThreadCommands(chat)
   const servers = useThreadServers(chat, runningOpen, commands.commands.map((command) => command.id).join(' '))
-  const running = runningWork(servers.servers, commands.commands)
+  const running = runningWork(servers.servers, commands.commands, servers.helpers)
   const names = [
     ...running.servers.map(({ server }) => serverName(server) || serverAddress(server)),
-    ...running.commands.map((command) => command.name),
+    ...running.commands.map((command) => (command.build ? say(command.build) : command.name)),
   ].join(', ')
   const tools: (RowChip | null)[] = [
     useRecordingChip(chat),

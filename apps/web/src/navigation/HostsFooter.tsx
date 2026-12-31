@@ -12,7 +12,16 @@ import { invoke } from '../ipc'
 import { timeAgo } from '../Menu'
 import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
 import { UsageShortcut } from '../usage/UsageShortcut'
-import { activityText, connectingNow, hostRoute, StatusDot, statusText, useComputers } from '../workspace/computers'
+import {
+  activityText,
+  connectingNow,
+  hostRoute,
+  needsYouText,
+  StatusDot,
+  statusText,
+  useComputers,
+} from '../workspace/computers'
+import { useHostWork } from '../workspace/hostWork'
 
 const openSettings = (section: string) =>
   window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
@@ -161,13 +170,14 @@ function Separator() {
  */
 function HostRow({ computer }: { computer: Computer | null }) {
   useLanguage()
+  const work = useHostWork(computer ? [computer] : [])
   const connected = !computer || computer.status === 'connected'
   const name = computer?.name ?? t('This host')
   // What waits on the person comes first, in the need colour; what it is doing and how it is reached follow.
-  const waiting = computer && connected && computer.needsInput ? t('{0} waiting', { 0: computer.needsInput }) : ''
+  const waiting = computer && connected ? needsYouText(computer.needsInput) : ''
   const rest = computer
     ? [
-        activityText({ ...computer, needsInput: 0 }) || (waiting ? '' : statusText(computer.status)),
+        activityText({ ...computer, needsInput: 0 }, work(computer.id)) || (waiting ? '' : statusText(computer.status)),
         hostRoute(computer),
       ]
         .filter(Boolean)

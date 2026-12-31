@@ -101,17 +101,22 @@ export function useLimitMove({
   const choice = route?.choice
   const words = choice && on && chatMoveLabel(nameOf({ on, to: choice }))
   const label = words ? t(words.text, words.values) : ''
-  const move = (to: LimitChoice) => {
+  const move = (to: LimitChoice, said = label) => {
     setBusy(true)
     const { provider, model, effort, serviceTier, accountId } = to
     const own = { taskId, choice: { provider, model, effort, serviceTier, accountId } }
-    void moveItems([own, ...along(to)], label).finally(() => setBusy(false))
+    void moveItems([own, ...along(to)], said).finally(() => setBusy(false))
   }
   return {
     label,
     move: choice && settings ? () => move(choice) : null,
+    /** Goes on now on another login of the same provider, which only the person picks. */
+    pick: (accountId: string) => {
+      if (on) move({ ...on, accountId }, t('Switch login'))
+    },
     busy,
-    noFallback: !!route?.noFallback,
+    // A thread that may run on one provider only has no order to set up.
+    noFallback: !!route?.noFallback && route.noFallback !== 'asks-only',
     held,
     takesUnbegun,
     setTakesUnbegun,

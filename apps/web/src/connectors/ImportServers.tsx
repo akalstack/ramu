@@ -80,7 +80,7 @@ export function ImportServers({
           )}
         </p>
         {found.servers.length ? (
-          <ul aria-label={t('Servers found')} className="m-0 flex max-h-[300px] list-none flex-col overflow-auto p-0">
+          <ul aria-label={t('Servers found')} className="m-0 flex max-h-[300px] list-none flex-col overflow-y-auto p-0">
             {found.servers.map((server) => {
               const off = !!server.connectionId || !!server.blocked
               const note = failed[server.key] ?? (server.connectionId ? undefined : server.blocked)

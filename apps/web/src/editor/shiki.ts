@@ -1,7 +1,7 @@
 // TextMate highlighting for Monaco through Shiki's official integration (@shikijs/monaco).
 // Monarch grammars keep serving language configuration (brackets, comments) and any language Shiki lacks.
 import { shikiToMonaco } from '@shikijs/monaco'
-import { createHighlighterCore, type HighlighterCore } from 'shiki/core'
+import { createHighlighterCore, type HighlighterCore, type LanguageRegistration } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { createOnigurumaEngine } from 'shiki/engine/oniguruma'
 import { bundledLanguages } from 'shiki/langs'
@@ -36,6 +36,22 @@ const WARM = [
   'shellscript',
   'yaml',
 ]
+
+/**
+ * Languages Shiki does not have, from a copy of their own grammar, loaded when one is first shown. Blood's is from
+ * github.com/anomalyco/blood at 0973189fda86372f7126934b370b9c7d07ec5bbe, editors/textmate (MIT, grammars/blood.LICENSE).
+ */
+const COPIED: Record<string, () => Promise<LanguageRegistration[]>> = {
+  blood: async () => {
+    const grammar = (await import('./grammars/blood.tmLanguage.json')).default as unknown as LanguageRegistration
+    return [{ ...grammar, name: 'blood' }]
+  },
+}
+const grammarOf = (language: string): (() => Promise<LanguageRegistration[]>) | undefined => {
+  if (Object.hasOwn(COPIED, language)) return COPIED[language]
+  if (!Object.hasOwn(bundledLanguages, language)) return undefined
+  return async () => (await bundledLanguages[language as keyof typeof bundledLanguages]()).default
+}
 
 let highlighter: Promise<HighlighterCore> | undefined
 const requested = new Map<string, Promise<void>>()
@@ -91,11 +107,11 @@ function createHighlighter() {
   })())
 }
 
-async function install(monacoLanguage: string, language: string) {
+async function install(monacoLanguage: string, language: string, load: () => Promise<LanguageRegistration[]>) {
   const shiki = await createHighlighter()
   // Monaco installs its Monarch tokenizer when the language first loads; ours has to be the one left standing.
   await monarchReady(monacoLanguage)
-  const grammars = (await bundledLanguages[language as keyof typeof bundledLanguages]()).default
+  const grammars = await load()
   // @shikijs/monaco only registers a language whose Shiki name or alias is the Monaco id.
   await shiki.loadLanguage(
     grammars.map((grammar) =>
@@ -127,11 +143,12 @@ export async function defineEditorTheme(name: string, base: 'dark' | 'light', co
 /** Resolves once Shiki colors the Monaco language; resolves anyway when Shiki has no grammar for it. */
 export function loadShikiLanguage(monacoLanguage: string): Promise<void> {
   const language = SHIKI_LANGUAGE[monacoLanguage] ?? monacoLanguage
-  if (!(language in bundledLanguages)) return Promise.resolve()
+  const load = grammarOf(language)
+  if (!load) return Promise.resolve()
   let installed = requested.get(monacoLanguage)
   if (!installed) {
     installed = chain = chain
-      .then(() => install(monacoLanguage, language))
+      .then(() => install(monacoLanguage, language, load))
       .catch(() => void requested.delete(monacoLanguage))
     requested.set(monacoLanguage, installed)
   }

@@ -4,6 +4,7 @@ import type { ProcessRoot } from '@ramu/shared/resources'
 import {
   attributeServers,
   buildDaemon,
+  buildHelper,
   cpuSeconds,
   commandName,
   leftoverKind,
@@ -23,6 +24,7 @@ import {
   type ThreadLeftover,
   type ThreadServer,
 } from '@ramu/shared/servers'
+import { heavyCommand } from '@ramu/shared/heavyCommands'
 import { personApps } from './personApps'
 import { readMemoryProcesses, readProcesses } from './resources'
 import { stopProcess } from '../ramuDaemons'
@@ -32,6 +34,8 @@ const LATE_MS = 1500
 const FRESH_MS = 1500
 const WEB_CACHE_MS = 15_000
 const STOP_WAIT_MS = 3000
+/** What a build's own process is called when its command line names no tool Ramu knows. */
+const BUILD_TOOL = 'Build tool'
 /** When a stopped server's port is looked at again: a program that watches another starts it anew within a moment. */
 const RETAKEN_LOOKS_MS = [300, 700, 1000]
 
@@ -375,6 +379,8 @@ export class ServerService {
   private readonly web = new Map<string, { at: number; web: boolean }>()
   /** Each server's name by process and port: a program's arguments never change, so it is worked out once. */
   private readonly names = new Map<string, string>()
+  /** The build tool each server's process belongs to, or null, worked out with its name. */
+  private readonly helpers = new Map<string, string | null>()
   /** Page titles, kept once found; a server still starting is asked again later. */
   private readonly titles = new Map<string, { at: number; title: string | null }>()
   private readonly ended = new Map<string, ProcessRoot>()
@@ -652,15 +658,20 @@ export class ServerService {
     const now = Date.now()
     const keyOf = (server: { pid: number; port: number }) => `${server.pid}:${server.port}`
     const present = new Set(found.map(keyOf))
-    for (const cache of [this.names, this.titles, this.web])
+    for (const cache of [this.names, this.helpers, this.titles, this.web])
       for (const key of cache.keys()) if (!present.has(key)) cache.delete(key)
     const unnamed = found.filter((server) => !server.daemon && !this.names.has(keyOf(server)))
     const read = unnamed.length && this.sources.commands
+    // A build's own processes sit under the command that runs it, so what a server runs under is read with it.
+    const parents = new Map(rows.map((row) => [row.pid, row.ppid]))
+    const rootPids = new Set(roots.map((root) => root.pid))
+    const lines = new Map(unnamed.map((server) => [server.pid, lineage(server.pid, parents, rootPids)]))
     const commands = read
-      ? await read([...new Set(unnamed.map((server) => server.pid))]).catch(() => new Map<number, ProcessCommand>())
+      ? await read([...new Set([...lines.values()].flat())]).catch(() => new Map<number, ProcessCommand>())
       : new Map<number, ProcessCommand>()
     for (const server of unnamed) {
       const command = commands.get(server.pid)
+      this.helpers.set(keyOf(server), buildHelper(lines.get(server.pid)!.map((pid) => commands.get(pid)?.argv ?? [])))
       const name =
         (command && (packageScript(command.environment, process.env) ?? programName(command.argv))) ||
         (server.owner.kind === 'command' ? commandName(server.owner.name) : null) ||
@@ -671,12 +682,16 @@ export class ServerService {
       found.map(async (server): Promise<ThreadServer> => {
         const key = keyOf(server)
         // A build daemon is never a page; it is not asked.
-        if (server.daemon) return { ...server, web: false }
+        const daemon = server.daemon ?? this.helpers.get(key)
+        if (daemon) return { ...server, daemon, web: false }
         let known = this.web.get(key)
         if (!known || now - known.at > WEB_CACHE_MS) {
           known = { at: now, web: await this.sources.answersHttp(server) }
           this.web.set(key, known)
         }
+        // A port only a build's own tools use. A dev server that a build command also starts answers as a page.
+        if (!known.web && server.owner.kind === 'command' && heavyCommand(server.owner.name) === 'build')
+          return { ...server, web: false, daemon: BUILD_TOOL }
         let title = this.titles.get(key)
         if (
           known.web &&
@@ -693,6 +708,17 @@ export class ServerService {
     this.cached = { at: Date.now(), value }
     return value
   }
+}
+
+/** A process and those it runs under, nearest first, up to the agent, terminal or command that owns it. */
+function lineage(pid: number, parents: ReadonlyMap<number, number>, roots: ReadonlySet<number>): number[] {
+  const line = [pid]
+  for (let above = parents.get(pid); above && above > 1 && line.length < 16; above = parents.get(above)) {
+    // An agent's own arguments can hold a whole prompt, which names tools it does not run.
+    if (roots.has(above) || line.includes(above)) break
+    line.push(above)
+  }
+  return line
 }
 
 /** SIGTERM, then SIGKILL if it is still there after a moment. */

@@ -2,7 +2,7 @@ import { pauseKey } from '../src/workspace/chatPause'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AdmissionQueue } from '../src/background/admission'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
@@ -1014,6 +1014,9 @@ describe('monthly limits', () => {
   })
 
   it("counts a run's share of the plan's weekly window from start to end", async () => {
+    // The run is filed under the month it started in.
+    vi.useFakeTimers({ toFake: ['Date'], now: at('2026-12-01T00:00:00Z') })
+    onTestFinished(() => void vi.useRealTimers())
     let percent = 10
     // A run is stamped with the clock, which has to be in the month this counts.
     vi.spyOn(Date, 'now').mockReturnValue(at('2026-12-01T02:00:00Z'))
@@ -1183,6 +1186,20 @@ describe('results for the chat app that asked', () => {
     state = 'stopped'
     await service.tick(noon + 3000)
     expect(answer).not.toHaveBeenCalled()
+  })
+  it('still posts the answer of a failed run once its thread goes on and ends well', async () => {
+    const s = save()
+    await service.tick(noon)
+    state = 'failed'
+    await service.tick(noon + 1000)
+    await service.tick(noon + 2000)
+    expect(answer).toHaveBeenCalledTimes(1)
+    vi.spyOn(service as unknown as { lastSeq(id: string): number }, 'lastSeq').mockReturnValue(7)
+    state = 'idle'
+    await service.tick(noon + 3000)
+    await service.tick(noon + 4000)
+    expect(answer.mock.calls.slice(1)).toEqual([[chat, { sessionId: 'session', after: 0 }]])
+    expect(service.runs(s.id)).toMatchObject([{ status: 'failed' }])
   })
   it('says that a run which never started failed', async () => {
     start.mockImplementation(() => {

@@ -49,7 +49,8 @@ describe('Bitbucket', () => {
   it('merges past a reviewer who has not answered, without claiming a rule', () => {
     const missing = { from: ['noah'], base: 'main', head: 'abc1234' }
     expect(read(null)).toEqual(missing)
-    expect(read([rule('minimum_approvals', false)])).toEqual(missing)
+    // Its merge checks were read and want no approval.
+    expect(read([rule('minimum_approvals', false)])).toEqual({ ...missing, optional: true })
   })
 
   it('names the rule and offers nothing where Bitbucket enforces it, also when one of two approved', () => {
@@ -144,7 +145,7 @@ describe('GitHub', () => {
     const read = (over: object = {}, queue = false, options = none as { blockers: string[] }) =>
       optionalReviewOf({ ...open, ...over } as unknown as typeof pr, options, queue)
     const from = ['noah', 'web']
-    expect(read()).toEqual({ asked: from, missingReview: { from, base: 'main', head: 'abc1234' } })
+    expect(read()).toEqual({ asked: from, missingReview: { from, optional: true, base: 'main', head: 'abc1234' } })
     // Still waited for, but not all that is missing.
     const rollup = (state: string) => ({ commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] } })
     expect(read(rollup('PENDING'))).toEqual({ asked: from })
@@ -185,7 +186,7 @@ it('GitLab merges past a reviewer who has not answered where the project require
   const nothing = { asked: undefined, missingReview: undefined }
   expect(read({}, [noah, reviewer('ana', 'reviewed')])).toEqual({
     asked: ['noah'],
-    missingReview: { from: ['noah'], base: 'main', head: 'abc1234' },
+    missingReview: { from: ['noah'], optional: true, base: 'main', head: 'abc1234' },
   })
   const waits = { asked: ['noah'], missingReview: undefined }
   expect(read({ head_pipeline: { status: 'running' } })).toEqual(waits)

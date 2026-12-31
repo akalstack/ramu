@@ -109,7 +109,8 @@ export function CommandRow({
   return (
     <TrayRow
       lead={<StatusGlyph status={status} size={12} label={null} />}
-      title={command.name}
+      title={command.build ? t(command.build) : command.name}
+      tooltip={command.name}
       detail={<span className={status === 'running' ? 'text-(--run)' : undefined}>{commandStateText(command)}</span>}
       label={t('Open output')}
       onClick={() => onOpen(command)}

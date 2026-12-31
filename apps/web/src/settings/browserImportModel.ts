@@ -4,7 +4,7 @@ import {
   type BrowserImportResult,
   type BrowserProfileInfo,
 } from '@ramu/shared/types/browser'
-import { t } from '../i18n'
+import { formatLocale, t } from '../i18n'
 
 /** A profile name that is unused, based on where the sessions come from. */
 export function defaultImportName(source: string, profile: string, existing: readonly BrowserProfileInfo[]): string {
@@ -16,6 +16,10 @@ export function defaultImportName(source: string, profile: string, existing: rea
   for (let index = 2; taken.has(name.toLowerCase()) && index < 100; index++) name = `From ${base} ${index}`
   return name.slice(0, 80)
 }
+
+/** The saved profiles sign-ins can be copied into: never Temporary, which is cleared after each run. */
+export const importTargets = (existing: readonly BrowserProfileInfo[]) =>
+  existing.filter((profile) => !profile.temporary)
 
 /** Nothing is preselected. Import needs at least one site, no more than one import takes, and a valid name. */
 export function canImport(selected: ReadonlySet<string>, name: string): boolean {
@@ -51,13 +55,22 @@ export function selectedCookieCount(domains: readonly BrowserImportDomain[], sel
   return domains.filter((entry) => selected.has(entry.domain)).reduce((sum, entry) => sum + entry.cookies, 0)
 }
 
-/** Plain lines for the result step. Counts and reasons only. */
+const listed = (sites: readonly string[]) => new Intl.ListFormat(formatLocale(), { type: 'conjunction' }).format(sites)
+
+/** Plain lines for the result step. Counts, reasons and website names only. */
 export function resultLines(result: BrowserImportResult): string[] {
   const lines = [
     result.imported === 1 ? t('Copied 1 sign-in cookie.') : t('Copied {0} sign-in cookies.', { 0: result.imported }),
   ]
   for (const skip of result.skipped) lines.push(t('Skipped {0}: {1}', { 0: skip.count, 1: t(skip.reason) }))
   if (result.failed) lines.push(t('{0} could not be saved.', { 0: result.failed }))
+  if (result.kept) lines.push(t('{0} websites kept the cookies this profile already had.', { 0: result.kept }))
+  if (result.restored?.length)
+    lines.push(t('Could not replace {0}, so the earlier cookies were put back.', { 0: listed(result.restored) }))
+  if (result.lost?.length)
+    lines.push(
+      t('Could not replace {0} or put its earlier cookies back. Sign in there again.', { 0: listed(result.lost) }),
+    )
   return lines
 }
 

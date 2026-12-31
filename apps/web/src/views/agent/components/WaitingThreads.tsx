@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { waitingThreads } from '@ramu/shared/chat/bulkModelChange'
-import { limitMoves, waitingThreadsLine } from '@ramu/shared/chat/startLimit'
+import { heldGroups, heldKey, limitMoves, waitingThreadsLine } from '@ramu/shared/chat/startLimit'
 import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import type { AgentSettings } from '@ramu/shared/types'
 import { Clock3 } from '@/icons'
@@ -9,7 +9,7 @@ import { resumeTime } from '../../../models/limitCopy'
 import { Along, SetUpFallback } from '../../../models/LimitMove'
 import { useHost } from '../../../workspace/HostProvider'
 import { useWorkspace, useWorkspaceSelect } from '../../../workspace/workspace'
-import { ChooseAnother, LimitMoves } from './LimitMoves'
+import { ChooseAnother, HeldLogins, LimitMoves } from './LimitMoves'
 
 type HeldOn = Pick<AgentSettings, 'provider' | 'accountId'>
 
@@ -46,6 +46,9 @@ export function WaitingThreadsRow({
   const line = waitingThreadsLine(until.length, until, resumeTime)
   const mixed = unbegun.length > 0 && begun.length > 0
   const going = [...unbegun, ...(takesBegun || !unbegun.length ? begun : [])]
+  const limitOf = (task: (typeof going)[number]) => task.startLimit ?? task.heldAt
+  const groups = heldGroups(going, limitOf)
+  const moves = limitMoves(going, going, (task) => task.id, limitOf)
   return (
     <div data-waiting-threads="">
       <div role="status" className="flex items-center gap-2 min-h-7 px-1 text-caption">
@@ -58,13 +61,14 @@ export function WaitingThreadsRow({
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 py-1 text-caption">
           <LimitMoves
-            moves={limitMoves(
-              going,
-              going,
-              (task) => task.id,
-              (task) => task.startLimit ?? task.heldAt,
-            )}
+            moves={moves}
+            beside={(move, button) => <HeldLogins group={groups.get(heldKey(move.on))!} main={button} />}
           />
+          {[...groups]
+            .filter(([key]) => !moves.some((move) => heldKey(move.on) === key))
+            .map(([key, group]) => (
+              <HeldLogins key={key} group={group} />
+            ))}
           <ChooseAnother tasks={going} />
           {noFallback && <SetUpFallback />}
           {mixed && (

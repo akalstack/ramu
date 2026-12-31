@@ -5,13 +5,12 @@ import { PAUSED_REASONS, waitReason, type WaitReason } from '../resources'
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
-import { isMovableCall } from './workRow'
-import type { AgentEvent } from '../types'
 import type { AgentStep } from './agentActivity'
 import { heavyPart, type RemoteKind } from '../heavyCommands'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask, type LifecycleWait } from './threadLifecycle'
 import { goalWaitWords } from './goalHold'
 import { threadWaitOver } from './waitedThreads'
+import { waitDelay } from './delayedStatus'
 
 /** What a thread list shows for one thread. `short` and `full` are catalog keys, translated where they are shown. */
 export interface ThreadStatus {
@@ -35,6 +34,11 @@ export interface ThreadStatus {
   values?: Record<string, string | number | Ordinal>
   /** What lets the thread continue, when that is up to the person; a catalog key like the others. */
   next?: string
+  /** When the wait for room began, or when a usage limit ends, for the rows that say so (`rowWait`). */
+  since?: number
+  until?: number
+  /** The limit ends at `until`, but auto-resume is off, so the thread does not go on by itself. */
+  stops?: true
 }
 
 /**
@@ -200,16 +204,20 @@ export function waitDuration(since: number | undefined, now = Date.now()): strin
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-/** Why something waits and its place in line, in full and short, each with how long it has waited. */
+/**
+ * Why something waits, each with how long it has waited: `line` with its place in line, `compact` without, and `full`
+ * also naming the commands that wait.
+ */
 export function holdWaitText(
   hold: ThreadHold,
   translate: (key: string, values?: Record<string, string | number | Ordinal>) => string,
   now = Date.now(),
-): { line: string; compact: string } {
+): { line: string; compact: string; full: string } {
   const status = holdStatus(hold)
+  const line = hold.kind === 'command' ? waitsInFull('start', hold) : status.full
   const elapsed = hold.kind === 'room' || hold.kind === 'command' ? waitDuration(hold.since, now) : null
   const timed = (text: string) => [translate(text, status.values), elapsed].filter(Boolean).join(' · ')
-  return { line: timed(status.full), compact: timed(status.short) }
+  return { line: timed(line), compact: timed(status.short), full: timed(status.full) }
 }
 
 /**
@@ -298,7 +306,7 @@ function waitStatus(wait: LifecycleWait, reason?: string): ThreadStatus | null {
   if ('goal' in wait && wait.goal) {
     const { label, values } = goalWaitWords(wait.goal)
     return {
-      kind: 'waiting',
+      kind: wait.on === 'checks' && wait.commands ? 'checks' : 'waiting',
       short: label,
       full: label,
       ...(values ? { values } : {}),
@@ -312,12 +320,23 @@ function waitStatus(wait: LifecycleWait, reason?: string): ThreadStatus | null {
       return wait.why === 'goal-blocked' && reason
         ? { ...PERSON_STATUS[wait.why], full: 'Blocked: {0}', values: { 0: reason } }
         : PERSON_STATUS[wait.why]
-    case 'room':
-      return holdStatus(wait.hold)
+    case 'room': {
+      const status = holdStatus(wait.hold)
+      const since = 'since' in wait.hold ? wait.hold.since : undefined
+      return since === undefined ? status : { ...status, since }
+    }
     case 'paused':
       return { kind: 'paused', short: 'Paused', full: 'Paused', next: 'Resume the project to continue.' }
     case 'limit':
-      return { kind: 'limit', short: 'Limit reached', full: 'Limit reached' }
+      // Tried again every few minutes, so when is not worth a word.
+      if (wait.why === 'network') return { kind: 'waiting', short: 'Connection lost', full: 'Connection lost' }
+      return {
+        kind: 'limit',
+        short: 'Limit reached',
+        full: 'Limit reached',
+        ...(wait.until ? { until: wait.until } : {}),
+        ...(wait.why === 'stops' ? { stops: true } : {}),
+      }
     case 'checks': {
       // A turn that ended while its pull request's CI checks run is idle on this host: not busy, no agent slot.
       if (!wait.commands) return { kind: 'waiting', short: 'Waiting for checks', full: 'Waiting for checks' }
@@ -376,12 +395,15 @@ export function remoteWaitStatus(remote: NonNullable<AgentStep['remote']>, now =
 export const WORKING_STATUS: ThreadStatus = { kind: 'working', short: 'Working', full: 'Agent working' }
 
 /**
- * A turn's wait for room on its host, with when it began; null for any other wait. Most last a moment right after a
- * send, so a row says `WORKING_STATUS` until one is worth saying (`waitDelay`).
+ * A turn's or its commands' wait for room on its host, with when it began; null for any other wait. Most last a moment,
+ * so a row says `WORKING_STATUS` until one is worth saying (`waitDelay`).
  */
 export function turnWait(task: LifecycleTask, goal?: GoalLike | null): { since?: number } | null {
   const wait = threadLifecycle(task, goal).waiting
-  return wait?.on === 'room' && wait.hold.kind === 'room' && !wait.hold.paused ? { since: wait.hold.since } : null
+  if (wait?.on !== 'room') return null
+  const { hold } = wait
+  if (hold.kind === 'command') return { since: Math.max(hold.since ?? 0, task.turnPaused?.since ?? 0) || undefined }
+  return hold.kind === 'room' && !hold.paused ? { since: hold.since } : null
 }
 
 /**
@@ -392,7 +414,7 @@ export function turnWait(task: LifecycleTask, goal?: GoalLike | null): { since?:
  * qualify it rather than hiding it.
  */
 export function threadStatus(
-  task: LifecycleTask & Pick<Task, 'step'> & Partial<Pick<Task, 'waitingOn'>>,
+  task: LifecycleTask & Partial<Pick<Task, 'step' | 'waitingOn'>>,
   unread: boolean,
   goal?: GoalLike | null,
   now = Date.now(),
@@ -418,7 +440,8 @@ export function threadStatus(
           next: 'Send a message to continue where it stopped.',
         }
       if (lifecycle.outcome === 'finished') return rested
-      if (task.step?.remote) return remoteWaitStatus(task.step.remote, now)
+      // A helper at work beside it keeps the thread working.
+      if (task.step?.remote && !task.helperSummary?.active) return remoteWaitStatus(task.step.remote, now)
       if (lifecycle.goal) return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
       return WORKING_STATUS
     default:
@@ -427,31 +450,71 @@ export function threadStatus(
 }
 
 /**
+ * How a thread stands, the one rule its group, its counts and its colour follow on every surface:
+ * - `needs-you`: it asks the person something, or failed.
+ * - `working`: something runs now: its agent, a helper, or a command it waits on.
+ * - `waiting`: nothing runs, and it goes on by itself later: at a usage limit's reset, once there is room or its turn
+ *   on a screen, when another thread or checks elsewhere end, or at a set time.
+ * - `blocked`: its goal goes on only once the person writes or resumes it, with nothing to answer.
+ * - `paused`: the person holds it.
+ * - `resting`: finished, stopped or never sent anything.
+ */
+export type ThreadStanding = 'needs-you' | 'working' | 'waiting' | 'blocked' | 'paused' | 'resting'
+
+const STANDINGS: Record<ThreadStatus['kind'], ThreadStanding> = {
+  approval: 'needs-you',
+  input: 'needs-you',
+  'turn-limit': 'needs-you',
+  failed: 'needs-you',
+  working: 'working',
+  goal: 'working',
+  checks: 'working',
+  waiting: 'waiting',
+  limit: 'waiting',
+  blocked: 'blocked',
+  paused: 'paused',
+  stopped: 'resting',
+  finished: 'resting',
+}
+
+export const statusStanding = (status: Pick<ThreadStatus, 'kind'> | null | undefined): ThreadStanding =>
+  status ? STANDINGS[status.kind] : 'resting'
+
+/** How a thread stands now. A wait for room only just begun still counts as work, as its row says (`turnWait`). */
+export function threadStanding(
+  task: Parameters<typeof threadStatus>[0],
+  goal?: GoalLike | null,
+  now = Date.now(),
+): ThreadStanding {
+  const since = turnWait(task, goal)?.since
+  if (since !== undefined && now >= since && waitDelay(since, now) > 0) return 'working'
+  return statusStanding(threadStatus(task, false, goal, now))
+}
+
+/**
  * How much a status asks of the person, for marks that carry a tinted background (Needs you's round marks): amber while
- * it waits on them or on a usage limit, red when it failed, quiet otherwise. The same scale as the sidebar's dots.
+ * it waits on them, red when it failed, quiet otherwise. The same scale as the sidebar's dots.
  */
 export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {
   if (status.kind === 'failed') return 'bad'
-  if (status.kind === 'approval' || status.kind === 'input' || status.kind === 'turn-limit' || status.kind === 'limit')
-    return 'warn'
-  return 'neutral'
+  return statusStanding(status) === 'needs-you' ? 'warn' : 'neutral'
 }
 
 /**
  * The status glyph a thread status draws (`tokens.ts`): running while it works or checks, needs you while it waits on
- * the person or a limit, failed, done once it finished, and idle when it stopped, paused or waits its turn.
+ * the person, failed, done once it finished, and idle when it stopped, paused or waits.
  */
 export function statusKind(status: ThreadStatus): StatusKind {
   if (status.kind === 'failed') return 'failed'
-  // A usage limit is waited out: amber where it is described, never the mark of something that needs the person.
-  if (status.kind !== 'limit' && statusTone(status) === 'warn') return 'needs-you'
-  if (status.kind === 'working' || status.kind === 'goal' || status.kind === 'checks') return 'running'
+  const standing = statusStanding(status)
+  if (standing === 'needs-you') return 'needs-you'
+  if (standing === 'working') return 'running'
   return status.kind === 'finished' ? 'done' : 'idle'
 }
 
 /**
- * Where a thread goes in a list of the threads a chat looks after: 0 when it needs the person (input, approval, a limit,
- * a failure), 1 while it works or waits its turn, 2 once it only finished or stopped and waits to be marked done. An
+ * Where a thread goes in a list of the threads a chat looks after: 0 when it needs the person (input, approval, a
+ * failure), 1 while it works or waits its turn, 2 once it only finished or stopped and waits to be marked done. An
  * unfinished goal counts, so a thread between a goal's turns still works.
  */
 export function attentionRank(task: LifecycleTask, goal?: GoalLike | null): 0 | 1 | 2 {
@@ -484,27 +547,4 @@ export function titleSourceNote(source: TitleSource | undefined): string | null 
     default:
       return null
   }
-}
-
-/**
- * The newest command of the running turn that can be sent to the background, for the status line while tool calls are
- * hidden and no row carries the button.
- */
-export function latestMovableCall(
-  events: readonly AgentEvent[],
-  running: (toolUseId: string) => boolean,
-  hold: ThreadHold | null | undefined,
-): string | null {
-  for (let index = events.length - 1; index >= 0; index--) {
-    const event = events[index]!
-    if (event.agentId) continue
-    if (
-      event.kind === 'tool-use' &&
-      running(event.toolUseId) &&
-      isMovableCall(event.name, !!queuedCall(hold, event.toolUseId))
-    )
-      return event.toolUseId
-    if (event.kind === 'result' || (event.kind === 'user' && !event.steered)) break
-  }
-  return null
 }

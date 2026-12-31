@@ -67,7 +67,7 @@ export function ElementAttachmentChip({
             </dd>
           </dl>
           <pre
-            className="m-0 max-h-56 overflow-auto rounded-(--radius-s) bg-hover p-2.5 font-mono text-caption whitespace-pre-wrap text-muted-foreground"
+            className="m-0 max-h-56 overflow-y-auto rounded-(--radius-s) bg-hover p-2.5 font-mono text-caption whitespace-pre-wrap text-muted-foreground"
             aria-label={t('What the agent reads')}
             tabIndex={0}
           >

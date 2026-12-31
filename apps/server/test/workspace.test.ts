@@ -114,6 +114,21 @@ describe('project-free thread files', () => {
       )
       await expect(dispatcher.invoke('files.delete', [task.id, binding.repoId, '../'])).rejects.toThrow(PathEscapeError)
       expect(existsSync(cwd)).toBe(true)
+      // With no trash on the computer, nothing is touched until the person agrees to lose it.
+      expect(await dispatcher.invoke('files.trash', [task.id, binding.repoId, ['keep.txt']])).toEqual({
+        left: ['keep.txt'],
+        none: true,
+      })
+      const asked: string[][] = []
+      ws.trash.system = { put: async (paths) => (asked.push(paths), paths.map(() => null)), taken: async () => {} }
+      expect(await dispatcher.invoke('files.trash', [task.id, binding.repoId, ['keep.txt']])).toEqual({
+        left: ['keep.txt'],
+      })
+      expect(asked).toEqual([[expect.stringMatching(/keep\.txt$/)]])
+      await expect(dispatcher.invoke('files.trash', [task.id, binding.repoId, ['../x']])).rejects.toThrow(
+        PathEscapeError,
+      )
+      ws.trash.system = null
       await dispatcher.invoke('files.delete', [task.id, binding.repoId, 'keep.txt'])
       expect(existsSync(join(cwd, 'keep.txt'))).toBe(false)
     } finally {

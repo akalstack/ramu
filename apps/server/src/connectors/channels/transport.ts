@@ -118,8 +118,22 @@ export const isSilent = (notify: OutgoingOptions['notify'], lastPart: boolean): 
 /** Nothing was sent because the app is not reachable yet, so trying again cannot post twice. */
 export class ChannelNotReady extends Error {}
 
+/** The app's answer to a send was lost, so what was sent may have arrived: it is not sent again. */
+export class SendUnsure extends Error {}
+
+/** Whether a request ended after it may have reached the app: a time-out or a dropped connection, not a refused one. */
+export function maybeArrived(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  if (error.name === 'TimeoutError') return true
+  const { code } = (error.cause ?? {}) as { code?: unknown }
+  return typeof code === 'string' && /^(ECONNRESET|EPIPE|UND_ERR_(SOCKET|HEADERS_TIMEOUT|BODY_TIMEOUT))$/.test(code)
+}
+
 /** The app no longer takes the bot's token, so only a new one connects it again. */
 export class TokenRefused extends Error {}
+
+/** The app ended this host's sign-in, so the person links it again. */
+export class SignedOut extends Error {}
 
 export interface ChannelTransport {
   /**

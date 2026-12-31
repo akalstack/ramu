@@ -1,12 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  dismissalOver,
-  keepOneActivity,
-  liveActivityStep,
-  liveActivityThreads,
-  liveThreadStatus,
-} from '../src/runtime/liveActivity.ts'
+import { appModule } from './tsModule.mjs'
+
+const { dismissalOver, keepOneActivity, liveActivityStep, liveActivityThreads, liveThreadStatus } =
+  appModule('runtime/liveActivity')
 
 const chat = (id, status, extra = {}) => ({
   id,
@@ -39,6 +36,9 @@ test('a waiting thread is named by what it needs from the person', () => {
     'limit',
   )
   assert.equal(liveThreadStatus(chat('a', 'running')), 'working')
+  // Its turn stands still on something that ends by itself.
+  const hold = { kind: 'room', paused: { commands: 1, why: 'memory', since: 1 } }
+  assert.equal(liveThreadStatus(chat('a', 'running', { hold })), 'waiting')
   assert.equal(liveThreadStatus(chat('a', 'failed')), 'failed')
   assert.equal(liveThreadStatus(chat('a', 'ready-for-review')), 'done')
   assert.equal(liveThreadStatus(chat('a', 'archived')), null)

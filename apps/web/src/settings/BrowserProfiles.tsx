@@ -9,17 +9,23 @@ import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { addressFrom } from '@ramu/shared/browserLinks'
 import { BrowserImportPanel } from './BrowserImportPanel'
+import { RemoveImportedSignIns } from './RemoveImportedSignIns'
 
 /** Profile metadata and user-only sign-in. Site data and administration stay on this desktop. */
 export function BrowserProfilesSettings({
   hostId,
   catalog,
   refresh,
+  newTabs,
+  onDefault,
   onRemoved,
 }: {
   hostId: string
   catalog: BrowserProfileCatalog | null
   refresh(): Promise<void>
+  /** The profile new tabs use, and the choice to use another. */
+  newTabs: string
+  onDefault(id: string): void
   onRemoved(id: string): void
 }) {
   useLanguage()
@@ -90,7 +96,11 @@ export function BrowserProfilesSettings({
       {catalog?.profiles.map((profile) => (
         <ProfileRow
           key={`${hostId}:${profile.id}`}
+          hostId={hostId}
           profile={profile}
+          isDefault={profile.id === newTabs}
+          onDefault={() => onDefault(profile.id)}
+          onChanged={() => void refresh()}
           busy={busy || !!catalog.error}
           onRename={(value) =>
             void run(async () => {
@@ -140,6 +150,7 @@ export function BrowserProfilesSettings({
         hostId={hostId}
         scope="desktop"
         existing={catalog?.profiles ?? []}
+        newTabs={newTabs}
         busy={busy}
         onChanged={() => void refresh()}
         alternative={
@@ -215,14 +226,22 @@ export function BrowserProfilesSettings({
 }
 
 function ProfileRow({
+  hostId,
   profile,
+  isDefault,
+  onDefault,
+  onChanged,
   busy,
   onRename,
   onSignIn,
   onClear,
   onDelete,
 }: {
+  hostId: string
   profile: BrowserProfileInfo
+  isDefault: boolean
+  onDefault(): void
+  onChanged(): void
   busy: boolean
   onRename(name: string): void
   onSignIn(): void
@@ -247,6 +266,7 @@ function ProfileRow({
         )}
         <p className="m-0 text-caption text-muted-foreground">
           {t('This computer')} · {t(profile.temporary ? 'Separate for each run' : 'Shared profile')}
+          {isDefault && ` · ${t('Used for new tabs')}`}
         </p>
       </div>
       {!profile.builtin && (
@@ -262,12 +282,24 @@ function ProfileRow({
       )}
       {!profile.temporary && (
         <>
+          {!isDefault && (
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onDefault}>
+              {t('Use as default')}
+            </Button>
+          )}
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onSignIn}>
             {t('Sign in')}
           </Button>
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onClear}>
             {t('Clear website data')}
           </Button>
+          <RemoveImportedSignIns
+            hostId={hostId}
+            scope="desktop"
+            profile={profile}
+            disabled={busy}
+            onRemoved={onChanged}
+          />
         </>
       )}
       {!profile.builtin && (

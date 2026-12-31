@@ -2,6 +2,7 @@ import type { ForgeService, PullRequestSummary, ReviewVerdict } from './types'
 import { supportsPullRequest, VERDICT_CAPABILITY } from './pullRequestSupport'
 import { awaitsReview, isApproval, pullRequestStatusOf, type PullRequestNextStep } from './pullRequestState'
 import { repliedText, reviewTurn } from './pullRequestAnswers'
+import { REVIEW_OPTIONAL } from './mergeWait'
 import { pullRequestWaitingLine } from './pullRequests'
 
 export type ReadinessTone = 'ok' | 'warn' | 'bad' | 'muted'
@@ -35,7 +36,7 @@ const TONE_ORDER: readonly ReadinessTone[] = ['bad', 'warn', 'muted', 'ok']
 type Translate = (key: string, values?: Record<string, string | number>) => string
 
 /** The review line: who asked for changes and who approved, else who is still asked, else that none is needed. */
-function reviewReadiness(pr: PullRequestSummary, t: Translate): ReadinessRow {
+function reviewReadiness(pr: PullRequestSummary, t: Translate, optional: boolean): ReadinessRow {
   const row = (tone: ReadinessTone, text: string): ReadinessRow => ({ key: 'review', tone, text })
   const names = (list: string[]) => list.join(', ')
   const approvedBy = pr.approvedBy ?? []
@@ -67,7 +68,8 @@ function reviewReadiness(pr: PullRequestSummary, t: Translate): ReadinessRow {
     const asked = pr.requestedReviewers.length
       ? t('Waiting on review from {0}', { 0: names(pr.requestedReviewers) })
       : t('Waiting on review')
-    return row('muted', line ? line[0]!.toUpperCase() + line.slice(1) : asked)
+    const wait = line ? line[0]!.toUpperCase() + line.slice(1) : asked
+    return row('muted', optional ? `${wait} · ${t(REVIEW_OPTIONAL)}` : wait)
   }
   if (approvedBy.length) return row('ok', t('Approved by {0}', { 0: names(approvedBy) }))
   return row('ok', pr.reviewDecision === 'approved' ? t('Approved') : t('No review required'))
@@ -75,9 +77,15 @@ function reviewReadiness(pr: PullRequestSummary, t: Translate): ReadinessRow {
 
 /**
  * Where an open pull request stands: only what still holds it is a row of its own, and everything already in place
- * folds into one line. Both apps draw this, so neither says a wait the other does not.
+ * folds into one line. Both apps draw this, so neither says a wait the other does not. `reviewOptional` is what the
+ * service said of its rules, false when it did not.
  */
-export function pullRequestReadiness(pr: PullRequestSummary, openThreads: number, t: Translate): PullRequestReadiness {
+export function pullRequestReadiness(
+  pr: PullRequestSummary,
+  openThreads: number,
+  t: Translate,
+  reviewOptional = false,
+): PullRequestReadiness {
   const mine = pr.group === 'mine'
   const rows: ReadinessRow[] = [
     pr.checksCancelled
@@ -87,7 +95,7 @@ export function pullRequestReadiness(pr: PullRequestSummary, openThreads: number
         : pr.checks === 'pending'
           ? { key: 'checks', tone: 'muted', text: t('Checks running') }
           : { key: 'checks', tone: 'ok', text: pr.checks ? t('Checks passed') : t('No checks') },
-    reviewReadiness(pr, t),
+    reviewReadiness(pr, t, reviewOptional),
   ]
   if (pr.mergeable === 'conflicts')
     rows.push({ key: 'merge', tone: 'bad', text: t('Has conflicts with its base branch') })
@@ -151,12 +159,18 @@ export function reviewersToAskAgain(service: ForgeService, pr: PullRequestSummar
 }
 
 /** What a waiting step says instead of offering an action. */
-export const READINESS_WAITING: Partial<Record<PullRequestNextStep, string>> = {
+const READINESS_WAITING: Partial<Record<PullRequestNextStep, string>> = {
   'send-replies': 'Replies are drafted below, waiting for you to check and send them.',
   'wait-checks': 'Waiting for checks to finish.',
   'wait-review': 'Waiting for a review.',
   'wait-author': 'Waiting for its author.',
   'wait-agent': 'An agent is working on the feedback.',
+}
+
+/** What a waiting step says under the rows; nothing where one of them already says that very wait. */
+export function readinessWaiting(step: PullRequestNextStep, open: readonly ReadinessRow[]): string | undefined {
+  const said = step === 'wait-review' ? 'review' : step === 'wait-checks' ? 'checks' : null
+  return open.some((row) => row.key === said) ? undefined : READINESS_WAITING[step]
 }
 
 /**

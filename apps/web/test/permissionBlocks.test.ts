@@ -334,7 +334,7 @@ describe('PermissionRequestCard in Needs you', () => {
     )
     expect(html).toContain('pnpm --filter server db:migrate --env staging')
     // The command box scrolls rather than clipping a long command.
-    expect(html).toMatch(/<pre[^>]*overflow-auto[^>]*>[^<]*echo step/)
+    expect(html).toMatch(/<pre[^>]*overflow-(?:y-)?auto[^>]*>[^<]*echo step/)
     const where = html.match(/<p[^>]*data-approval-where[^>]*>(.*?)<\/p>/)?.[1]?.replace(/<[^>]+>/g, '')
     expect(where).toBe('MacBook·/Users/me/code/shop')
     expect(html).toContain('Applies the new columns before the tests run.')

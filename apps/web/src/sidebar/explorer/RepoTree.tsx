@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { TreeLoading } from './TreeLoading'
 import { Button } from '@/components/desktop-button'
 import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
+import { hasNoTrash, trashFiles } from '@ramu/shared/workspace/trashFiles'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import { t, useLanguage } from '../../i18n'
 import { useContextMenu } from '../../Menu'
@@ -150,7 +151,7 @@ export function RepoTree({
           : clicked
             ? [clicked]
             : []
-    if (entries.length) begin({ type: 'delete', entries })
+    if (entries.length) begin({ type: 'delete', entries, permanent: hasNoTrash(host.id) })
   }
   const fail = (reason: unknown) => notifyError(errorText(reason), 'Files')
   const hostName = (id: string) =>
@@ -457,15 +458,31 @@ export function RepoTree({
         )
         if (affected.some((view) => ws.dirty[view.id]))
           throw new Error(t('Save or close unsaved files in these items before continuing.'))
-        for (const entry of action.entries) await invoke('files.delete', taskId, binding.repoId, entry.path)
+        const { entries, permanent } = action
+        const left = permanent
+          ? []
+          : await trashFiles(
+              host.id,
+              entries.map((entry) => entry.path),
+              (paths) => invoke('files.trash', taskId, binding.repoId, paths),
+            )
+        if (permanent) for (const entry of entries) await invoke('files.delete', taskId, binding.repoId, entry.path)
         // A pinned one stays, and says the file is gone.
         const pinnedIn = ws.taskUi[ws.workspaceOf(taskId)]
         ws.closeViews(
           taskId,
-          affected.map((view) => view.id).filter((id) => !isPinned(pinnedIn, id)),
+          affected
+            .filter((view) => !('path' in view && left.some((path) => isWithin(view.path, path))))
+            .filter((view) => !isPinned(pinnedIn, view.id))
+            .map((view) => view.id),
         )
         pick([])
-        await Promise.all([...new Set(action.entries.map((entry) => parentOf(entry.path)))].map(load))
+        await Promise.all([...new Set(entries.map((entry) => parentOf(entry.path)))].map(load))
+        if (left.length) {
+          setAction({ type: 'delete', entries: entries.filter((entry) => left.includes(entry.path)), permanent: true })
+          window.dispatchEvent(new Event('ramu:git-updated'))
+          return
+        }
       } else {
         const affected = (ws.taskUi[ws.workspaceOf(taskId)]?.views ?? []).filter(
           (view) =>

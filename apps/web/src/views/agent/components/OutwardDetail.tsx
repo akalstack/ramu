@@ -98,7 +98,7 @@ export function OutwardDetail({
       {action.content !== undefined && (
         <div>
           <div className="mb-1 text-caption text-muted-foreground">{translate('Exact content')}</div>
-          <pre className="m-0 max-h-72 overflow-auto rounded-(--radius-s) bg-background p-2 text-caption whitespace-pre-wrap break-words">
+          <pre className="m-0 max-h-72 overflow-y-auto rounded-(--radius-s) bg-background p-2 text-caption whitespace-pre-wrap break-words">
             {action.content || translate('(empty)')}
           </pre>
           {action.contentClipped && (

@@ -79,7 +79,10 @@ export interface BrowserProfileInfo {
   builtin: boolean
   temporary: boolean
   createdAt: number | null
+  /** When sign-ins were last copied into it from another browser. */
   importedAt?: number
+  /** How many websites' cookies an import copied into it and can take out again. */
+  importedSites?: number
 }
 export interface BrowserProfileCatalog {
   profiles: BrowserProfileInfo[]
@@ -120,15 +123,41 @@ export const MAX_IMPORT_WEBSITES = 10_000
 export const PROFILE_COOKIES = 3_300
 /** What was read from the source browser is gone, so an import has to start from its profile again. */
 export const IMPORT_AGAIN = 'Choose the browser profile again.'
-/** What an import did. Counts and reasons only. */
+/** Chromium would make room by dropping the oldest cookies, signing the person out of websites they did not choose. */
+export const IMPORT_TOO_MANY =
+  'This profile cannot keep that many cookies. Choose fewer websites, or import into a new profile.'
+/** What an import did. Counts, reasons and website names only. */
 export interface BrowserImportResult {
   imported: number
   skipped: BrowserImportSkip[]
   failed: number
+  /** Websites left as they were, because the profile had cookies for them and replacing was not chosen. */
+  kept?: number
+  /** Websites whose new cookies could not all be saved, so the profile's earlier ones were put back. */
+  restored?: string[]
+  /** Websites whose earlier cookies could not be put back either. */
+  lost?: string[]
 }
-/** A new profile holding imported sessions, hidden from agents until the person keeps it. */
+/** Where an import goes: a new profile by its name, or a saved profile and the websites whose cookies it replaces. */
+export type BrowserImportTarget = string | { profileId: string; replace: string[] }
+/** What a saved profile holds of the chosen websites, and how many cookies it would hold. Counts only. */
+export interface BrowserImportCheck {
+  /** Cookies in the profile now. */
+  held: number
+  /** Cookies the import adds for websites the profile has none for. */
+  adds: number
+  /** Chosen websites the profile already has cookies for, with how many it holds and how many would replace them. */
+  taken: { domain: string; held: number; copies: number }[]
+}
+/** A website an import copied into a profile. The name and the date are all that is remembered. */
+export interface BrowserImportedSite {
+  domain: string
+  at: number
+}
+/** An import that ran: into a new profile, hidden from agents until the person keeps it, or into a `saved` one. */
 export interface BrowserImportStaged {
   profileId: string
   name: string
   result: BrowserImportResult
+  saved?: true
 }

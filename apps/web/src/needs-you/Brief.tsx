@@ -1,9 +1,21 @@
 import { useContext, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { mayUse } from '@ramu/shared/devicePermissions'
+import { pairAskText, signInText, type HostSignIn } from '@ramu/shared/hostAsks'
+import { ipcQueryKeyOn } from '../dataQueries'
+import { queryInvokerFor } from '../git/hostQuery'
+import { reviewPairing } from '../settings/PairingRequestDialog'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { pullRequestNeedsReviewer } from '@ramu/shared/pullRequests'
 import type { HostDestination } from '@ramu/shared/hostOverview'
-import { reasonDestination, reasonText, rowReasons } from '@ramu/shared/needsYouReasons'
-import { briefRowHost, briefRowLook, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
+import {
+  failureStep,
+  REASON_STEP_LABELS,
+  reasonDestination,
+  reasonText,
+  rowReasons,
+} from '@ramu/shared/needsYouReasons'
+import { briefRowHost, briefRowLook, briefRows, briefRowSubject, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { cpuCauseDetail, lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
@@ -29,6 +41,24 @@ import { continueGoal, openReview, retryFailed } from './reasonSteps'
 import { useNeedsYouModel } from './useNeedsYou'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
+
+/** Whether this window may manage that host's devices: always on its own host, elsewhere as that host allows it. */
+function useMayManage(hostId: string, ask: boolean): boolean {
+  const { data } = useQuery({
+    queryKey: ipcQueryKeyOn(hostId, 'device.permissions'),
+    queryFn: () => queryInvokerFor(hostId)('device.permissions'),
+    enabled: ask && !!hostId,
+  })
+  return ask && (!hostId || (!!data && mayUse(data, 'settings', Date.now())))
+}
+
+/** The sign-in each already has: the chat app's own page, or Providers. */
+const openSignIn = (host: string, signIn: HostSignIn) =>
+  window.dispatchEvent(
+    new CustomEvent('ramu:settings', {
+      detail: { section: signIn.kind === 'chat-app' ? 'chat-apps' : 'providers', host },
+    }),
+  )
 
 export interface RowContent {
   taskId?: string
@@ -79,6 +109,7 @@ function BriefRowView({
       ? row.chat.inputSummary?.requests[0]
       : undefined
   const disabled = busy || !online
+  const mayManage = useMayManage(hostId, row.kind === 'pair-ask')
   const busyThread = row.kind === 'overloaded' ? row.busy.overload.thread : undefined
   // In the detail pane the open question or form is the whole step: it shows the request once, with its own options,
   // Send and Dismiss, so nothing beside it repeats them.
@@ -94,7 +125,7 @@ function BriefRowView({
     viewOnly || answering ? null : row.kind === 'failure' ? (
       <>
         <Button size="xs" disabled={disabled} onClick={() => run(() => retryFailed(hostId, row.chat.taskId))}>
-          {t('Retry')}
+          {t(REASON_STEP_LABELS[failureStep(row.chat.failure)])}
         </Button>
         <Button
           variant="ghost"
@@ -129,6 +160,26 @@ function BriefRowView({
       >
         {t('Sign in')}
       </Button>
+    ) : row.kind === 'sign-in' ? (
+      <Button size="xs" disabled={!online} onClick={() => openSignIn(hostId, row.at.signIn)}>
+        {t('Sign in')}
+      </Button>
+    ) : row.kind === 'pair-ask' ? (
+      mayManage && (
+        <>
+          <Button size="xs" disabled={disabled} onClick={() => reviewPairing(hostId, row.at.ask.id)}>
+            {t('Review')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={disabled}
+            onClick={() => run(() => invoke('network.denyRequest', row.at.ask.id))}
+          >
+            {t('Deny')}
+          </Button>
+        </>
+      )
     ) : row.kind === 'overloaded' ? (
       <>
         {/* Stop is offered only for a thread that keeps the host busy; other apps are not Ramu's to stop. */}
@@ -296,6 +347,8 @@ export function useBriefRows() {
         detail: `${new Date(at).toLocaleDateString()} · ${byCopy ? `${t(SIGN_IN_COPIED)} ` : ''}${t(HOST_SIGN_IN_ENDED)}`,
       }
     }
+    if (row.kind === 'sign-in') return signInText(row.at.signIn, pc(row.at.computerId)?.name ?? '', t)
+    if (row.kind === 'pair-ask') return pairAskText(row.at.ask, pc(row.at.computerId)?.name ?? '', t)
     if (row.kind === 'overloaded') {
       const { computerId, overload, title } = row.busy
       const detail = cpuCauseDetail(overload, title || t('A thread'))
@@ -319,7 +372,7 @@ export function useBriefRows() {
     }
   }
   const refetch = (hostId: string) => () => void hosts.find((entry) => entry.id === hostId)?.refetch()
-  const keyOf = (row: BriefRow) => JSON.stringify([briefRowHost(row), row.kind, isHostRow(row) ? '' : row.chat.taskId])
+  const keyOf = (row: BriefRow) => JSON.stringify([briefRowHost(row), row.kind, briefRowSubject(row)])
   const view = (row: BriefRow) => {
     const hostId = briefRowHost(row)
     return (

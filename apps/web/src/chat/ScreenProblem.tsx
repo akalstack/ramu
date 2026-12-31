@@ -53,7 +53,7 @@ export function ScreenProblem({
         </div>
       )}
       {open && problem.detail && (
-        <pre className="m-0 max-h-32 w-full overflow-auto rounded-(--radius-s) bg-fill p-2 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
+        <pre className="m-0 max-h-32 w-full overflow-y-auto rounded-(--radius-s) bg-fill p-2 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
           {problem.detail.slice(0, 2000)}
         </pre>
       )}

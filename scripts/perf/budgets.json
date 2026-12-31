@@ -87,6 +87,21 @@
   },
   "growthListeners": { "limit": 600, "note": "The same for event listeners." },
   "growthKept": { "limit": 12, "note": "The same for repeating timers, observers and cached reads together." },
+  "agedSwitchP50Ms": {
+    "limit": 125,
+    "note": "perf:aged: a switch between threads and projects of one host in a window that has been everywhere, while four threads in turns of thousands of steps write 100 pieces a second each. One project has a conversation of 20,000 events and some hundred threads."
+  },
+  "agedSwitchP95Ms": { "limit": 215, "note": "perf:aged: the same, 95th percentile." },
+  "agedHostP95Ms": { "limit": 295, "note": "perf:aged: the same between two hosts." },
+  "agedHeapMb": { "limit": 170, "note": "perf:aged: memory the window's code holds at the end." },
+  "agedHeapGrowthMb": {
+    "limit": 15,
+    "note": "perf:aged: what it gained from some hundred switches, places seen before."
+  },
+  "agedRestBusyPercent": {
+    "limit": 8,
+    "note": "perf:aged: how much of one core the window's own work takes on a finished conversation while the four go on out of sight."
+  },
   "checkHeadroom": {
     "limit": 1.5,
     "note": "perf:check fails only above limit x headroom, so machine noise does not trip it."

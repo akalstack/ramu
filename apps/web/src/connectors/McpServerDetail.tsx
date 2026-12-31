@@ -160,7 +160,7 @@ function ToolChangesReview({
             <div key={name} className="min-w-0 rounded-(--radius-row) px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
               <span className="font-mono text-caption">{name}</span>
               {tool?.description && (
-                <p className="m-0 max-h-32 overflow-auto text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                <p className="m-0 max-h-32 overflow-y-auto text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
                   {tool.description}
                 </p>
               )}
@@ -539,7 +539,7 @@ export function McpServerDetail({
             <pre
               tabIndex={0}
               aria-label={t('What the command wrote last')}
-              className="m-0 max-h-40 overflow-auto rounded-(--radius-row) bg-fill-hover px-2 py-1.5 font-mono text-micro whitespace-pre-wrap [overflow-wrap:anywhere]"
+              className="m-0 max-h-40 overflow-y-auto rounded-(--radius-row) bg-fill-hover px-2 py-1.5 font-mono text-micro whitespace-pre-wrap [overflow-wrap:anywhere]"
             >
               {output.join('\n')}
             </pre>
@@ -657,7 +657,7 @@ export function McpServerDetail({
       ) : !showTools ? null : (
         <>
           <ul
-            className={`m-0 flex max-h-[420px] list-none flex-col overflow-auto p-0 ${SCROLL_IN_MARGIN}`}
+            className={`m-0 flex max-h-[420px] list-none flex-col overflow-y-auto p-0 ${SCROLL_IN_MARGIN}`}
             aria-label={t('Tools')}
           >
             {tools.map((tool) => (

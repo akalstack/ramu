@@ -11,7 +11,6 @@ export interface FittingPart {
   markWidth: number
   word: string
   tone?: Tone
-  opacity?: number
   /** Who gets the room first, the lowest before the others. */
   rank: number
 }
@@ -54,7 +53,7 @@ export function FittingLine({ parts, label }: { parts: readonly FittingPart[]; l
               size={font.caption}
               tone={part.tone ?? 'text2'}
               numberOfLines={1}
-              style={{ flexShrink: 0, opacity: part.opacity }}
+              style={{ flexShrink: 0 }}
             >
               {part.word}
             </T>

@@ -601,6 +601,8 @@ interface PendingAnswer {
   retryAt: number
   /** When it was first ready to send, once its chat app could not take it. */
   since?: number
+  /** The conversation was told that the run failed. Its answer still goes there once the thread goes on and ends well. */
+  failed?: true
 }
 const answerKey = (runId: string) => `routine-run-answer:${runId}`
 /** How long an answer waits for its chat app to connect before it is left to be read in Ramu. */
@@ -1028,7 +1030,14 @@ export class RoutineService {
     for (const { runId, answer } of this.pendingAnswers()) {
       if (this.stopping) return
       if (now < answer.retryAt) continue
-      const run = this.answeredRun(runId, answer.sessionId)
+      if (answer.failed && now - (answer.since ?? now) > ANSWER_WAIT_MS) {
+        this.db.prepare('DELETE FROM app_state WHERE key=?').run(answerKey(runId))
+        continue
+      }
+      // The run itself stays failed: what its thread does after that is read there.
+      const run = this.answeredRun(answer.failed ? '' : runId, answer.sessionId)
+      if (answer.failed && run && (run.status !== 'completed' || this.lastSeq(answer.sessionId!) <= answer.after))
+        continue
       if (run && ['queued', 'running', 'needs-input'].includes(run.status)) continue
       // Removed first: a host that stops mid-send must not post it again.
       this.db.prepare('DELETE FROM app_state WHERE key=?').run(answerKey(runId))
@@ -1042,6 +1051,15 @@ export class RoutineService {
       if (!said) continue
       try {
         await this.answer(answer.taskId, said)
+        if (failed && answer.sessionId)
+          this.workspace.setAppState(answerKey(runId), {
+            ...answer,
+            failed: true,
+            after: this.lastSeq(answer.sessionId),
+            attempts: 0,
+            retryAt: 0,
+            since: now,
+          } satisfies PendingAnswer)
       } catch (error) {
         const since = answer.since ?? now
         if (error instanceof ChannelNotReady && now - since < ANSWER_WAIT_MS)

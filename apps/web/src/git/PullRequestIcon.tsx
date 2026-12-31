@@ -133,18 +133,35 @@ export function PullRequestIcon({
   )
 }
 
+const ROW_MARK_TEXT: typeof TONE_TEXT = {
+  ...TONE_TEXT,
+  ok: 'text-(--row-ok)',
+  warn: 'text-(--row-need)',
+  bad: 'text-(--row-bad)',
+}
+
 /** A pull request state's own mark in its colour, for a line whose words already say it. */
 export function PullRequestStateMark({
   icon,
   tone,
   running,
   size = 14,
-}: Pick<PullRequestBadge, 'icon' | 'tone'> & { running?: boolean; size?: number }) {
+  inRow,
+}: Pick<PullRequestBadge, 'icon' | 'tone'> & {
+  running?: boolean
+  size?: number
+  /** In a list of threads, where its colour stays quieter than the titles. */
+  inRow?: boolean
+}) {
   const Icon = STATE_ICON[icon]
   return (
     <Icon
       size={size}
-      className={cn('flex-none', TONE_TEXT[tone], running && 'animate-pulse motion-reduce:animate-none')}
+      className={cn(
+        'flex-none',
+        (inRow ? ROW_MARK_TEXT : TONE_TEXT)[tone],
+        running && 'animate-pulse motion-reduce:animate-none',
+      )}
       aria-hidden="true"
       data-pr-mark={icon}
     />

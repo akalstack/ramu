@@ -71,6 +71,88 @@ describe('what becomes of a message sent to a thread', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  describe('what the agent hears of the requests behind its message', () => {
+    /** The note as the starter and a steer read it; sending is what `told` says. */
+    const next = (text = 'Do this') => {
+      const waiting = dispatcher.waitingNote('session', text)
+      waiting?.told()
+      return waiting?.note ?? null
+    }
+    const waits = (...ids: string[]) =>
+      (messages = ids.map((id) => ({ id, text: `Secret words ${id}`, mode: 'queue' })))
+
+    it('says nothing to one request alone', () => {
+      expect(next()).toBeNull()
+      expect(next()).toBeNull()
+    })
+
+    it('counts three requests down to none, and never says what they are', () => {
+      waits('b', 'c')
+      const first = next()
+      expect(first).toContain('after this one: 2.')
+      expect(first).not.toContain('Secret')
+      waits('c')
+      expect(next()).toContain('after this one: 1.')
+      waits()
+      expect(next()).toContain('No more requests are waiting')
+      expect(next()).toBeNull()
+    })
+
+    it('counts only what goes by itself', () => {
+      waits('b', 'c')
+      paused = true
+      expect(next()).toBeNull()
+      paused = false
+      messages[0]!.held = true
+      expect(next()).toBeNull()
+      messages = [
+        { id: 'report', text: 'Done', joins: true },
+        { id: 'branch', text: 'Fix it', waits: { reason: 'branch' } as never },
+        { id: 'c', text: 'More' },
+      ]
+      expect(next()).toContain('after this one: 1.')
+      expect(next('/compact')).toBeNull()
+    })
+
+    it('goes along with a steered message, which reads the same in the transcript', async () => {
+      state = 'running'
+      waits('b')
+      await dispatcher.submit('session', 'Use cents', 'steer')
+      await vi.waitFor(() => expect(steer).toHaveBeenCalledOnce())
+      expect(steer.mock.calls[0]![0]).toMatch(/^Use cents\n\n<ramu-context>[\s\S]*after this one: 1\./)
+      await vi.waitFor(() => expect(recorded).toContainEqual(expect.objectContaining({ text: 'Use cents' })))
+    })
+
+    it('says checks are due in the running turn once the person takes the last one back', async () => {
+      waits('b', 'c')
+      next()
+      state = 'running'
+      dispatcher.removeQueued('session', 'b')
+      expect(steer).not.toHaveBeenCalled()
+      dispatcher.removeQueued('session', 'c')
+      expect(steer).toHaveBeenCalledOnce()
+      expect(steer.mock.calls[0]![0]).toContain('due now')
+      expect(recorded).toEqual([])
+      await Promise.resolve()
+      expect(next()).toBeNull()
+    })
+
+    it('says it with the next message when the turn had ended, or the queue was paused', async () => {
+      waits('b')
+      next()
+      steer.mockRejectedValueOnce(new TurnEnded())
+      state = 'running'
+      dispatcher.removeQueued('session', 'b')
+      await Promise.resolve()
+      state = 'idle'
+      expect(next()).toContain('due now')
+      waits('c')
+      next()
+      paused = true
+      expect(next()).toContain('due now')
+    })
+  })
+
   it('starts a new turn on an idle thread', async () => {
     expect(await dispatcher.submit('session', 'Use cents', 'steer')).toBe('started')
     expect(send).toHaveBeenCalledOnce()

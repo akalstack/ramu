@@ -167,7 +167,7 @@ export function FileProblem({
         )}
         {open && problem.detail && (
           <div className="flex w-full flex-col items-end gap-1">
-            <pre className="m-0 max-h-32 w-full overflow-auto rounded-(--radius-s) bg-fill p-2 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
+            <pre className="m-0 max-h-32 w-full overflow-y-auto rounded-(--radius-s) bg-fill p-2 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
               {problem.detail.slice(0, 2000)}
             </pre>
             <Button variant="ghost" size="sm" onClick={() => void copyText(problem.detail ?? '').catch(() => {})}>

@@ -212,6 +212,11 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
         return { sent: true as const }
       },
     },
+    'channels.openAnswer': { args: z.tuple([z.uuid()]), run: (session: string) => service().openAnswer(session) },
+    'channels.leaveUnanswered': {
+      args: z.tuple([z.uuid()]),
+      run: (session: string) => service().leaveUnanswered(session),
+    },
     'channels.update': {
       args: z.tuple([z.uuid(), update]),
       run: (id: string, change: ChannelUpdate) => admin().update(id, change),

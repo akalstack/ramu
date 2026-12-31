@@ -339,7 +339,7 @@ export function ScratchpadSection({
           ) : pending.kind === 'delete' ? (
             <>
               <p>{t('This item and its contents will be deleted permanently.')}</p>
-              <pre className="confirm-paths max-h-[240px] overflow-auto p-2.5 rounded-(--radius-s) text-caption bg-fill">
+              <pre className="confirm-paths max-h-[240px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 rounded-(--radius-s) text-caption bg-fill">
                 {pending.file.path}
               </pre>
             </>

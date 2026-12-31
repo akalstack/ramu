@@ -1,8 +1,9 @@
-import { reasonText, rowReasons } from '@ramu/shared/needsYouReasons'
+import { failureStep, REASON_STEP_LABELS, reasonText, rowReasons } from '@ramu/shared/needsYouReasons'
 import { pullRequestNeedsReviewer } from '@ramu/shared/pullRequests'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { useRouter } from 'expo-router'
+import { useRouter, type Href } from 'expo-router'
+import { pairAskText, signInText, type HostSignIn } from '@ramu/shared/hostAsks'
 import { useState } from 'react'
 import { Alert, ScrollView, View } from 'react-native'
 import {
@@ -17,6 +18,7 @@ import {
   ShieldCheck,
   Target,
   UserRound,
+  Smartphone,
 } from '../icons'
 import { briefRowHost, briefRowLook, isHostRow, type BriefMark, type BriefRow } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
@@ -51,6 +53,7 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   memory: MemoryStick,
   disk: HardDrive,
   account: UserRound,
+  device: Smartphone,
   processor: Cpu,
 }
 
@@ -142,6 +145,26 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
     const line = cpuCauseDetail(cause, busyTitle || say('A thread'))
     return say(line.text, line.values)
   }
+  const hostName = shortHostName(computer?.name ?? '')
+  const asks =
+    row.kind === 'sign-in'
+      ? signInText(row.at.signIn, hostName, say)
+      : row.kind === 'pair-ask'
+        ? pairAskText(row.at.ask, hostName, say)
+        : null
+  const mayManage = store.mayUse(hostId, 'settings')
+  // Both open the screen that already does it: the app's or login's own sign-in, or the request with its number.
+  const visit = (place: Href) => {
+    acted?.()
+    if (row.kind === 'pair-ask') store.select(hostId)
+    afterDismissals(() => router.push(place))
+  }
+  const signIn = (what: HostSignIn) =>
+    visit(
+      what.kind === 'chat-app'
+        ? { pathname: '/chat-app', params: { host: hostId, kind: what.app, id: what.id } }
+        : { pathname: '/settings/[section]', params: { section: 'providers', host: hostId } },
+    )
   const title =
     row.kind === 'low-memory'
       ? say('{0} is low on memory', { 0: shortHostName(computer?.name ?? '') })
@@ -149,9 +172,11 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
         ? say('{0} is almost out of disk space', { 0: shortHostName(computer?.name ?? '') })
         : row.kind === 'account-ended'
           ? say('The Ramu account signed {0} out', { 0: shortHostName(computer?.name ?? '') })
-          : row.kind === 'overloaded'
-            ? say('{0} is overloaded', { 0: shortHostName(computer?.name ?? '') })
-            : (chat?.title ?? '')
+          : asks
+            ? asks.title
+            : row.kind === 'overloaded'
+              ? say('{0} is overloaded', { 0: shortHostName(computer?.name ?? '') })
+              : (chat?.title ?? '')
   const detail =
     row.kind === 'low-memory'
       ? lowMemoryDetail(row.memory.low)
@@ -163,9 +188,13 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
             .join(' · ')
         : row.kind === 'account-ended'
           ? `${new Date(row.account.at).toLocaleDateString()} · ${row.account.byCopy ? `${say(SIGN_IN_COPIED)} ` : ''}${say(HOST_SIGN_IN_ENDED)}`
-          : row.kind === 'overloaded'
-            ? busyDetail(row.busy.overload)
-            : reasonText(rowReasons(row)[0]!, say)
+          : asks
+            ? asks.detail
+            : row.kind === 'overloaded'
+              ? busyDetail(row.busy.overload)
+              : isHostRow(row)
+                ? ''
+                : reasonText(rowReasons(row)[0]!, say)
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
   // What waits on the person is marked in the primary accent, as the desktop and the tab badge do.
@@ -204,7 +233,11 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
   )
   const failureActions = (
     <>
-      <Button title={say('Retry')} disabled={off} onPress={() => run(() => retryThread(invoke, { hostId, taskId }))} />
+      <Button
+        title={say(REASON_STEP_LABELS[failureStep(chat?.failure)])}
+        disabled={off}
+        onPress={() => run(() => retryThread(invoke, { hostId, taskId }))}
+      />
       {markDone}
     </>
   )
@@ -224,6 +257,20 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
     failureActions
   ) : row.kind === 'account-ended' ? (
     <Button title={say('Sign in')} disabled={off} onPress={() => run(() => signHostIn(store, say, hostId))} />
+  ) : row.kind === 'sign-in' ? (
+    <Button title={say('Sign in')} disabled={off} onPress={() => signIn(row.at.signIn)} />
+  ) : row.kind === 'pair-ask' ? (
+    mayManage ? (
+      <>
+        <Button title={say('Review')} disabled={off} onPress={() => visit('/devices')} />
+        <Button
+          kind="secondary"
+          title={say('Deny')}
+          disabled={off}
+          onPress={() => run(() => store.invoke(hostId, 'network.denyRequest', row.at.ask.id))}
+        />
+      </>
+    ) : null
   ) : goalKind === 'turn-limit' ? (
     turnLimitActions
   ) : row.kind === 'overloaded' ? (

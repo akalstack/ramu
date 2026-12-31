@@ -118,6 +118,7 @@ describe('a Can ask sender’s lasting thread', () => {
     expect(workspace.getTask(first.taskId).title).toBe('dina · family')
     expect(isReadOnlyThread(db, first.taskId) && answersAsker(db, first.taskId)).toBe(true)
     expect(isAskerThread(db, first.taskId)).toBe(true)
+    expect(workspace.getTask(first.taskId).channel?.asks).toBe(true)
     expect(isConversationThread(db, first.taskId)).toBe(false)
   })
 

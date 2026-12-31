@@ -104,8 +104,12 @@ export interface StatusLineState {
   starting?: boolean
   /** The latest call, worded, where tool calls are hidden and no row names it. */
   call?: string
-  /** The turn's hidden steps are open, so its rows show the latest call or thought and the line does not repeat it. */
-  stepsOpen?: boolean
+  /** A row at the end of the chat shows that very call, so the line does not repeat it. */
+  callShown?: boolean
+  /** A row at the end of the chat shows the thought the turn is on. */
+  thoughtShown?: boolean
+  /** The person's message is the last thing in the chat: what the turn is at is said under it. */
+  messageLast?: boolean
   waitingOn?: readonly WorkingWait[]
   thinking?: boolean
   goal?: boolean
@@ -115,14 +119,25 @@ export interface StatusLineState {
   clockShown?: boolean
 }
 
+/** Whether the line at the end of the chat says the latest call, and so carries its mark and its button. */
+export const saysCall = (state: StatusLineState): boolean =>
+  state.call !== undefined &&
+  !state.callShown &&
+  !state.offline &&
+  state.held === undefined &&
+  !state.paused &&
+  !state.compacting &&
+  !state.sending &&
+  !state.starting
+
 /**
  * The line at the end of the chat, the same on the desktop and the phone. The turn's time is said once on screen: by the
  * line at its top while that is in view, else by this one, so the end of a long turn still says how long it has run.
  * Null when there is nothing to add: the top already says that the turn works, or what an absent host last knew.
  */
 export function statusLine(say: Say, state: StatusLineState, elapsed?: string): string | null {
-  const { goal, waitingOn, clockShown, stepsOpen } = state
-  const thinking = state.thinking && !stepsOpen
+  const { goal, waitingOn, clockShown } = state
+  const thinking = state.thinking && !state.thoughtShown
   if (state.offline) return clockShown ? null : `${say('Last known')} · ${workingHeadline(say, { goal })}`
   if (state.held !== undefined) return state.held
   const time = clockShown ? undefined : elapsed
@@ -131,10 +146,10 @@ export function statusLine(say: Say, state: StatusLineState, elapsed?: string): 
   if (state.compacting) return timed(say('Compacting context…'))
   if (state.sending) return say('Sending…')
   if (state.starting) return say('Starting…')
-  if (state.call !== undefined && !stepsOpen) return timed(state.call)
+  if (saysCall(state)) return timed(state.call!)
   if (waitingOn?.length) return timed(waitingLabel(waitingOn, say))
   // Under "Working for 3s" a second "Working" would say the same thing twice.
-  if (clockShown && !thinking) return null
+  if (clockShown && !thinking && !state.messageLast) return null
   return workingHeadline(say, { elapsed: time, goal, thinking })
 }
 

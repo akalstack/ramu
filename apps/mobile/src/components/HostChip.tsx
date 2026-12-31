@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { Network, Plus, Settings } from '../icons'
 import { counts } from '../runtime/hostCounts'
 import { useStore } from '../runtime/store'
-import { ago, useT } from '../i18n'
+import { ago, useSay, useT } from '../i18n'
 import { Chip, ConnectionDot } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { afterDismissals } from '../runtime/presentation'
@@ -73,6 +73,7 @@ export function HostSheet({
   onChoose,
 }: AllHosts & { open: boolean; onClose: () => void; value?: string; onChoose?: (host: string) => void }) {
   const t = useT()
+  const say = useSay()
   const router = useRouter()
   const store = useStore()
   const merged = all && !!onAll
@@ -97,8 +98,9 @@ export function HostSheet({
                 title={x.name}
                 help={[
                   x.status === 'online' || !x.lastSeen ? t[x.status] : `${t[x.status]} · ${ago(x.lastSeen)}`,
-                  n.running ? `${n.running} ${t.running}` : '',
-                  n.waiting ? `${n.waiting} ${t.waiting}` : '',
+                  n.needsYou ? say(n.needsYou === 1 ? '1 needs you' : '{0} need you', { 0: n.needsYou }) : '',
+                  n.running ? say('{0} working', { 0: n.running }) : '',
+                  n.waiting ? say('{0} waiting', { 0: n.waiting }) : '',
                 ]
                   .filter(Boolean)
                   .join(' · ')}

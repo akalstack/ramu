@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { constants, existsSync } from 'node:fs'
+import { constants, existsSync, lstatSync } from 'node:fs'
 import { access, cp, lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, parse, resolve } from 'node:path'
@@ -8,7 +8,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { RestoredFolder, TrashedFolder } from '@ramu/shared/projectFolder'
 import type { ChoreStep } from '@ramu/shared/types'
 import type { Db } from '../db'
-import { isInside, ramuFolder } from '../workspace/ramuFolder'
+import { driveAway, isInside, ramuFolder } from '../workspace/ramuFolder'
+import type { SystemTrash } from '../workspace/systemTrash'
 
 /** Moving more than this many files at once asks the person first, outside Full access. */
 const ASK_ABOVE = 20
@@ -18,6 +19,8 @@ const DAY = 86_400_000
 interface Entry {
   original: string
   stored: string
+  /** It is in the computer's own trash, which only the person empties. */
+  system?: true
 }
 /** `folder` marks a step of the host's own that took whole folders of the Ramu folder, which the person can restore. */
 type StepRecord = ChoreStep & { dir: string; folder?: true }
@@ -66,16 +69,23 @@ async function sameFile(a: string, b: string): Promise<boolean> {
   return (await readFile(a)).equals(await readFile(b))
 }
 
+/** A link whose target is missing, which `existsSync` calls absent. */
+const isLink = (path: string) => !!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
+
 const denied = (error: unknown) => ['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')
 
 /**
- * Undo for chores: files an agent deletes go to `~/Ramu/.trash/<date>/<step>/` instead of away, and originals it is
- * about to change are copied there first. Each step keeps a manifest of original paths beside the files, for the
- * person browsing the trash, and a record in app state, for listing and undoing it.
+ * Undo for chores: files an agent deletes go to the computer's own trash instead of away, or to
+ * `~/Ramu/.trash/<date>/<step>/` where it has none, and originals it is about to change are copied there first. Each
+ * step keeps a manifest of original paths in that folder, for the person browsing the trash, and a record in app state,
+ * for listing and undoing it.
  */
 export class ChoreTrash {
   /** Days trash is kept before the host's periodic cleanup removes it; 0 keeps it. The host sets the person's. */
   keepDays = () => 30
+
+  /** The computer's own trash; the host sets it, and null keeps everything in Ramu's. */
+  system: SystemTrash | null = null
 
   constructor(private readonly db: Db) {}
 
@@ -92,6 +102,8 @@ export class ChoreTrash {
       if (target === parse(target).root || target === homedir() || isInside(target, ramu))
         throw new Error(`${target} holds the Ramu folder or the whole disk, so it cannot go to the trash.`)
       if (isInside(this.root, target)) throw new Error(`${target} is already in Ramu's trash.`)
+      if (this.system && isInside(join(homedir(), '.Trash'), target))
+        throw new Error(`${target} is already in the Trash. Only the person empties it.`)
       if (targets.some((other) => other !== target && isInside(other, target)))
         throw new Error(`${target} is inside another path in this step. Name only the outer folder.`)
       try {
@@ -144,7 +156,7 @@ export class ChoreTrash {
       const count = await countEntries(targets, ASK_ABOVE + 1)
       if (count > ASK_ABOVE) {
         const listed = targets.slice(0, 10).join('\n')
-        const detail = `Move more than ${ASK_ABOVE} files to Ramu's trash (${this.keepDays() ? `kept ${this.keepDays()} days, ` : ''}with Undo): ${why}\n${listed}${targets.length > 10 ? `\n…and ${targets.length - 10} more` : ''}`
+        const detail = `Move more than ${ASK_ABOVE} files to ${this.system ? 'the trash' : `Ramu's trash`} (${!this.system && this.keepDays() ? `kept ${this.keepDays()} days, ` : ''}with Undo): ${why}\n${listed}${targets.length > 10 ? `\n…and ${targets.length - 10} more` : ''}`
         if (!(await confirm(count, detail)))
           throw new Error('The person chose not to move these files to the trash. Do not retry.')
       }
@@ -152,7 +164,13 @@ export class ChoreTrash {
     const step: StepRecord = { ...(await this.begin(taskId, 'trash', why)), ...(folder ? { folder } : {}) }
     const entries: Entry[] = []
     try {
+      const places = this.system ? await this.system.put(targets) : []
       for (const [index, target] of targets.entries()) {
+        const place = places[index]
+        if (place) {
+          entries.push({ original: target, stored: place, system: true })
+          continue
+        }
         const stored = join(step.dir, 'items', `${index + 1}-${basename(target)}`)
         await move(target, stored)
         entries.push({ original: target, stored })
@@ -210,6 +228,11 @@ export class ChoreTrash {
     if (step.undone) throw new Error('That step was already undone.')
     const entries = await this.entries(step)
     if (step.kind === 'trash') {
+      const gone = entries.filter((entry) => !existsSync(entry.stored) && !isLink(entry.stored))
+      if (gone.length)
+        throw new Error(
+          `Not undone: ${gone.map((entry) => entry.original).join(', ')} ${gone.length > 1 ? 'are' : 'is'} no longer in the trash. Nothing was changed.`,
+        )
       const taken: string[] = []
       for (const entry of entries)
         if (existsSync(entry.original) && !(await sameFile(entry.original, entry.stored))) taken.push(entry.original)
@@ -218,8 +241,13 @@ export class ChoreTrash {
           `Not undone: ${taken.join(', ')} ${taken.length > 1 ? 'exist' : 'exists'} again with different contents. Move or rename ${taken.length > 1 ? 'them' : 'it'} first.`,
         )
       for (const entry of entries)
-        if (existsSync(entry.original)) await rm(entry.stored, { force: true })
-        else await move(entry.stored, entry.original)
+        if (existsSync(entry.original)) {
+          // The same file is back already. What is in the computer's trash is the person's to remove.
+          if (!entry.system) await rm(entry.stored, { force: true })
+        } else {
+          await move(entry.stored, entry.original)
+          if (entry.system) await this.system?.taken(entry.stored)
+        }
     } else
       for (const entry of entries)
         try {
@@ -276,7 +304,7 @@ export class ChoreTrash {
         path: first.original,
         count: more.length + 1,
         at: step.at,
-        goesAt: days ? step.at + days * DAY : null,
+        goesAt: days && ![first, ...more].some((entry) => entry.system) ? step.at + days * DAY : null,
       })
     }
     return found
@@ -294,7 +322,10 @@ export class ChoreTrash {
     return { state: 'restored', path: entries[0]!.original }
   }
 
-  /** Removes trash older than `days` and the records of its steps. */
+  /**
+   * Removes Ramu's own trash older than `days` and the records of its steps. A step in the computer's trash keeps its
+   * record for as long as its files are there: only the person empties that one.
+   */
   async sweep(now = Date.now(), days = this.keepDays()): Promise<void> {
     if (!days) return
     const cutoff = now - days * DAY
@@ -302,7 +333,17 @@ export class ChoreTrash {
       .prepare(`SELECT key, value FROM app_state WHERE key LIKE '${STEP_KEY}%' AND json_extract(value, '$.at') < ?`)
       .all(cutoff) as { key: string; value: string }[]
     for (const row of old) {
-      await rm((JSON.parse(row.value) as StepRecord).dir, { recursive: true, force: true })
+      const step = JSON.parse(row.value) as StepRecord
+      const waits =
+        !step.undone &&
+        (await this.entries(step).catch(() => [])).some(
+          ({ stored, system }) => system && (existsSync(stored) || isLink(stored) || driveAway(stored)),
+        )
+      if (waits) {
+        await rm(join(step.dir, 'items'), { recursive: true, force: true })
+        continue
+      }
+      await rm(step.dir, { recursive: true, force: true })
       this.db.prepare('DELETE FROM app_state WHERE key = ?').run(row.key)
     }
     // Only empty folders go without a record: one holding files may be another copy's trash in a shared folder.
@@ -363,7 +404,7 @@ export function registerChoreTools(server: McpServer, trash: ChoreTrash, host: C
   server.registerTool(
     'files_trash',
     {
-      description: `Delete files or folders by moving them to Ramu's trash (~/Ramu/.trash, kept for the days the person chose, 30 by default), where the person can undo it. Use this instead of rm whenever you delete something the person may want back. More than ${ASK_ABOVE} files at once ask the person first outside Full access; if they decline, do not retry. Returns the step id that files_undo takes.`,
+      description: `Delete files or folders by moving them to this computer's trash (Trash in Finder, or the desktop's on Linux), or to Ramu's own (~/Ramu/.trash, kept for the days the person chose, 30 by default) where it has none, so the person can undo it. Never empty the computer's trash. Use this instead of rm whenever you delete something the person may want back. More than ${ASK_ABOVE} files at once ask the person first outside Full access; if they decline, do not retry. Returns the step id that files_undo takes.`,
       inputSchema: { paths: PATHS, why: WHY },
     },
     ({ paths, why }, extra) =>
@@ -391,7 +432,7 @@ export function registerChoreTools(server: McpServer, trash: ChoreTrash, host: C
     'files_undo',
     {
       description:
-        'Undo a files_trash or files_backup step when the person asks: trashed files move back, backed-up files are copied over the current ones. Refuses when a trashed file’s place is taken again by something different.',
+        'Undo a files_trash or files_backup step when the person asks: trashed files move back, backed-up files are copied over the current ones. Refuses, changing nothing, when a trashed file is no longer in the trash or its place is taken again by something different.',
       inputSchema: { step: z.string().uuid() },
     },
     ({ step }) =>

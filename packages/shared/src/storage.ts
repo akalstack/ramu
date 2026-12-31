@@ -255,7 +255,7 @@ export const LEFTOVER = 'leftover:'
 export const isLeftoverItem = (item: Pick<StorageItem, 'id'>): boolean => item.id.startsWith(LEFTOVER)
 
 /**
- * A folder in the Ramu folder that no project is linked to. It goes to Ramu's trash, so it can be restored and frees
+ * A folder in the Ramu folder that no project is linked to. It goes to the trash, so it can be restored and frees
  * nothing yet. Listed as trash for apps from before it was shown; its id holds its path.
  */
 export const UNLINKED = 'unlinked:'
@@ -463,7 +463,7 @@ export interface StorageFreeResult {
   freedBytes: number
   /** Some of it shares files with others, so the disk may have less more room than `freedBytes`. */
   upTo?: boolean
-  /** Leftover project folders moved to Ramu's trash, which frees nothing yet. */
+  /** Leftover project folders moved to the trash, which frees nothing yet. */
   trashed?: number
   removed: { id: string; label: string; bytes: number; undo: StorageUndo; keptAt?: string }[]
   skipped: { id: string; label: string; reason: string }[]
@@ -487,9 +487,9 @@ export function freedSummary(
       ? [say('Freed {0}', { 0: sizeText(result.freedBytes, result.upTo, say) })]
       : []),
     ...(moved === 1
-      ? [say('Moved 1 folder to Ramu’s trash')]
+      ? [say('Moved 1 folder to the trash')]
       : moved
-        ? [say('Moved {0} folders to Ramu’s trash', { 0: moved })]
+        ? [say('Moved {0} folders to the trash', { 0: moved })]
         : []),
   ].join(' · ')
   if (!result.skipped.length) return freed

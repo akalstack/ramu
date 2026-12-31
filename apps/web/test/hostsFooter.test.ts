@@ -11,6 +11,12 @@ const state = vi.hoisted(() => ({
   logins: [] as { name: string; readings: UsageReading[] }[],
   devices: [] as Partial<NetworkDevice>[],
 }))
+vi.mock('../src/workspace/hostWork', () => ({
+  useHostWork: (computers: { id: string; running?: number }[]) => (id: string) => ({
+    working: computers.find((computer) => computer.id === id)?.running ?? 0,
+    waiting: 0,
+  }),
+}))
 vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, unknown> = {}) =>
     text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
@@ -55,6 +61,7 @@ vi.mock('../src/workspace/computers', () => ({
   StatusDot: () => null,
   activityText: (computer: Computer) => (computer.running ? `${computer.running} running` : ''),
   statusText: (status: string) => status,
+  needsYouText: (count: number) => (count ? `${count} need you` : ''),
   connectingNow: ({ status, again }: Computer) => status === 'connecting' && !again,
   hostRoute: () => '',
 }))
@@ -125,7 +132,7 @@ it('lists each host with its state, leaving plan usage to Usage and limits', () 
 it('says what waits on the person first, in the need colour', () => {
   state.computers = [{ ...computer('local', 'MacBook', 'connected', 3), needsInput: 2 }]
   const html = render()
-  expect(html).toMatch(/text-need">2 waiting<\/span> · 3 running/)
+  expect(html).toMatch(/text-need">2 need you<\/span> · 3 running/)
   expect(html).toContain('this host')
 })
 

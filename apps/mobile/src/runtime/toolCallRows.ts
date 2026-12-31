@@ -64,12 +64,17 @@ function split(item: TranscriptItem): { shown?: TranscriptItem; gone?: Transcrip
   }
 }
 
+const list = (row: TranscriptItem): TranscriptItem => (row.kind === 'tools' ? { ...row, listed: true } : row)
+/** Steps as rows of an opened line. */
+const listed = (rows: TranscriptItem[]) => groupTools(rows).map(list)
+
 /**
  * The rows `display` draws, from the folded turns. With tool calls hidden the agent's work goes from the conversation:
  * tool calls, however they ended, and sub-agents but those that failed. The turn keeps the line at its top, once
  * ("Working for 12s", then "Worked for 22s"), which holds that work with the notes around it, in the order they came
  * (see `hiddenTurnSteps`), opened by a tap. What of the conversation a summary folded otherwise (a reply a steer
- * overtook, an answered question) follows where its line was.
+ * overtook, an answered question) follows where its line was. Opened, what the agent did after a message sent into the
+ * turn stands under that message, so the end of the chat is where the turn is at.
  */
 export function conversationRows(
   items: readonly TranscriptItem[],
@@ -85,11 +90,26 @@ export function conversationRows(
     (places ??= new Map(source.map((row, index) => [row.id, index]))).get(item.id) ?? Infinity
   /** The steps in the order they came: a failed call stood apart from the rows folded around it. */
   const inOrder = (rows: TranscriptItem[]) =>
-    groupTools(
+    listed(
       rows
         .flatMap((row): TranscriptItem[] => (row.kind === 'tools' ? row.entries : [row]))
         .sort((a, b) => placeOf(a) - placeOf(b) || 0),
     )
+  /** The rows from a message sent into the turn on, their steps in order; what has no place of its own keeps the one it has. */
+  const inPlace = (rows: TranscriptItem[]) => {
+    let last = -1
+    return listed(
+      rows
+        .flatMap((row): TranscriptItem[] => (row.kind === 'tools' ? row.entries : [row]))
+        .map((row) => {
+          const place = placeOf(row)
+          if (place !== Infinity) last = Math.max(last, place)
+          return { row, place: place === Infinity ? last : place }
+        })
+        .sort((a, b) => a.place - b.place)
+        .map(({ row }) => row),
+    )
+  }
   // Each message that is not steered into a running turn starts the next turn.
   const turns: TranscriptItem[][] = []
   for (const item of items) {
@@ -104,8 +124,10 @@ export function conversationRows(
     if (drawn?.open === open && drawn.turn.length === turn.length && turn.every((row, at) => row === drawn.turn[at]))
       return drawn.rows
     const draw = (rows: TranscriptItem[]) => {
-      drawnTurns.set(turn[0]!, { turn, open, rows })
-      return rows
+      const message = under.size ? rows.findIndex((row, at) => at > 0 && row.kind === 'user' && row.steered) : -1
+      const placed = message < 0 ? rows : [...rows.slice(0, message), ...inPlace(rows.slice(message))]
+      drawnTurns.set(turn[0]!, { turn, open, rows: placed })
+      return placed
     }
     const from = summaries.find((item) => item.live)?.live?.from
     const liveAt = from === undefined ? -1 : turn.findIndex((item) => item.id === from)
@@ -117,16 +139,22 @@ export function conversationRows(
       { ...STEPS, hidden: (item) => !!split(item).gone },
       { items: live, older: (item) => older.has(item), open },
     )
-    const held = line ? [...steps].map((item) => split(item).gone ?? item) : []
+    const all = turn.flatMap(leaves)
+    const message = open ? all.findIndex((item, at) => at > 0 && item.kind === 'user' && item.steered) : -1
+    const under = new Set(message < 0 ? [] : all.slice(message).filter((item) => steps.has(item)))
+    const held = line ? [...steps].filter((item) => !under.has(item)).map((item) => split(item).gone ?? item) : []
     // What the turn's own summary folded is in order already.
-    const items = line && held.every((item) => line.items.includes(item)) ? held : inOrder(held)
+    const items = line && held.every((item) => line.items.includes(item)) ? held.map(list) : inOrder(held)
     const beside = (row: TranscriptItem) => {
+      if (under.has(row)) return [row]
       const { shown } = split(row)
       return shown && (shown !== row || !steps.has(row)) ? [shown] : []
     }
     const rows = (part: readonly TranscriptItem[]) =>
       part.flatMap((item) => [
-        ...(item === line && !(line.bare && !items.length) ? [{ ...line, items }] : []),
+        ...(item === line && !(line.bare && !items.length && !under.size)
+          ? [{ ...line, items, ...(under.size ? { under: true as const } : {}) }]
+          : []),
         ...leaves(item).flatMap(beside),
       ])
     if (liveAt < 0) return draw(rows(turn))

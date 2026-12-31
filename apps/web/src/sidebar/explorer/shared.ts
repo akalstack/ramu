@@ -34,4 +34,5 @@ export function sharedForHost(host: string): TreeShared {
 export type TreeAction =
   | { type: 'create'; parent: string; kind: 'file' | 'dir' }
   | { type: 'rename'; entry: DirEntry }
-  | { type: 'delete'; entries: DirEntry[] }
+  /** `permanent` once the host has said it has no trash for them. */
+  | { type: 'delete'; entries: DirEntry[]; permanent?: boolean }

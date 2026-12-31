@@ -26,7 +26,7 @@ import * as helperPresentation from '../../../packages/shared/src/chat/helperPre
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as threadDone from '../../../packages/shared/src/chat/threadDone.ts'
-import * as shownButtons from '../../../packages/shared/src/chat/shownButtons.ts'
+import * as shownSteps from '../../../packages/shared/src/chat/shownSteps.ts'
 import * as turnHeadline from '../../../packages/shared/src/chat/turnHeadline.ts'
 import * as turnPauses from '../../../packages/shared/src/chat/turnPauses.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
@@ -317,7 +317,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
-    '@ramu/shared/chat/shownButtons': shownButtons,
+    '@ramu/shared/chat/shownSteps': shownSteps,
     '@ramu/shared/chat/turnHeadline': turnHeadline,
     '@ramu/shared/chat/turnPauses': turnPauses,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
@@ -539,7 +539,15 @@ function load(file, os, given = {}, globals = {}) {
           ToolLogSheet: 'ToolLogSheet',
           toolLogParts: ({ failed }) => [{ type: 'LogPart', props: { failed } }],
         }
-      if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
+      if (
+        [
+          '@ramu/shared/workGroups',
+          '@ramu/shared/chat/threadBoard',
+          '@ramu/shared/resources',
+          '@ramu/shared/providers/presetOrder',
+        ].includes(id)
+      )
+        return sharedModule(id.slice('@ramu/shared/'.length))
       // A chat row's preview line as the app builds it; the text it previews is taken as already plain.
       if (id === '@ramu/shared/chat/lastMessagePreview')
         return load(
@@ -7614,6 +7622,7 @@ function chatView() {
         return states[at]
       },
       useEffect() {},
+      useLayoutEffect() {},
       useMemo: (make) => make(),
       useCallback: (callback) => callback,
       useSyncExternalStore: (_subscribe, read) => read(),
@@ -8200,6 +8209,7 @@ test('mobile resolved approval rows expand on tap, copy the full target, and ren
       useMemo: (fn) => fn(),
       useRef: (initial) => ({ current: initial }),
       useEffect() {},
+      useLayoutEffect() {},
       useSyncExternalStore: (_subscribe, read) => read(),
       useContext: (ctx) => {
         if (ctx === undefined) return undefined
@@ -9334,7 +9344,7 @@ for (const os of ['ios', 'android']) {
       '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value, delay) => (delay === 0 ? value : null) },
       '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os, {
         '../workspaceDefaults': workspaceDefaults,
-        '../i18n': { ordinal: (position) => ({ ordinal: position }) },
+        './threadStatus': status,
       }),
       '@ramu/shared/tokens': load('../../../packages/shared/src/tokens.ts', os),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
@@ -9473,14 +9483,16 @@ for (const os of ['ios', 'android']) {
     assert.equal(clocks(queued())[0].props.tone, 'text2')
     host = 'online'
     // A turn just sent reads as work; one that has waited for room a while says so.
-    const waits = (since) =>
-      nodes(
+    const waits = (since) => {
+      const row = nodes(
         ChatRow({
           chat: { ...chat, inputSummary: undefined, hold: { kind: 'room', host: 'mac', next: true, since } },
         }),
-      ).find((node) => node.type === 'StatusGlyph').props.status
-    assert.equal(waits(Date.now()), 'running')
-    assert.equal(waits(Date.now() - 60_000), 'idle')
+      )
+      return [row.some((node) => node.type === 'StatusGlyph'), row.some((node) => node.type === 'Clock')]
+    }
+    assert.deepEqual(waits(Date.now()), [true, false])
+    assert.deepEqual(waits(Date.now() - 60_000), [false, true])
     host = 'offline'
     tree = ChatRow({ chat })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Offline · last-known activity/)
@@ -9745,8 +9757,8 @@ for (const os of ['ios', 'android']) {
     assert.ok(!nodes(tree).some((node) => node.type === 'SummaryLine'))
     assert.ok(says('Approval'))
     threads = []
-    // Waiting on threads it started, the row says it with the waiting mark alone, as the desktop does: VoiceOver reads
-    // the words that name them, and the row opens the thread. One that needs the person or failed says it in words.
+    // Waiting on threads it started, the row names them in grey under a clock, as the desktop does. One that needs the
+    // person or failed says it in its colour.
     const waiting = {
       ...placed,
       inputSummary: undefined,
@@ -9754,16 +9766,19 @@ for (const os of ['ios', 'android']) {
       lastMessagePreview: { by: 'agent', text: 'Started two threads.' },
     }
     const waitWords = (text) => nodes(tree).find((node) => node.type === 'T' && node.props.children === text)
-    const glyph = () => nodes(tree).find((node) => node.type === 'StatusGlyph')?.props
+    const stateMarks = () =>
+      nodes(tree)
+        .map((node) => node.type)
+        .filter((type) => type === 'StatusGlyph' || type === 'Clock')
     tree = ChatRow({
       chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Plugins index', state: 'working' }] },
       inChats: true,
     })
-    assert.equal(waitWords('Waiting on Plugins index'), undefined)
+    assert.equal(waitWords('Waiting on Plugins index').props.tone, 'text2')
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on Plugins index/)
     assert.ok(!says('Started two threads.') && !says('Waiting on another thread'))
-    // The working mark, as on the desktop: three dots only ever mean a menu.
-    assert.deepEqual([glyph().status, glyph().held], ['running', false])
+    // Never the mark of work, nor three dots, which only ever mean a menu.
+    assert.deepEqual(stateMarks(), ['Clock'])
     tree = ChatRow({
       chat: {
         ...waiting,
@@ -9774,7 +9789,7 @@ for (const os of ['ios', 'android']) {
       },
       inChats: true,
     })
-    assert.equal(waitWords('2 threads working'), undefined)
+    assert.equal(waitWords('2 threads working').props.tone, 'text2')
     assert.match(find(tree, 'Row').props.accessibilityLabel, /2 threads working/)
     // Every thread it waited on ended without reporting yet: the row no longer says it waits.
     tree = ChatRow({
@@ -9807,10 +9822,10 @@ for (const os of ['ios', 'android']) {
     )
     tree = ChatRow({ chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Tests', state: 'failed' }] } })
     assert.equal(waitWords('Tests failed')?.props.tone, 'bad')
-    assert.equal(glyph().status, 'failed')
-    // A host that sends no list still says it with the mark, and VoiceOver reads the plain words.
+    assert.equal(nodes(tree).find((node) => node.type === 'StatusGlyph').props.status, 'failed')
+    // A host that sends no list still says what it waits on, only without a name.
     tree = ChatRow({ chat: waiting, inChats: true })
-    assert.ok(!says('Waiting on another thread'))
+    assert.equal(waitWords('Waiting on another thread').props.tone, 'text2')
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on another thread/)
   })
 }
@@ -10226,13 +10241,22 @@ test('the phone’s line at the end of a running chat says what the desktop’s 
   assert.equal(line({ ...running, status: 'idle' }, true, { sending: true }), 'Sending…')
   // The host has the message and has not reported the turn yet.
   assert.equal(line({ ...running, status: 'idle' }, true, { starting: true }), undefined)
-  const hidden = { ...goal, call: { words: 'Run tests', icon: 'terminal' } }
+  const hidden = {
+    ...goal,
+    call: { id: 'c', words: 'Run tests', icon: 'terminal' },
+    items: [{ kind: 'thinking', id: 't' }],
+  }
   assert.equal(line(hidden, true, { callShown: true }), 'Run tests')
   assert.equal(line(hidden, false, { callShown: true }), 'Run tests · 2h 05m')
   // With the steps open their rows name the call and the thought.
-  const open = { callShown: true, steps: { open: true, toggle() {} } }
+  const onPage = { has: (id) => id === 'c' || id === 'thinking:t', subscribe: () => () => {} }
+  const open = { callShown: true, shownSteps: onPage, steps: { open: true, toggle() {} } }
   assert.equal(line({ ...hidden, thinking: true }, true, open), undefined)
   assert.equal(line({ ...hidden, thinking: true }, false, open), 'Working on goal for 2h 05m')
+  // A row that is not on the page leaves the words here, and so does one above a message sent since.
+  assert.equal(line({ ...hidden, call: { ...hidden.call, id: 'later' } }, true, open), 'Run tests')
+  assert.equal(line({ ...hidden, messageLast: true }, true, open), 'Run tests')
+  assert.equal(line({ ...goal, messageLast: true }, true, open), 'Working on goal')
   const screen = { ...running, hold: { kind: 'screen', position: 1 } }
   assert.match(line(screen, false), /screen/i)
   const commands = [
@@ -15882,6 +15906,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
         currentStep: () => null,
         isTurnThinking: () => false,
         latestCall: () => null,
+        messageLast: () => false,
         turnSteps: () => [],
         turnStartedAt: () => null,
       },
@@ -20294,6 +20319,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
     '../runtime/pullRequestList': list,
     '@ramu/shared/shownWrites': writes.shared,
     '../runtime/shownWrites': writes.runtime,
+    '../runtime/readRows': { useReadRows: () => [], listsWithReads: (lists) => lists },
     '@ramu/shared/pullRequestPages': sharedModule('pullRequestPages'),
     '../runtime/pullRequestPages': {
       usePullRequestPages: (lists) => ({ repositories: lists, loading: false, error: null, loadMore: async () => {} }),
@@ -20482,6 +20508,7 @@ async function pullRequestScreen(given = {}) {
       react: hooks.react,
       '@ramu/shared/shownWrites': writes.shared,
       '../../../runtime/shownWrites': writes.runtime,
+      '../../../runtime/readRows': { readRows: { add: () => {} } },
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
@@ -21427,7 +21454,7 @@ test('a split button rests as a primary Button while its menu half still opens t
   assert.equal(menu, 1)
 })
 
-test("a running command's row is its button alone, and its opened block offers Run in background", () => {
+test("a running command's row offers Run in background beside its own button, at the right edge", () => {
   const view = chatView()
   const running = {
     kind: 'tool',
@@ -21448,11 +21475,12 @@ test("a running command's row is its button alone, and its opened block offers R
   const layout = (item) => JSON.stringify(find(view.block(item), 'Pressable').props.style)
   assert.equal(layout(running), layout({ ...running, status: 'completed' }))
   assert.equal(layout(running), layout({ ...running, status: 'failed' }))
-  // Closed, nothing sits beside the title, so its chevron stays in the column every row's is in.
-  assert.equal(tag(), undefined)
-  row().props.onPress()
   assert.equal(tag().props.busyLabel, 'Moving to background…')
   assert.equal(typeof tag().props.onPress, 'function')
+  // The chevron keeps the last column, and the button goes once the command is done.
+  const placed = nodes(view.block(running)).map((node) => node.type?.name ?? node.type)
+  assert.ok(placed.indexOf('QuietLink') < placed.lastIndexOf('Disclosure'))
+  assert.ok(!nodes(view.block({ ...running, status: 'completed' })).some((node) => node.type?.name === 'QuietLink'))
   // Never inside the row's own button.
   assert.equal(
     nodes(row()).some((node) => node.type?.name === 'QuietLink'),
@@ -22271,6 +22299,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
     './ui': new Proxy({}, { get: (_, key) => String(key) }),
     './StateNotice': { StateNotice: 'StateNotice' },
     './Composer': { ModelChip: 'ModelChip' },
+    './LimitLogins': { LoginSheet: 'LoginSheet', useOtherLogins: () => logins },
     './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
     './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
     './LimitMoves': {
@@ -22312,6 +22341,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
       }),
     },
   })
+  let logins = null
   let follows = null
   // The strip holds the limit and the sheet draws it, so both see the same ticks.
   const render = () => {
@@ -22342,6 +22372,24 @@ test('a chat at its limit moves in one press, with the held threads that are tic
   assert.equal(picked.length, 1)
   follows({ provider: 'claude-code', model: 'opus', effort: 'low' })
   assert.equal(moved.length, 2, 'a change of effort alone moves nothing')
+  await new Promise((resolve) => setTimeout(resolve))
+
+  // The line's own button: the place with room as before, with an arrow only where there are other logins.
+  const move = () => outer.render(() => useLimit(chat, () => {})).move
+  const retry = { label: 'Try anyway', primary: false, disabled: false, onPress: () => {} }
+  assert.equal(move().lineAction(retry).label, 'Switch to GPT')
+  assert.equal(move().lineAction(retry).more, undefined)
+  logins = { list: [{ id: 'work', state: 'room', line: '42% weekly left' }] }
+  hooks = outer
+  assert.equal(move().lineAction(retry).more.label, 'Choose another login')
+  assert.equal(move().lineAction({ ...retry, label: 'Resume', primary: true }).label, 'Resume')
+  move().lineAction(retry).more.onPress()
+  assert.equal(move().choosing, true, 'the arrow opens the menu and moves nothing')
+  assert.equal(moved.length, 2)
+  move().pick('work')
+  assert.deepEqual([...last()], ['chat', 'worked'], 'the ticked threads go along')
+  assert.equal(moved.at(-1)[0].choice.accountId, 'work')
+  assert.equal(moved.at(-1)[0].choice.model, 'opus')
   outer.dispose()
   inner.dispose()
 })
@@ -22692,30 +22740,35 @@ test('with tool calls hidden, the phone’s status line carries Run in backgroun
     '../runtime/threadActivity': { mobileThreadActivity: () => ({ helpers: [] }) },
     '../runtime/useMoveCommand': { useMoveCommand: () => (id) => moved.push(id) },
     './Motion': { Shimmer: 'Shimmer' },
-    '@ramu/shared/chat/threadStatus': { queuedCall: (hold, id) => (hold?.call === id ? {} : null) },
   })
-  const bash = (id, status) => ({ kind: 'tool', id, status, source: { name: 'Bash' } })
-  const line = (items, extra, props) =>
-    nodes(
-      hooks.render(() =>
-        WorkingLine({
-          chat: { computerId: 'a', status: 'running', activityLabel: 'Working', items, ...extra },
-          inline: true,
-          callShown: true,
-          ...props,
-        }),
-      ),
-    ).find((node) => node.type?.name === 'QuietLink')
-  line([bash('done', 'completed'), bash('now', 'in_progress')]).props.onPress()
+  const line = (call, extra, props) => {
+    const tree = hooks.render(() =>
+      WorkingLine({
+        chat: { computerId: 'a', status: 'running', activityLabel: 'Working', items: [], call, ...extra },
+        inline: true,
+        callShown: true,
+        ...props,
+      }),
+    )
+    return {
+      words: find(tree, 'Shimmer')?.props.children,
+      button: nodes(tree).find((node) => node.type?.name === 'QuietLink'),
+    }
+  }
+  const now = { id: 'now', words: 'Run tests', icon: 'terminal', movable: true }
+  line(now).button.props.onPress()
   assert.deepEqual(moved, ['now'])
-  assert.equal(line([bash('done', 'completed')]), undefined)
-  // A command still waiting for room has nothing to move yet.
-  assert.equal(line([bash('now', 'in_progress')], { hold: { kind: 'room', call: 'now' } }), undefined)
-  // Its opened row carries the button while the steps are open; with them closed the line has it again.
-  const rowButtons = { has: (id) => id === 'now', subscribe: () => () => {} }
+  assert.equal(line({ ...now, movable: false }).button, undefined)
+  // The row carries words and button together while the steps are open; otherwise the line has both.
+  const shownSteps = { has: (id) => id === 'now', subscribe: () => () => {} }
   const steps = (open) => ({ open, toggle() {} })
-  const now = [bash('now', 'in_progress')]
-  assert.equal(line(now, {}, { rowButtons, steps: steps(true) }), undefined)
-  assert.ok(line(now, {}, { rowButtons, steps: steps(false) }))
-  assert.ok(line(now, {}, { rowButtons: { ...rowButtons, has: () => false }, steps: steps(true) }))
+  const both = ({ words, button }) => [!!words?.startsWith('Run tests'), !!button]
+  assert.deepEqual(both(line(now, {}, { shownSteps, steps: steps(true) })), [false, false])
+  assert.deepEqual(both(line(now, {}, { shownSteps, steps: steps(false) })), [true, true])
+  assert.deepEqual(both(line(now, {}, { shownSteps: { ...shownSteps, has: () => false }, steps: steps(true) })), [
+    true,
+    true,
+  ])
+  assert.deepEqual(both(line(now, { messageLast: true }, { shownSteps, steps: steps(true) })), [true, true])
+  assert.deepEqual(both(line(now, { compacting: true })), [false, false])
 })

@@ -53,6 +53,7 @@ import { Button } from '@/components/desktop-button'
 import type { PullRequestAction, PullRequestFeedbackKind, ViewDescriptor } from '@ramu/shared/types'
 import {
   FORGE_NAMES,
+  HELD_ELSEWHERE,
   outsideCloneUrl,
   outsidePlace,
   outsideRepository,
@@ -89,9 +90,11 @@ import { pullRequestNextStep, pullRequestStatusOf, type PullRequestNextStep } fr
 import { StateBadge } from './PullRequestIcon'
 import { CommentAvatar } from './CommentAvatar'
 import { MergeBlock, useMergeForm } from './PullRequestMerge'
+import { overviewRow } from './overviewRow'
 import { offeredByMergeWait } from '@ramu/shared/mergeWait'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from './PullRequestMergeWait'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
+import { isOlderServiceError } from '../lib/errors'
 import { openPullRequestThread } from './pullRequestThreads'
 import { showPullRequest } from './PullRequestsPage'
 import { ReviewThread } from './ReviewThread'
@@ -172,6 +175,7 @@ export function PullRequestView({
   // A repository no project holds is read and acted on through the service; work in a thread needs it cloned first.
   const outside = outsideRepository(view.repoId)
   const elsewhere = outsidePlace(view.repoId)
+  const heldBy = outside ? overviewRow(host.id, view.url)?.repository.heldBy : undefined
   const addProject = useAddProject(host.id)
 
   const read = usePullRequestRead(host.id, taskId, view.repoId, view.url)
@@ -375,13 +379,30 @@ export function PullRequestView({
     )
 
   /**
-   * Hands the failing checks or the open review threads to the thread working on this pull request, as one round.
-   * Without one, a thread on the pull request's branch is opened first, so the same step works on every host.
+   * Hands the failing checks or the open review threads to the thread working on this pull request, as one round. The
+   * host picks it by the pull request, whatever that thread's checkout has on now, and starts one on its branch when
+   * there is none.
    */
   const sendFeedbackToAgent = (threadTaskId: string | null, kind: PullRequestFeedbackKind = 'reviews') =>
     run(
       kind,
       async () => {
+        try {
+          const { taskId: working } = await invoke(
+            kind === 'checks' ? 'forge.fixChecks' : 'forge.addressReviews',
+            taskId,
+            view.repoId,
+            view.url,
+            initialSettings,
+          )
+          if (!working) return
+          await ws.refresh().catch(() => {})
+          ws.openTask(working)
+          return
+        } catch (error) {
+          if (!isOlderServiceError(error)) throw error
+        }
+        // An older host only knows the pull request of a thread's own branch.
         threadTaskId ??= await openPullRequestThread(ws, invoke, {
           taskId,
           repoId: view.repoId,
@@ -415,6 +436,8 @@ export function PullRequestView({
     url: view.url,
     service,
     offer: mergeOffer,
+    checks: pr?.checks,
+    waitSaidAbove: true,
     holds: held.holds,
     threadTaskId: thread?.taskId ?? null,
     enabled: !!pr && pr.state === 'open' && !pr.draft && mergeOffer !== 'none',
@@ -624,7 +647,7 @@ export function PullRequestView({
         />
 
         {/* A repository in no project is worked on once it is cloned as one. */}
-        {outside && (
+        {outside && !heldBy && (
           <div className="flex flex-wrap items-center gap-1.5">
             {onConnected && (
               <ExistingCheckout
@@ -698,11 +721,15 @@ export function PullRequestView({
             {outside && open && (
               <PullRequestNotice
                 icon={<Info size={14} />}
-                title={t('Not in a repository on this host')}
-                detail={t(
-                  '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.',
-                  { '0': outside },
-                )}
+                title={heldBy ? t('Shown through another account') : t('Not in a repository on this host')}
+                detail={
+                  heldBy
+                    ? t(HELD_ELSEWHERE, { '0': outside, '1': heldBy })
+                    : t(
+                        '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.',
+                        { '0': outside },
+                      )
+                }
                 wrap
               />
             )}
@@ -783,6 +810,7 @@ export function PullRequestView({
             <PullRequestReadiness
               pr={current}
               openThreads={openThreads.length}
+              reviewOptional={!!mergeForm.missing?.optional}
               step={step}
               busy={!!busy}
               resolving={busy === 'update-branch' && conflicts ? 'merging' : resolving}
@@ -1043,7 +1071,7 @@ function BranchName({ name, whole = false }: { name: string; whole?: boolean }) 
       }}
     >
       <span className="min-w-0 truncate">{name}</span>
-      {copied && <Check size={10} className="flex-none text-ok" aria-hidden="true" />}
+      {copied && <Check size={12} className="ml-0.5 flex-none text-ok" aria-hidden="true" />}
     </Button>
   )
 }

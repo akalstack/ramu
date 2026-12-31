@@ -581,7 +581,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'choice',
           path: 'trashDays',
           title: 'Empty Ramu’s trash after',
-          help: 'Removes files in Ramu’s trash for good. Can’t be undone.',
+          help: 'Only Ramu’s own trash, where backups and files from disks without a trash go. Can’t be undone.',
           words: 'cleanup trash bin retention undo days',
           options: choice([7, 30, 90, 0], days),
         },

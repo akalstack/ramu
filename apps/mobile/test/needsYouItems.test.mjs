@@ -182,3 +182,37 @@ test('a host the Ramu account signed out waits on the person, once per host', ()
     [['mac', 'other', 'account-ended']],
   )
 })
+
+test('signed-out apps and waiting devices are rows of their own on the phone, counted as on the desktop', () => {
+  const model = needsYouModel({
+    host: null,
+    chats: [],
+    computers: [{ id: 'mac' }],
+    online: () => true,
+    work: () => ({
+      learning: null,
+      resources: {
+        memory: null,
+        low: null,
+        signIns: [
+          { kind: 'chat-app', id: 'c1', app: 'whatsapp' },
+          { kind: 'chat-app', id: 'c2', app: 'slack' },
+        ],
+        pairAsks: [{ id: 'r1', name: 'Demo phone' }],
+      },
+    }),
+    failureSeen: () => false,
+    now: NOW,
+  })
+  assert.equal(model.needsYou, 3)
+  const items = triageItems({ model, notices: {}, host: null, held: [], stranded: [] })
+  assert.equal(new Set(items.map((item) => item.id)).size, 3)
+  assert.deepEqual(
+    items.map((item) => [item.place, item.row.kind]),
+    [
+      ['other', 'pair-ask'],
+      ['other', 'sign-in'],
+      ['other', 'sign-in'],
+    ],
+  )
+})

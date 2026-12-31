@@ -133,7 +133,7 @@ function tools(taskId = 'project', access = 'full') {
     agents,
     ws,
     { withAnswers: (pr: unknown) => pr, link, linksOf: () => [] } as unknown as PullRequestIndex,
-    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), watchCreated },
+    { heldBy: () => null, endFor: vi.fn(), watch: vi.fn(), watchCreated },
     {
       draft: async () => ({ title: '', body: '', base: 'main', branch: 'fix', issue: null }) as never,
       create,

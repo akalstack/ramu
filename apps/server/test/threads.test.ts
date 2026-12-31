@@ -28,6 +28,7 @@ import type { SubagentMode } from '@ramu/shared/subagents'
 import type { AgentService } from '../src/agent'
 import {
   ThreadService,
+  type ThreadRename,
   briefOf,
   briefProblem,
   GIVEN_GOAL,
@@ -789,6 +790,63 @@ describe('waiting for room', () => {
     })
     expect(ws.getTask(second).doneAt).toBeTruthy()
     admission.stop()
+  })
+  it('renames a thread or project the person names, tells the conversation once, and can be undone', async () => {
+    const renames: ThreadRename[] = []
+    service.threadRenamed = (_id, renamed) => renames.push(renamed)
+    const { task: own } = await callerIn(api)
+    const helper = await ws.createTask({ projectId: api.id, title: 'Helper', mode: 'current' })
+    ws.setGeneratedTitle(helper.id, 'Automatic name')
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Shop', mode: 'current' })
+    markInAppChat(db, chat.id, 'Shop')
+    const rename = (threadId: string | undefined, title: string) =>
+      tools('caller').call('thread_update', { ...(threadId ? { threadId } : {}), title })
+
+    expect(await rename(undefined, 'Due dates')).toMatchObject({ changed: ['title'], title: 'Due dates' })
+    expect(ws.getTask(own.id).title).toBe('Due dates')
+    expect(await rename(helper.id, 'Checkout tests')).toMatchObject({ changed: ['title'] })
+    expect(await rename('Shop', 'Shop launch')).toMatchObject({ threadId: chat.id, title: 'Shop launch' })
+    // The same name again changes nothing and says nothing.
+    expect(await rename(helper.id, 'Checkout tests')).toMatchObject({ changed: [] })
+    expect(renames.map(({ of, before, name, source }) => [of, before, name, source])).toEqual([
+      ['thread', 'Plan the dueDate field', 'Due dates', expect.any(String)],
+      ['thread', 'Automatic name', 'Checkout tests', 'ai'],
+      ['project', 'Shop', 'Shop launch', expect.any(String)],
+    ])
+
+    // A chosen name: automatic naming leaves it alone until Undo makes the old, automatic one current again.
+    expect(ws.setGeneratedTitle(helper.id, 'Newer automatic name').title).toBe('Checkout tests')
+    expect(() => ws.undoRename(helper.id, 'Automatic name', 'ai', 'Another name')).toThrow('renamed again')
+    expect(ws.undoRename(helper.id, 'Automatic name', 'ai', 'Checkout tests').title).toBe('Automatic name')
+    expect(ws.titleSource(helper.id)).toBe('ai')
+    expect(ws.setGeneratedTitle(helper.id, 'Newer automatic name').title).toBe('Newer automatic name')
+  })
+  it('asks which thread is meant when several share the name, and renames none', async () => {
+    await callerIn(api)
+    const twins = [
+      await ws.createTask({ projectId: api.id, title: 'Twin', mode: 'current' }),
+      await ws.createTask({ projectId: web.id, title: 'Twin', mode: 'current' }),
+    ]
+    await expect(tools('caller').call('thread_update', { threadId: 'twin', title: 'One' })).rejects.toThrow(
+      /2 threads here are named "twin".*Ask the person/,
+    )
+    expect(twins.map(({ id }) => ws.getTask(id).title)).toEqual(['Twin', 'Twin'])
+  })
+  it('lets a thread another one started rename a thread elsewhere only when the person asks it', async () => {
+    const { task: own } = await callerIn(api)
+    const starter = await ws.createTask({ projectId: web.id, title: 'Starter', mode: 'current' })
+    db.prepare(
+      'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run('link', 'group', starter.id, null, own.id, 1, Date.now())
+    const other = await ws.createTask({ projectId: web.id, title: 'Elsewhere', mode: 'current' })
+    const rename = (more = {}) =>
+      tools('caller').call('thread_update', { threadId: other.id, title: 'Renamed', ...more })
+    personTurn = null
+    await expect(rename()).rejects.toThrow('may rename only itself')
+    personTurn = { seq: 1, first: false }
+    await expect(rename({ state: 'done' })).rejects.toThrow('may change only itself')
+    expect(ws.getTask(other.id).title).toBe('Elsewhere')
+    expect(await rename()).toMatchObject({ changed: ['title'] })
   })
   it('lets the person read and edit a parked brief, queue messages and move it up, and its agent starts with all of it', async () => {
     const admission = new AdmissionQueue({ room: crowdedRoom() })

@@ -2,6 +2,8 @@ import type { SocketFactory } from './discord'
 import { chatMessage, chatMessages } from './format'
 import { MediaError, mediaName, readBody, type IncomingMedia } from './media'
 import {
+  maybeArrived,
+  SendUnsure,
   TokenRefused,
   UPLOAD_MS,
   type ChannelFile,
@@ -164,8 +166,10 @@ export class SlackTransport implements ChannelTransport {
       })
     } catch (error) {
       if (options.signal?.aborted) throw error
-      // eslint-disable-next-line preserve-caught-error -- the request carries the token, so its error is never passed on.
-      throw new Error('Slack could not be reached. Check this host’s internet connection.')
+      // The request carries the token, so its error is never passed on.
+      throw new (maybeArrived(error) ? SendUnsure : Error)(
+        'Slack could not be reached. Check this host’s internet connection.',
+      )
     }
     if (response.status === 429) {
       const wait = Math.min(60, Number(response.headers.get('retry-after')) || 5)

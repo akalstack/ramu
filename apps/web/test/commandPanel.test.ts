@@ -47,7 +47,7 @@ const terminal = (over: Partial<BackgroundTerminalInfo> = {}): BackgroundTermina
   ...over,
 })
 const task = { agentId: 'b1', name: 'Run the tests', status: 'running', canStop: true, startedAt: 10 } as const
-const threadServers = (servers: ThreadServer[] = []) => ({ hostId: 'host', servers, stop: vi.fn() })
+const threadServers = (servers: ThreadServer[] = []) => ({ hostId: 'host', servers, helpers: [], stop: vi.fn() })
 const panel = (command = terminal(), props = {}) =>
   renderToStaticMarkup(
     createElement(CommandPanel, {

@@ -166,3 +166,18 @@ export function waitingThreadsLine(
     values: { 0: count, 1: last },
   }
 }
+
+/** The threads that wait, by the login they wait on, each with the choice its first one runs. */
+export function heldGroups<T>(tasks: readonly T[], limitOf: (task: T) => StartLimit | undefined) {
+  const groups = new Map<string, { on: LimitChoice; tasks: T[] }>()
+  for (const task of tasks) {
+    const on = limitOf(task)?.on
+    if (!on) continue
+    const key = heldKey(on)
+    const group = groups.get(key)
+    if (group) group.tasks.push(task)
+    else groups.set(key, { on, tasks: [task] })
+  }
+  return groups
+}
+export const heldKey = (on: Pick<LimitChoice, 'provider' | 'accountId'>): string => `${on.provider}:${on.accountId}`

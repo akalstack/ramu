@@ -1,8 +1,9 @@
+import { WAIT_SHOW_DELAY_MS } from '@ramu/shared/chat/delayedStatus'
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { streamTurns } from './agent/streamShare'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { ReadPool } from './agent/readPool'
-import { ShellPushes } from './agent/shellPushes'
+import { ranIn, ShellPushes } from './agent/shellPushes'
 import { ToolTokens } from './agent/toolTokens'
 import { followPush } from './workspace/followPush'
 import {
@@ -290,6 +291,9 @@ import {
 import { openDb } from './db'
 import { FreePageReturner, convertAtStop } from './dbCompaction'
 import { Workspace } from './workspace/workspace'
+import type { HostSignIn } from '@ramu/shared/hostAsks'
+import { LOGIN_SEEN_KEY, signedOutLogins } from './background/signedOutLogins'
+import { systemTrash } from './workspace/systemTrash'
 import { AgentService } from './agent'
 import { ThreadTitles } from './agent/threadTitles'
 import { DesktopBrowserBroker } from './browser/desktopBroker'
@@ -349,7 +353,7 @@ import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
 import { adoptSharedServers, askOwnerAboutCall } from './connectors/channels/ownerCalls'
-import { ASKER_PROVIDERS } from './agent/askerLimit'
+import { ASKER_PROVIDERS } from '@ramu/shared/providers/askers'
 import { VoiceNotes } from './voice/voiceNotes'
 import { repositoryServer, type ReadableRepository } from './connectors/channels/repositoryTools'
 import { ACCESS_NOTICE } from '@ramu/shared/chatRepositories'
@@ -381,6 +385,7 @@ import { IssueIndex, hostIssueSources, trackerIssueOf } from './background/issue
 import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
 import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
+import { linkPastWork } from './background/pullRequestPastWork'
 import { MergeWaits } from './background/mergeWaits'
 import { ChecksReruns } from './background/checksReruns'
 import { registerPullRequestTools } from './background/pullRequestTools'
@@ -823,7 +828,11 @@ const threadRowsChanged = () => send('workspace:changed', { scope: 'threads' })
 const holdsMoved = () => {
   agents.holdsChanged()
   threadRowsChanged()
+  // A wait only just begun still reads as work, so the lists are read once more when it is worth saying.
+  clearTimeout(waitSaid)
+  waitSaid = setTimeout(threadRowsChanged, WAIT_SHOW_DELAY_MS + 100).unref()
 }
+let waitSaid: NodeJS.Timeout | undefined
 const newInstall = !existsSync(join(userData, 'ramu.db'))
 const db = (() => {
   const failure = startFailurePath(userData)
@@ -1334,10 +1343,10 @@ for (const project of workspace.listProjects())
 // A `git push` an agent runs itself is followed from the checkout it ran in, as Source Control's push is; after it, or
 // after a `gh pr` command, the checkout's pull request is read again and every client shows the change at once. A pull
 // request the agent opened is followed by its thread, as one created in Source Control is.
-const shellPushes = new ShellPushes((sessionId, change) => {
+const shellPushes = new ShellPushes((sessionId, change, command) => {
   const session = agents.get(sessionId)
   for (const binding of workspace.listBindings(session.taskId))
-    if (!binding.folderOnly && binding.cwd === session.cwd) {
+    if (!binding.folderOnly && ranIn(command, binding.cwd, session.cwd)) {
       if (change === 'push') {
         followPush(pullRequestWatches, session.taskId, binding.cwd, binding.repoId)
       }
@@ -1775,6 +1784,8 @@ const threadBusy = (taskId: string) =>
     .some((session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(taskId)) ||
   removalCommands(terminals.listBackground(taskId)).length > 0
 workspace.trash.keepDays = () => cleanupPreferences().trashDays
+// A test or development copy, which has a Ramu folder of its own, leaves the person's Trash alone.
+if (!process.env.RAMU_FOLDER) workspace.trash.system = systemTrash()
 /** Which thread made a worktree, once looked up: a transcript of the past does not change. */
 const knownMakers = new Map<string, string | null>()
 const openThreadsNow = () =>
@@ -2503,11 +2514,15 @@ const followReview = (sessionId: string, cwd: string, repoId: string, url: strin
   void pullRequestWatches.watch(cwd, repoId, url, sessionId, 'reviewer').catch(() => {})
 }
 pullRequestWrites.reviewed = followReview
+// An author's work on a pull request makes it the thread's: its row, its header, and what it hears about it.
+pullRequestWrites.worked = (sessionId, cwd, repoId, url) =>
+  pullRequestWatches.work(agents.get(sessionId).taskId, cwd, repoId, url)
 pullRequestDrafts.reviewed = followReview
 // The author answered from Ramu: every row of the pull request says so now, not at the next look.
 pullRequestDrafts.answered = (repoId, url, threads, author) =>
   pullRequestIndex.sawThreads(repoId, url, threads, Date.now(), author)
 pullRequestWrites.answered = (repoId, cwd, url) => void pullRequestIndex.rereadThreads(repoId, cwd, url)
+pullRequestWrites.rowChanged = (cwd, url) => void pullRequestIndex.reread(cwd, url)
 const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
@@ -2569,6 +2584,11 @@ autonomyActivity.undoable('repository_rename', async ({ projectId, name, before,
     before,
     ...(typeof folderName === 'string' ? [{ folder: true, folderName }] : []),
   ])
+})
+autonomyActivity.undoable('thread_update', ({ threadId, before, source, name }) => {
+  if (typeof threadId !== 'string' || typeof before !== 'string' || typeof name !== 'string') return
+  workspace.undoRename(threadId, before, source as ReturnType<Workspace['titleSource']>, name)
+  changed()
 })
 /**
  * The autonomy policy around every Ramu tool call of one session: a group the person set to ask waits for the
@@ -2654,6 +2674,7 @@ agents.onRewound = (sessionId, seq) => {
   threads.conversationCut(sessionId)
   send('agent:rewound', { sessionId, seq })
 }
+agents.loadsLearned = (call) => learning.loadsLearned(call)
 agents.learningInstructions = (session) => learning.instructions(!isReadOnlyThread(db, session.taskId))
 const projectOf = (session: AgentSessionInfo) => {
   try {
@@ -3085,6 +3106,26 @@ const account: AccountService = new AccountService({
 account.start()
 resources.accountEndedAt = () => account.endedAt()
 resources.accountEndedByCopy = () => account.endedByCopy()
+const signedOutHere = signedOutLogins({
+  db,
+  session: (taskId) => agents.list(taskId).findLast((session) => !session.parentId),
+  failure: (sessionId) => {
+    const text = agents.failureReason(sessionId)
+    return text ? { text, at: agents.failedAt(sessionId) } : null
+  },
+  changedAt: (login) => workspace.getAppState<Record<string, number>>(LOGIN_SEEN_KEY, {})[login] ?? 0,
+  signedOut: () => agents.signedOutLogins?.() ?? new Set<string>(),
+  signedIn: () => agents.signedInLogins?.() ?? new Set<string>(),
+  preferences: appPreferences,
+})
+resources.asks = () => {
+  const signIns = [
+    ...channels.signedOut().map(({ id, kind }): HostSignIn => ({ kind: 'chat-app', id, app: kind })),
+    ...signedOutHere(),
+  ]
+  const pairAsks = pairingRequests.list().map(({ id, name, kind }) => ({ id, name, ...(kind ? { kind } : {}) }))
+  return { ...(signIns.length ? { signIns } : {}), ...(pairAsks.length ? { pairAsks } : {}) }
+}
 ramuLink = new LinkClient({
   hostId,
   hostName: () => hostNames.display(),
@@ -3311,6 +3352,16 @@ threads.repositoryRenamed = (sessionId, { projectId, before, name, folder }) => 
   })
   agents.repositoryRenamed(sessionId, { activityId: entry.id, before, name, ...(folder ? { folder } : {}) })
 }
+threads.threadRenamed = (sessionId, { threadId, projectId, of, before, source, name }) => {
+  const entry = autonomyActivity.record({
+    tool: 'thread_update',
+    taskId: agents.get(sessionId).taskId,
+    projectId,
+    summary: `${before} → ${name}`,
+    data: { threadId, before, source, name },
+  })
+  agents.repositoryRenamed(sessionId, { activityId: entry.id, before, name, of })
+}
 threads.folderChanged = (taskId) => {
   dispatcher.releaseWatchers(taskId)
   send('workspace:changed', {})
@@ -3339,6 +3390,10 @@ threads.quiet.waits = {
     admission.waiting(taskId) || !!threadHolds({ computer, admission, agents, commandQueue, pauser })(taskId),
   runningHeavy: (taskId) => commandQueue.runningTasks().has(taskId),
   commands: (taskId) => terminals.listBackground(taskId),
+}
+threads.startedOn = async (taskId, subject) => {
+  const place = await pullRequestWrites.placeOfSubject(taskId, subject)
+  if (place?.role === 'author') await pullRequestWatches.work(taskId, place.cwd, place.repoId, place.url)
 }
 threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
 pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(sessionId)
@@ -3497,6 +3552,12 @@ const historyTrim = new HistoryTrim(db, {
 // A chat's agent is told with each message which work it already has going, so it continues that work there.
 // Each thread carries its agent's state, goal and wait for room, so one queued for a host slot never reads as finished.
 agents.scratchpad = (taskId) => workspace.scratchpads.ensure(taskId)
+agents.worktreeMissing = (taskId) => workspace.worktreeMissing(taskId)
+agents.restoreFolder = async (taskId) => {
+  const restored = await workspace.bringWorktreesBack(taskId)
+  if (restored.length) send('workspace:changed', {})
+  return restored
+}
 agents.scratchpadFull = (taskId) => workspace.scratchpads.fullMessage(taskId)
 agents.threadHold = (taskId) => threadHolds({ computer, admission, agents, commandQueue, pauser })(taskId)
 agents.turnNote = (session) => {
@@ -5726,6 +5787,11 @@ const sleepWatch = new SleepWatch((from, to) => {
   }
 })
 sleepWatch.start()
+// Not in the way of the first minute, when every window and thread is read.
+setTimeout(
+  () => void linkPastWork(workspace, agents, pullRequestWrites, pullRequestWatches).catch(console.error),
+  60_000,
+).unref()
 const tick = setInterval(() => {
   void agents.resumeInterruptedChats().catch(console.error)
   void afterWake.then(() => routines.tick()).catch(console.error)

@@ -23,6 +23,7 @@ import {
   patchRows,
   viewedNow,
   viewedOnService,
+  wrapsAtFirst,
   withPullRequestHead,
 } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
@@ -72,14 +73,25 @@ export interface PendingComment extends LineComment {
 /** The lines a comment covers, as the Changes tab labels them. */
 const where = (start: number | undefined, end: number) => commentLabel('new', start ?? end, end)
 
-/** The wrap choice last made on this device; storage may be unavailable, which leaves lines unwrapped. */
-function savedWrap(): boolean {
+/** The wrap choice made on this device, or null while each file starts as it reads best (`wrapsAtFirst`). */
+function savedWrap(): boolean | null {
   try {
-    return localStorage.getItem(WRAP_KEY) === '1'
+    const saved = localStorage.getItem(WRAP_KEY)
+    return saved === null ? null : saved === '1'
   } catch {
-    return false
+    return null
   }
 }
+
+/**
+ * A line number or sign that stays in view while a long line scrolls sideways under it. Opaque, and tinted as its row
+ * is, so nothing shows through.
+ */
+const PINNED = 'sticky z-2 bg-surface bg-[linear-gradient(var(--line-tint),var(--line-tint))]'
+/** The longest diff whose numbers stay pinned; every pinned cell is moved on each step, which drops frames past this. */
+const PINNED_LINES = 2000
+/** The column of the + and − signs, with the space on both sides of it. */
+const SIGN_WIDTH = 28
 
 /**
  * The files a pull request changes, as its service fetches them; shared by the tab and its count. Read once and kept:
@@ -275,8 +287,9 @@ export function FileDiff({
   // Each number column fits the file's largest line number (about 7.5px a digit in the 12px mono face) and its padding.
   const numberWidth = useMemo(() => {
     const largest = rows.reduce((most, row) => Math.max(most, row.old ?? 0, row.new ?? 0), 0)
-    return `${String(largest).length * 7.5 + 22}px`
+    return Math.ceil(String(largest).length * 7.5) + 22
   }, [rows])
+  const pinned = !wrap && rows.length <= PINNED_LINES
   // Lines are picked as in the Changes tab: press on a line number and drag, or click one and Shift-click another.
   const [written, setWritten] = useKeptState<WrittenComment | null>(`pull-request-comment:${keptAs}`, null)
   const { range, draft, lost: kept } = written ?? { range: null, draft: '', lost: false }
@@ -366,7 +379,7 @@ export function FileDiff({
     if (!here.length && !mine.length && !writing) return null
     return (
       <tr>
-        <td colSpan={3} className="p-0">
+        <td colSpan={4} className="p-0">
           {/* As wide as the visible diff and pinned to its left, so a long line never pushes the form out of view. */}
           <div className="sticky left-0 w-[100cqw] px-3 font-sans">
             {here.map((thread) => (
@@ -441,26 +454,26 @@ export function FileDiff({
           {t('The lines you were commenting on changed. Your text is kept: choose the lines again.')}
         </p>
       )}
-      {/* Wrapping needs a table as wide as the pane with fixed number columns; unwrapped, it grows to the longest line. */}
+      {/* As wide as the pane when wrapped; unwrapped, it grows to the longest line. The columns before the code have a
+          width of their own either way: a share of the table would grow with that line. */}
       <table
         className={cn(
           'w-full border-collapse font-mono text-[12px] leading-[20px]',
           wrap ? 'table-fixed' : 'min-w-max',
         )}
       >
-        {wrap && (
-          <colgroup>
-            <col style={{ width: numberWidth }} />
-            <col style={{ width: numberWidth }} />
-            <col />
-          </colgroup>
-        )}
+        <colgroup>
+          <col style={{ width: numberWidth }} />
+          <col style={{ width: numberWidth }} />
+          <col style={{ width: SIGN_WIDTH }} />
+          <col />
+        </colgroup>
         <tbody>
           {rows.map((row, index) =>
             row.kind === 'hunk' ? (
               <tr key={index} className="bg-[color-mix(in_srgb,var(--brand)_9%,transparent)] text-muted-foreground">
                 <td
-                  colSpan={3}
+                  colSpan={4}
                   className={cn('px-4 py-1', wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre')}
                 >
                   {row.text}
@@ -471,11 +484,12 @@ export function FileDiff({
                 <tr
                   data-new-line={row.new}
                   className={cn(
-                    'group/line',
-                    row.kind === 'add' && 'bg-[color-mix(in_srgb,var(--ok)_12%,transparent)]',
-                    row.kind === 'del' && 'bg-[color-mix(in_srgb,var(--bad)_12%,transparent)]',
-                    diffLineMatches(row.text, highlight) && 'bg-[color-mix(in_srgb,var(--need)_22%,transparent)]!',
-                    inRange(row.new) && 'bg-(--accent-wash)!',
+                    'group/line bg-(--line-tint) [--line-tint:transparent]',
+                    row.kind === 'add' && '[--line-tint:color-mix(in_srgb,var(--ok)_12%,transparent)]',
+                    row.kind === 'del' && '[--line-tint:color-mix(in_srgb,var(--bad)_12%,transparent)]',
+                    diffLineMatches(row.text, highlight) &&
+                      '[--line-tint:color-mix(in_srgb,var(--need)_22%,transparent)]!',
+                    inRange(row.new) && '[--line-tint:var(--accent-wash)]!',
                   )}
                   onPointerEnter={() => {
                     if (dragging.current && row.new !== undefined) extend(row.new)
@@ -483,7 +497,8 @@ export function FileDiff({
                 >
                   <td
                     className={cn(
-                      'w-[1%] px-2.5 text-right align-top text-muted-foreground/70 tabular-nums select-none',
+                      'px-2.5 text-right align-top text-muted-foreground/70 tabular-nums select-none',
+                      pinned && `${PINNED} left-0`,
                       inRange(row.new) && 'shadow-[inset_3px_0_0_var(--brand)]',
                     )}
                   >
@@ -491,10 +506,13 @@ export function FileDiff({
                   </td>
                   <td
                     className={cn(
-                      'relative w-[1%] px-2.5 text-right align-top text-muted-foreground/70 tabular-nums select-none',
+                      'px-2.5 text-right align-top text-muted-foreground/70 tabular-nums select-none',
+                      // Its button to comment stands out over the sign beside it.
+                      pinned ? `${PINNED} z-3!` : 'relative',
                       canComment && row.new !== undefined && 'cursor-default hover:text-foreground',
                       inRange(row.new) && 'text-foreground',
                     )}
+                    style={pinned ? { left: numberWidth } : undefined}
                     onPointerDown={row.new === undefined ? undefined : (event) => press(row.new!, event)}
                   >
                     {canComment && row.new !== undefined && !inRange(row.new) && (
@@ -520,14 +538,17 @@ export function FileDiff({
                     {row.new ?? ''}
                   </td>
                   <td
+                    className={cn('pl-3 align-top text-muted-foreground select-none', pinned && PINNED)}
+                    style={pinned ? { left: numberWidth * 2 } : undefined}
+                  >
+                    {row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}
+                  </td>
+                  <td
                     className={cn(
-                      'pr-4 pl-3 text-foreground',
+                      'pr-4 text-foreground',
                       wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre',
                     )}
                   >
-                    <span className="mr-2 inline-block w-2 text-muted-foreground select-none">
-                      {row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}
-                    </span>
                     {row.kind === 'note' ? (
                       <span className="text-muted-foreground">{row.text}</span>
                     ) : colored?.[code.at.get(index) ?? -1] !== undefined && row.text ? (
@@ -628,7 +649,7 @@ export function PullRequestFiles({
   const setOpen = (paths: string[], open: boolean) =>
     setFolds((current) => ({ ...current, ...Object.fromEntries(paths.map((path) => [path, open])) }))
   const [error, setError] = useState<string | null>(null)
-  const [wrap, setWrap] = useState(savedWrap)
+  const [wrapChoice, setWrapChoice] = useState(savedWrap)
   // A large pull request is read one file at a time, as the Changes tab reads a large run.
   const [showAll, setShowAll] = useState(false)
   const [activePath, setActivePath] = useState<string | null>(null)
@@ -776,15 +797,15 @@ export function PullRequestFiles({
       return false
     }
   }
-  const toggleWrap = () =>
-    setWrap((value) => {
-      try {
-        localStorage.setItem(WRAP_KEY, value ? '0' : '1')
-      } catch {
-        // The choice still applies until the view closes.
-      }
-      return !value
-    })
+  const wrap = wrapChoice ?? (list.length > 0 && list.every((file) => wrapsAtFirst(file.path)))
+  const toggleWrap = () => {
+    try {
+      localStorage.setItem(WRAP_KEY, wrap ? '0' : '1')
+    } catch {
+      // The choice still applies until the view closes.
+    }
+    setWrapChoice(!wrap)
+  }
   return (
     <div ref={page} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       {/* Pinned under the tabs (`--review-tabs`, as tall as they stand) at a fixed 48px, so the totals and Finish review stay in reach through a long diff
@@ -971,7 +992,7 @@ export function PullRequestFiles({
                         threads={fileThreads}
                         pending={filePending}
                         canComment={canReview}
-                        wrap={wrap}
+                        wrap={wrapChoice ?? wrapsAtFirst(file.path)}
                         highlight={query}
                         onWrite={writeNow}
                         service={service}
@@ -1122,7 +1143,7 @@ export function FinishReview({
             ))}
         </div>
         {pending.length > 0 && (
-          <div className="flex max-h-36 flex-col gap-1 overflow-auto border-t border-(--line) pt-2">
+          <div className="flex max-h-36 flex-col gap-1 overflow-y-auto border-t border-(--line) pt-2">
             <span className="text-caption font-medium text-(--text-3)">
               {t('{0} line comments', { '0': pending.length })}
             </span>

@@ -2,6 +2,7 @@ import { createContext, createElement, useContext, useEffect, useMemo, useState,
 import { AppState } from 'react-native'
 import type { RepositoryPullRequests } from '@ramu/shared/types'
 import { mergedPullRequestRows, type MergedPullRequestRow } from '@ramu/shared/pullRequests'
+import { listsWithReads, useReadRows } from './readRows'
 import { useStore } from './store'
 
 /** The hosts keep their own short cache; this only decides how often the counts ask them. */
@@ -19,17 +20,19 @@ export function PullRequestFeed({ children }: { children: ReactNode }) {
     .filter((pc) => pc.status === 'online')
     .map((pc) => pc.id)
     .join(',')
-  const [lists, setLists] = useState<Record<string, RepositoryPullRequests[]>>({})
+  const [lists, setLists] = useState<Record<string, { at: number; repositories: RepositoryPullRequests[] }>>({})
+  const read = useReadRows()
   useEffect(() => {
     const ids = online.split(',').filter(Boolean)
     let cancelled = false
     const read = () => {
       if (AppState.currentState !== 'active') return
+      const at = Date.now()
       for (const id of ids)
         void store.invoke(id, 'forge.allPullRequests', false, false).then(
           (repositories) => {
             if (cancelled) return
-            setLists((all) => ({ ...all, [id]: repositories }))
+            setLists((all) => ({ ...all, [id]: { at, repositories } }))
           },
           () => {
             // An older or unreachable host shows no count rather than a wrong one.
@@ -55,9 +58,12 @@ export function PullRequestFeed({ children }: { children: ReactNode }) {
         online
           .split(',')
           .filter(Boolean)
-          .map((host) => ({ host, repositories: lists[host] ?? [] })),
+          .map((host) => {
+            const list = lists[host]
+            return { host, repositories: list ? listsWithReads(list.repositories, read, host, list.at) : [] }
+          }),
       ),
-    [online, lists],
+    [online, lists, read],
   )
   return createElement(Rows.Provider, { value: rows }, children)
 }

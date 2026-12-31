@@ -43,7 +43,7 @@ import { MERGE_WAIT, REVIEW_REFUSED, RULE_BLOCKERS } from '@ramu/shared/mergeWai
 import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
-import { currentBranch, git } from '../git'
+import { currentBranch, git, publishedBranch } from '../git'
 import { pushRunningHooks } from '../pushHooks'
 import {
   FILES_PAGE,
@@ -344,8 +344,9 @@ export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[], repo
 async function findPullRequest(a: Access, url?: string): Promise<RawPullRequest | null> {
   const id = url ? /\/pullrequest\/(\d+)/i.exec(url)?.[1] : undefined
   if (id) return repoApi<RawPullRequest>(a, `/pullrequests/${id}`)
-  const branch = await currentBranch(a.cwd)
-  if (!branch) return null
+  const local = await currentBranch(a.cwd)
+  if (!local) return null
+  const branch = await publishedBranch(a.cwd, local)
   const page = await repoApi<{ value: RawPullRequest[] }>(
     a,
     `/pullrequests?searchCriteria.sourceRefName=${q(`refs/heads/${branch}`)}&searchCriteria.status=all&$top=1`,
@@ -1462,7 +1463,11 @@ export function azureMergeOptions(
     // Nothing requires a review: whoever was asked and has not voted is only waited for.
     const from = reviewDecision(pr.reviewers) === 'review-required' ? names(waitingOn) : []
     if (!from.length) return options
-    return { ...options, asked: from, ...(settled && !blockers.length ? { missingReview: { from, base, head } } : {}) }
+    return {
+      ...options,
+      asked: from,
+      ...(settled && !blockers.length ? { missingReview: { from, optional: true, base, head } } : {}),
+    }
   }
   // Bypassing skips every policy at once, so it is offered only when none but the review is left.
   if (!settled || blockers.length > 1) return options

@@ -117,7 +117,7 @@ export function LearnedSkillDetail({
         </div>
         {showText ? (
           <pre
-            className={`m-0 max-h-72 overflow-auto whitespace-pre-wrap text-caption text-muted-foreground ${SCROLL_IN_MARGIN}`}
+            className={`m-0 max-h-72 overflow-y-auto whitespace-pre-wrap text-caption text-muted-foreground ${SCROLL_IN_MARGIN}`}
           >
             {skill.content}
           </pre>

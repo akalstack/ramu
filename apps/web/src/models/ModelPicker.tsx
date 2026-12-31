@@ -48,6 +48,7 @@ import type { AgentProvider, AgentModel, AgentSettings, ModelStep } from '@ramu/
 import { useAppSettings } from '../settings/AppSettings'
 import { notifyError } from '../chat/Notifications'
 import { modelStepName, useModelSets } from './ModelSets'
+import { isDefaultStep, listedSteps } from '@ramu/shared/providers/presetOrder'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { modelListNotice } from '@ramu/shared/providers/hostCatalogs'
 import { modelLabel, modelSearchText } from '@ramu/shared/providers/modelLabel'
@@ -101,7 +102,7 @@ export function ModelPicker({
   account?: ReactNode
 }) {
   const language = useLanguage()
-  const { catalogs, preferences, state, reading, reload } = useModelSets()
+  const { catalogs, preferences, state, reading, reload, why } = useModelSets()
   const app = useAppSettings()
   // A dropped row stays where it landed while the save runs, instead of snapping back until the host answers.
   const [landedFavorites, setLandedFavorites] = useState<string[] | null>(null)
@@ -254,7 +255,11 @@ export function ModelPicker({
     return () => observer.disconnect()
   }, [])
   useLayoutEffect(() => {
-    if (list.current) list.current.scrollTop = 0
+    if (list.current) {
+      list.current.scrollTop = 0
+      // The preset in use is on screen at once, wherever its order puts it.
+      list.current.querySelector('[data-step][aria-checked="true"]')?.scrollIntoView({ block: 'nearest' })
+    }
     setScrollTop(0)
     setFocused(null)
     pendingFocus.current = null
@@ -382,7 +387,7 @@ export function ModelPicker({
   }
   const selected = (model: AgentModel) =>
     settings.provider === model.provider && (settings.model === model.id || (!settings.model && model.isDefault))
-  const steps = sets.flatMap((set) => set.steps.map((step) => ({ step, key: `${set.id}:${step.id}` })))
+  const steps = sets.flatMap((set) => listedSteps(set).map((step) => ({ step, key: `${set.id}:${step.id}` })))
   const tabStep = (
     steps.find(({ step }) => {
       const model = stepModel(step)
@@ -498,7 +503,7 @@ export function ModelPicker({
                   >
                     <span className="truncate">{set.name}</span>
                   </div>
-                  {set.steps.map((step) => {
+                  {listedSteps(set).map((step) => {
                     const model = stepModel(step)
                     const on =
                       !!model &&
@@ -523,6 +528,11 @@ export function ModelPicker({
                       >
                         <ProviderIcon provider={step.provider} size={14} />
                         <span className="min-w-0 flex-1 truncate">{modelStepName(step, catalogs)}</span>
+                        {isDefaultStep(preferences, set.id, step.id) && (
+                          <span className="flex-none text-caption font-normal text-muted-foreground">
+                            {t('Default')}
+                          </span>
+                        )}
                         {on && <Check size={15} className="flex-none text-brand" aria-hidden="true" />}
                       </Button>
                     )
@@ -772,6 +782,14 @@ export function ModelPicker({
         </DndContext>
         {effort}
         {account && <div className="flex-none border-t border-(--line) p-1">{account}</div>}
+        {why && (
+          <p
+            className="m-0 flex-none border-t border-(--line) px-3 py-2 text-caption text-muted-foreground"
+            role="note"
+          >
+            {t(why)}
+          </p>
+        )}
         <div className="flex flex-none items-center justify-between gap-2 border-t border-(--line) p-1">
           <Button
             variant="ghost"

@@ -11,6 +11,9 @@ import { ruleDelivery } from '@ramu/shared/rules'
 import { UPDATE_EVENT_SQL } from './eventRevision'
 import { providerName } from '@ramu/shared/providers/providers'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
+import type { RestoredWorktree } from '../workspace/worktreeRestore'
+import { DriveNotConnected } from '../workspace/worktreeRestore'
+import { driveAway } from '../workspace/ramuFolder'
 import { FolderGone, ResumeUnavailable, SessionInUse, type AgentRunner, type AgentRunnerFactory } from './agentRunner'
 import type {
   AppPreferences,
@@ -36,16 +39,8 @@ import { claudeHooks, createCanUseTool, readOnlyBashHooks, toolOutputHooks } fro
 import { toolOutputFiles } from './toolOutputCap'
 import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { answersAsker, isConversationThread, isInAppChat } from '../workspace/channelThreads'
-import {
-  ASKER_PROVIDER_REFUSED,
-  ASKER_PROVIDERS,
-  askerCanUseTool,
-  askerHooks,
-  askerJudge,
-  readable,
-  writable,
-  withoutMentions,
-} from './askerLimit'
+import { ASKER_PROVIDER_REFUSED, ASKER_PROVIDERS } from '@ramu/shared/providers/askers'
+import { askerCanUseTool, askerHooks, askerJudge, readable, writable, withoutMentions } from './askerLimit'
 import { instructionsBlock, noteInstructions } from '../workspace/chatInstructions'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
@@ -53,6 +48,7 @@ import { scratchpadCapHooks } from './scratchpadTools'
 import { commandGate } from './commandGate'
 import { ciWaitHooks } from './ciWaitHooks'
 import { heavyCommandHooks } from './heavyCommandHooks'
+import { SkillReminder, skillReminderHooks, watchForReminder } from './skillReminder'
 import { SUBAGENT_TOOLS, subagentHooks } from './subagentHooks'
 import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
 import { claudeAskerOptions, claudeLaunchOptions } from './claudeOptions'
@@ -108,7 +104,7 @@ export interface SessionProcessHost
       ContextUsageTracker,
       'context' | 'modelContextWindow' | 'clearContext' | 'refreshContext' | 'setContext' | 'usageReader'
     >,
-    Pick<MessageDispatcher, 'pauseQueue' | 'recordSent' | 'steering'>,
+    Pick<MessageDispatcher, 'pauseQueue' | 'recordSent' | 'steering' | 'waitingNote'>,
     Pick<
       GoalManager,
       | 'controlGoal'
@@ -135,7 +131,7 @@ export interface SessionProcessHost
     Pick<
       SessionStore,
       | 'emit'
-      | 'events'
+      | 'outline'
       | 'eventsOfKinds'
       | 'latestEvent'
       | 'get'
@@ -156,7 +152,11 @@ export interface SessionProcessHost
   rulesInstructions(): AgentService['rulesInstructions']
   finishedWorkInstructions(): AgentService['finishedWorkInstructions']
   turnNote(): AgentService['turnNote']
+  loadsLearned(): AgentService['loadsLearned']
   scratchpad(): AgentService['scratchpad']
+  restoreFolder(): AgentService['restoreFolder']
+  worktreeMissing(): AgentService['worktreeMissing']
+  stopMark(id: string): StopMark | null
   scratchpadFull(): AgentService['scratchpadFull']
   takeHeldClaudeTokens(): string[]
   preferences(): AppPreferences | undefined
@@ -439,7 +439,7 @@ export class SessionProcess {
     const model = target.model ?? (target.provider === s.provider ? s.settings.model : '')
     const window = contextTokens ?? this.host.modelContextWindow({ ...target, model })
     const saved = freshSession ? null : this.sessions.get(id, target.provider, target.accountId)
-    const plan = planHandoff(this.host.events(id), {
+    const plan = planHandoff(this.host.outline(id), {
       cause,
       from: s.provider,
       to: target.provider,
@@ -532,7 +532,7 @@ export class SessionProcess {
       if (!pending || pending.toSeq !== undefined || pending.mode !== 'delta') return null
     }
     const s = this.host.get(id)
-    const recorded = this.host.events(id)
+    const recorded = this.host.outline(id)
     const events = historyEnd === undefined ? recorded : recorded.slice(0, historyEnd)
     const at = recorded.findLastIndex((e) => e.kind === 'settings' && e.handoff)
     const marked = at >= 0 ? (recorded[at] as Extract<AgentEvent, { kind: 'settings' }>) : null
@@ -624,7 +624,7 @@ export class SessionProcess {
       attachments: attachments.length,
     })
     if (budgetBytes >= SMALL_HANDOFF_BYTES || !this.planTransition(id, settings, 'switch').info) return false
-    return buildHandoff(this.host.events(id), { from: s.provider, to: settings.provider, budgetBytes }).overBudget
+    return buildHandoff(this.host.outline(id), { from: s.provider, to: settings.provider, budgetBytes }).overBudget
   }
 
   /** The summary ahead of a continued session's last exchanges, kept to part of the budget so those still fit. */
@@ -643,7 +643,7 @@ export class SessionProcess {
       bytes: Buffer.byteLength(request, 'utf8'),
       attachments: attachments.length,
     })
-    return !buildHandoff(this.host.events(id), {
+    return !buildHandoff(this.host.outline(id), {
       cause: 'continued',
       from: s.provider,
       to: s.provider,
@@ -663,6 +663,53 @@ export class SessionProcess {
       console.warn('Making a thread’s scratchpad:', error)
       return null
     }
+  }
+
+  /**
+   * Makes the thread's missing folder again before a turn whose message is already recorded, and says so in one line.
+   * False when the turn does not go on: the thread then says why, or was stopped meanwhile.
+   */
+  async bringFolderBack(id: string): Promise<boolean> {
+    const { taskId, cwd } = this.host.get(id)
+    // A process still open from the last turn stays in the folder that is gone, even once another is in its place.
+    if (!existsSync(cwd)) this.halt(id)
+    this.host.setState(id, 'starting')
+    const revision = this.host.revisions.get(id) ?? 0
+    const mark = this.host.stopMark(id)?.at
+    let failure: unknown = null
+    let restored: RestoredWorktree[] = []
+    try {
+      await this.host.draining.get(id)
+      restored = (await this.host.restoreFolder()?.(taskId)) ?? []
+      if (!existsSync(cwd)) failure = driveAway(cwd) ? new DriveNotConnected(cwd) : new FolderGone(cwd)
+    } catch (error) {
+      failure = error
+    }
+    if (this.host.shutdown()) return false
+    if (restored.length) this.host.record(id, { kind: 'worktree-restored', worktrees: restored })
+    if (revision !== (this.host.revisions.get(id) ?? 0)) return false
+    // Stop while nothing ran yet had no process to end.
+    if (mark !== this.host.stopMark(id)?.at) {
+      this.host.setState(id, 'stopped')
+      return false
+    }
+    // Only another repository's folder is missing: the thread goes on in its own, and is not held up again for it.
+    if (failure && existsSync(cwd)) {
+      console.warn('Bringing a thread’s worktree back:', failure)
+      this.unrestorable.add(id)
+      return true
+    }
+    if (failure) this.fail(id, failure)
+    return !failure
+  }
+
+  /** Threads missing a repository's folder, though not the one they work in, that could not be brought back. */
+  private readonly unrestorable = new Set<string>()
+
+  /** Whether the folder the thread works in, or that of another repository of it, has to be made again first. */
+  folderMissing(id: string): boolean {
+    const { cwd, taskId } = this.host.get(id)
+    return !existsSync(cwd) || (!this.unrestorable.has(id) && (this.host.worktreeMissing()?.(taskId) ?? false))
   }
 
   /**
@@ -687,15 +734,24 @@ export class SessionProcess {
       prompt = `${unsent.text}${goals < 0 ? '' : prompt.slice(goals)}`
       attachments = unsent.attachments
     }
+    if (this.folderMissing(id)) {
+      // Counted before the message, which is recorded now and so is not part of what went before it.
+      const before = recordUser ? this.host.eventCount(id) : historyEnd
+      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
+      void this.bringFolderBack(id).then((back) => {
+        if (!back) return
+        try {
+          this.launch(id, prompt, resume, false, attachments, from, forkAt, before)
+        } catch (error) {
+          this.fail(id, error)
+        }
+      })
+      return
+    }
     // In a chat the words reach the agent as they are, and it starts a thread with that goal.
     const explicitGoal =
       this.host.offersGoals(id) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal && !unsent) this.host.setGoal(id, explicitGoal[1]!, true)
-    if (!existsSync(s.cwd)) {
-      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
-      this.fail(id, new FolderGone(s.cwd))
-      return
-    }
     // It answers someone who may only ask: the host gives it nothing of the owner's (see askerLimit.ts).
     const asker = answersAsker(this.db, s.taskId)
     if (asker && !ASKER_PROVIDERS.has(s.provider)) {
@@ -813,12 +869,24 @@ export class SessionProcess {
     const asked = explicitGoal ? prompt.replace(/^\s*\/goal\s+/, 'Work toward this Ramu goal: ') : prompt
     // A slash command keeps its message to itself, so the note waits for the next one.
     const note = !asker && !s.parentId && !asked.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
-    const request = note ? `${asked}\n\n${note}` : asked
+    const waiting = this.host.waitingNote(id, asked)
+    waiting?.told()
+    const request = [asked, note, waiting?.note].filter(Boolean).join('\n\n')
     const actualPrompt = `${instructionsUpdate}${rulesUpdate ?? ''}${carried ? `${carried.built.prompt}\n\nNext request: ${request}` : request}`
     const deltaResume = carried?.built.info.mode === 'delta' && !!carried.resume
     const readOnly = isReadOnlyThread(this.db, s.taskId)
+    // Only an agent that is asked to save skills is reminded of it.
+    const loadsLearned = readOnly || asker || s.parentId || connection?.helper ? undefined : this.host.loadsLearned()
+    const reminder = loadsLearned && new SkillReminder(loadsLearned)
     if (this.host.usesRunner(s.provider)) {
       let runner: AgentRunner
+      const remind =
+        reminder &&
+        watchForReminder(reminder, (message) => {
+          // Cursor may turn it into a turn of its own, and an agent that is cancelled for it would lose its place.
+          if (s.provider === 'cursor' || runner.steerInterrupts || this.host.get(id).state !== 'running') return
+          void runner.steer(message).catch(() => {})
+        })
       const queue = readOnly ? undefined : this.host.commandQueue()
       const gate = queue
         ? commandGate(
@@ -834,6 +902,7 @@ export class SessionProcess {
           s.settings,
           (event, limit) => {
             if (this.host.runners.get(id) !== runner) return
+            remind?.(event)
             if (event.kind === 'tool-result' && !event.running) {
               gate?.ended(event.toolUseId)
               this.host.subagentGate()?.ended(event.toolUseId)
@@ -1031,6 +1100,7 @@ export class SessionProcess {
             ? scratchpadCapHooks(scratchpad, () => this.host.scratchpadFull()?.(s.taskId) ?? Promise.resolve(null))
             : undefined,
           connection && !connection.helper ? subagentCheckHooks() : undefined,
+          reminder && skillReminderHooks(reminder),
           subagents && !connection?.helper
             ? subagentHooks(subagents, { taskId: s.taskId, sessionId: id }, () => this.host.get(id).settings)
             : undefined,

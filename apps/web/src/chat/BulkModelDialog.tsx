@@ -274,6 +274,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
           olderHost: info?.olderHost ?? false,
           archived: item.task.status === 'archived',
           hasTarget: !!currentSettings,
+          asks: item.task.channel?.asks,
           state: session?.state ?? item.task.status,
           current: currentSettings && bulkModelChoiceFromSettings(currentSettings),
           // An item that has not started has nothing to compare; the preview skips it before reading the choice.
@@ -672,6 +673,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
                                   onChange={(settings) => setRow(row.key, settings)}
                                   disabled={applying || !row.ticked}
                                   ownLogins
+                                  asks={!!row.task.channel?.asks}
                                 >
                                   {changed && (
                                     <Button

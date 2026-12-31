@@ -14,6 +14,7 @@ import { errorText } from '../../lib/errors'
 import { notifyError } from '../../chat/Notifications'
 import { t, useLanguage } from '../../i18n'
 import { activityText, hostRoute, StatusDot, statusText } from '../../workspace/computers'
+import { useHostWork } from '../../workspace/hostWork'
 import { onPairLink, takePairLink } from '../../pairLink'
 import { AccountHostsList } from '../AccountAccess'
 import { SettingsEmpty } from '../cards'
@@ -51,6 +52,7 @@ function useHostOs(computers: Computer[]): Record<string, DeviceOs | undefined> 
  */
 export function HostsYouUse({ state }: { state: ComputerList }) {
   const hostOs = useHostOs(state.computers)
+  const work = useHostWork(state.computers)
   const { activeHost } = useHostSelection()
   useLanguage()
   const [busy, setBusy] = useState(false)
@@ -150,7 +152,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
                   <StatusDot status={computer.status} />
                   <span className="truncate">
                     {[
-                      activityText(computer) || statusText(computer.status),
+                      activityText(computer, work(computer.id)) || statusText(computer.status),
                       hostRoute(computer),
                       osLine(hostOs[computer.id]),
                     ]

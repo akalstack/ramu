@@ -1,4 +1,6 @@
+import { ASKER_PROVIDERS, ASKER_STAYS } from '@ramu/shared/providers/askers'
 import { Spinner } from './Spinner'
+import { isDefaultStep, listedSteps } from '@ramu/shared/providers/presetOrder'
 import type { Attachment } from '@ramu/shared/types'
 import { Glass } from './Glass'
 import {
@@ -289,6 +291,7 @@ export function ModelChip({
   limited,
   logins = true,
   loginPending = false,
+  asks = false,
   open: opened,
   onClose,
   access: offersAccess = false,
@@ -304,6 +307,8 @@ export function ModelChip({
   logins?: boolean
   /** The thread has not started and names no login: it gets one when it starts, so no login is marked as its own. */
   loginPending?: boolean
+  /** The thread answers someone who may only ask, so only providers that can hold it to that are offered. */
+  asks?: boolean
   /**
    * Opens the picker from elsewhere, for a sheet that steps aside for it; the chip itself is then not drawn. `onClose`
    * says when it has gone, saved or not.
@@ -331,7 +336,7 @@ export function ModelChip({
   const models = useMemo<ModelRow[]>(
     () =>
       (catalog ?? []).flatMap((p) =>
-        p.models
+        (asks && !ASKER_PROVIDERS.has(p.provider) ? [] : p.models)
           .filter((m) => {
             const inUse = p.provider === saved.provider && (m.id === saved.model || (!saved.model && m.isDefault))
             return inUse || isModelListed(visible, { provider: p.provider, id: m.id })
@@ -347,7 +352,7 @@ export function ModelChip({
             tags: modelTags(m),
           })),
       ),
-    [catalog, visible, saved.provider, saved.model],
+    [catalog, visible, saved.provider, saved.model, asks],
   )
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
@@ -383,7 +388,7 @@ export function ModelChip({
     ACCESS_MODES.find((mode) => mode.key === (value.settings?.access ?? DEFAULT_AGENT_SETTINGS.access)) ??
     ACCESS_MODES[2]
   const AccessMark = accessMode.icon
-  const steps = (set?.steps ?? []).flatMap((step) => {
+  const steps = (set ? listedSteps(set) : []).flatMap((step) => {
     const model = modelOf({ provider: step.provider, model: step.model, effort: '' })
     return model && (!step.effort || model.efforts.includes(step.effort)) ? [{ step, model }] : []
   })
@@ -660,6 +665,9 @@ export function ModelChip({
                     steps={steps}
                     selected={step}
                     saved={stepOf(saved)}
+                    standard={
+                      prefs && set ? steps.findIndex((entry) => isDefaultStep(prefs, set.id, entry.step.id)) : -1
+                    }
                     sets={prefs?.sets ?? []}
                     setId={set?.id}
                     onSet={setSetId}
@@ -726,6 +734,11 @@ export function ModelChip({
                   )
                 })}
                 {!providers.length ? <NoModels computerId={hostId} onLeave={cancel} /> : null}
+                {asks ? (
+                  <T size={font.caption} tone="text2" style={{ padding: space.l }}>
+                    {say(ASKER_STAYS)}
+                  </T>
+                ) : null}
               </View>
             )}
           </SheetScrollView>
@@ -1078,6 +1091,7 @@ export function Composer({
   onResume,
   resumeLabel,
   limited,
+  asks,
   loginPending,
   onCancelEdit,
   draftKey,
@@ -1165,6 +1179,8 @@ export function Composer({
   resumeLabel?: string
   /** The thread is held at a usage limit: the send button reads Queue and the model chip carries a marker. */
   limited?: boolean
+  /** It answers someone who may only ask; see `ModelChip`. */
+  asks?: boolean
   /** The thread has not started and names no login yet; see `ModelChip`. */
   loginPending?: boolean
   onCancelEdit?: () => void
@@ -2179,6 +2195,7 @@ export function Composer({
                 computerId={computerId}
                 limited={limited}
                 loginPending={loginPending}
+                asks={asks}
                 access
               />
             </>
@@ -2789,6 +2806,7 @@ function StepRows({
   steps,
   selected,
   saved,
+  standard,
   sets,
   setId,
   onSet,
@@ -2801,6 +2819,8 @@ function StepRows({
   selected: number
   /** The one in use now, or -1. */
   saved: number
+  /** The one new threads start on, or -1. */
+  standard: number
   sets: { id: string; name: string }[]
   setId: string | undefined
   onSet: (id: string) => void
@@ -2842,9 +2862,13 @@ function StepRows({
               <T weight={index === selected ? '600' : '400'} numberOfLines={1}>
                 {`${entry.model.label} ${say(effortName(entry.step.effort ?? ''))}`.trim()}
               </T>
-              {index === saved || atLimit(entry.model) ? (
+              {index === saved || index === standard || atLimit(entry.model) ? (
                 <T size={font.caption} tone={atLimit(entry.model) ? 'need' : 'text2'}>
-                  {[index === saved && say('In use now'), atLimit(entry.model) && say('Limit reached')]
+                  {[
+                    index === saved && say('In use now'),
+                    index === standard && say('Default'),
+                    atLimit(entry.model) && say('Limit reached'),
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </T>

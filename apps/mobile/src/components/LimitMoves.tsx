@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import {
@@ -9,12 +9,16 @@ import {
 } from '@ramu/shared/chat/bulkModelChange'
 import { LIMIT_CHOICE_TITLE } from '@ramu/shared/chat/limitPolicy'
 import {
+  followChoice,
+  heldGroups,
+  heldKey,
   limitMoveLabel,
   limitMoves,
   moveName,
   startLimitLine,
   startMoveLine,
   waitingThreadsLine,
+  type LimitChoice,
   type LimitMove,
   type StartLimit,
   type StartMove,
@@ -34,7 +38,9 @@ import { showError, showToast } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { BulkModelSheet } from './BulkModelSheet'
 import { Option, OptionGroup } from './ChoiceOption'
-import { Button, T } from './ui'
+import { ChevronDown } from '../icons'
+import { LoginSheet, useOtherLogins } from './LimitLogins'
+import { Button, IconButton, T } from './ui'
 
 type Say = ReturnType<typeof useSay>
 type Language = 'en' | 'id'
@@ -127,7 +133,16 @@ const mayWrite = (store: ReturnType<typeof useStore>, computerId: string) =>
  * As on the desktop: one button for each place waiting threads can go, moving every one of them there, which Ramu does
  * not do by itself. Nothing shows on a phone that may only view the computer.
  */
-export function LimitMoves({ computerId, moves }: { computerId: string; moves: LimitMove[] }) {
+export function LimitMoves({
+  computerId,
+  moves,
+  beside,
+}: {
+  computerId: string
+  moves: LimitMove[]
+  /** What stands after a move's button: the arrow to the provider's other logins. */
+  beside?: (move: LimitMove) => ReactNode
+}) {
   const say = useSay()
   const store = useStore()
   const moveItems = useMoveItems(computerId)
@@ -137,19 +152,78 @@ export function LimitMoves({ computerId, moves }: { computerId: string; moves: L
   return moves.map((move) => {
     const words = limitMoveLabel(move.items.length, nameOf(move))
     return (
-      <Button
-        key={`${move.to.provider}:${move.to.model}:${move.to.accountId}:${move.items[0]?.taskId}`}
-        kind="secondary"
-        size="sm"
-        title={say(words.text, words.values)}
-        disabled={busy}
-        onPress={() => {
-          setBusy(true)
-          void moveItems(move.items).finally(() => setBusy(false))
-        }}
-      />
+      <Fragment key={`${move.to.provider}:${move.to.model}:${move.to.accountId}:${move.items[0]?.taskId}`}>
+        <Button
+          kind="secondary"
+          size="sm"
+          title={say(words.text, words.values)}
+          disabled={busy}
+          onPress={() => {
+            setBusy(true)
+            void moveItems(move.items).finally(() => setBusy(false))
+          }}
+        />
+        {beside?.(move)}
+      </Fragment>
     )
   })
+}
+
+/**
+ * As on the desktop: the other logins of the provider these threads wait on, behind an arrow beside their button or as
+ * a button of their own. Picking one moves them all there, each on its own model.
+ */
+function HeldLogins({
+  computerId,
+  group: { on, tasks },
+  arrow = false,
+}: {
+  computerId: string
+  group: { on: LimitChoice; tasks: Chat[] }
+  arrow?: boolean
+}) {
+  const say = useSay()
+  const logins = useOtherLogins(computerId, on)
+  const moveItems = useMoveItems(computerId)
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [picked, setPicked] = useState<Chat[] | null>(null)
+  if (!logins && !picked) return null
+  return (
+    <>
+      {arrow ? (
+        <IconButton
+          icon={ChevronDown}
+          label={say('Choose another login')}
+          size={28}
+          disabled={busy}
+          onPress={() => setOpen(true)}
+        />
+      ) : (
+        <Button kind="secondary" size="sm" title={say('Switch login')} disabled={busy} onPress={() => setOpen(true)} />
+      )}
+      <LoginSheet
+        computerId={computerId}
+        logins={logins}
+        open={open}
+        onClose={() => setOpen(false)}
+        onPick={(accountId) => {
+          setBusy(true)
+          const items = tasks.map((chat) => ({
+            taskId: chat.taskId,
+            choice: followChoice((chat.startLimit ?? chat.heldAt)!.on, { ...on, accountId }),
+          }))
+          void moveItems(items).finally(() => setBusy(false))
+        }}
+        onOtherModel={() => setPicked(tasks)}
+      />
+      <BulkModelSheet
+        target={picked ? { kind: 'selection', chats: picked } : null}
+        open={!!picked}
+        onClose={() => setPicked(null)}
+      />
+    </>
+  )
 }
 
 /** Any other model or login for threads a limit holds: the sheet that changes several threads at once. */
@@ -222,6 +296,9 @@ export function WaitingThreadsRow({
   const { unbegun, begun, until, noFallback } = waiting
   const line = waitingThreadsLine(until.length, until, resetTime)
   const going = [...unbegun, ...(takesBegun || !unbegun.length ? begun : [])]
+  const limitOf = (entry: Chat) => entry.startLimit ?? entry.heldAt
+  const groups = heldGroups(going, limitOf)
+  const moves = limitMoves(going, going, (entry) => entry.taskId, limitOf)
   return (
     <View style={{ gap: space.s, paddingHorizontal: space.m, paddingVertical: space.s }}>
       <T size={font.caption} tone="text2">
@@ -232,13 +309,14 @@ export function WaitingThreadsRow({
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
           <LimitMoves
             computerId={chat.computerId}
-            moves={limitMoves(
-              going,
-              going,
-              (entry) => entry.taskId,
-              (entry) => entry.startLimit ?? entry.heldAt,
-            )}
+            moves={moves}
+            beside={(move) => <HeldLogins computerId={chat.computerId} group={groups.get(heldKey(move.on))!} arrow />}
           />
+          {[...groups]
+            .filter(([key]) => !moves.some((move) => heldKey(move.on) === key))
+            .map(([key, group]) => (
+              <HeldLogins key={key} computerId={chat.computerId} group={group} />
+            ))}
           <ChooseAnother computerId={chat.computerId} chats={going} />
           {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
         </View>

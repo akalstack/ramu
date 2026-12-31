@@ -6,9 +6,13 @@ import type { AgentTask } from '../types'
 import type { StatusKind } from '../tokens'
 import { scratchpadCommandName } from '@ramu/shared/workspace/scratchpad'
 
-export type BackgroundCommand =
+export type BackgroundCommand = (
   | { kind: 'terminal'; id: string; name: string; startedAt?: number; terminal: BackgroundTerminalInfo }
   | { kind: 'provider'; id: string; name: string; startedAt?: number; task: AgentTask }
+) & {
+  /** What it builds, such as `Android build`, for a row to say instead of its command line. English copy. */
+  build?: string
+}
 
 /** A thread's running commands as one list, oldest first, so a row keeps its place as others come and go. */
 export function backgroundCommands(

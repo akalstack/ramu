@@ -740,7 +740,7 @@ export function AccountSettings() {
           }
         >
           {restore.changes.length ? (
-            <ul className={`m-0 max-h-72 overflow-auto pl-4 text-control ${SCROLL_IN_MARGIN}`}>
+            <ul className={`m-0 max-h-72 overflow-y-auto pl-4 text-control ${SCROLL_IN_MARGIN}`}>
               {restore.changes.map((change) => (
                 <li key={`${change.group}:${change.label}`} className="break-all">
                   <strong>{change.label}</strong>: {change.before === null ? t('new') : change.before} → {change.after}

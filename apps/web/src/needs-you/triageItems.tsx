@@ -20,6 +20,8 @@ import {
   MemoryStick,
   Sparkles,
   UserRound,
+  KeyRound,
+  Smartphone,
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { t } from '../i18n'
@@ -106,6 +108,10 @@ export function useTriageItems() {
           <HardDrive size={16} />
         ) : row.kind === 'account-ended' ? (
           <UserRound size={16} />
+        ) : row.kind === 'sign-in' ? (
+          <KeyRound size={16} />
+        ) : row.kind === 'pair-ask' ? (
+          <Smartphone size={16} />
         ) : row.kind === 'overloaded' ? (
           <Cpu size={16} />
         ) : (

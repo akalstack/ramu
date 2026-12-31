@@ -218,7 +218,7 @@ export async function mergeQueueRemoval(cwd: string, url: string): Promise<Merge
 
 /** Whether a pull request conflicts with its base: from its status where that says, else asked of the service. */
 export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Promise<boolean> {
-  if (pr.mergeable) return pr.mergeable === 'conflicts'
+  if (pr.mergeable && pr.mergeable !== 'unknown') return pr.mergeable === 'conflicts'
   const adapter = await adapterFor(cwd)
   return adapter.hasConflicts ? adapter.hasConflicts(cwd, pr.url) : false
 }

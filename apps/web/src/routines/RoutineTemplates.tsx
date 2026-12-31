@@ -139,7 +139,7 @@ export function TemplatePicker({
           }}
         >
           <SearchField value={query} onChange={setQuery} label={t('Search templates')} />
-          <ul className="m-0 grid max-h-72 list-none gap-0.5 overflow-auto p-0">
+          <ul className="m-0 grid max-h-72 list-none gap-0.5 overflow-y-auto p-0">
             {found.map(({ start, standing }) => (
               <li
                 key={start.id}

@@ -88,13 +88,16 @@ it('rejects before creating anything when the thread cannot be created or the st
 })
 
 /** A table whose setup waits until `release` and then answers with `state`, to watch a begun thread from outside. */
-function slowTable(state: 'ready' | 'failed' = 'ready') {
+function slowTable(state: 'ready' | 'failed' = 'ready', workspaceId?: string) {
   const calls: string[] = []
   let release!: () => void
   let gate = new Promise<void>((resolve) => (release = resolve))
   let setupState: 'ready' | 'failed' = state
   const base: MethodTable = {
-    'tasks.create': { args: z.tuple([z.unknown(), z.unknown().optional()]), run: () => ({ id: 'task-1' }) },
+    'tasks.create': {
+      args: z.tuple([z.unknown(), z.unknown().optional()]),
+      run: () => ({ id: 'task-1', workspaceId }),
+    },
     'tasks.setup': {
       args: z.tuple([z.string()]),
       run: async () => {
@@ -180,6 +183,19 @@ it('tries a failed start again on request, and says why when it fails again', as
   t.nextSetup('ready')
   await t.methods['thread.retryStart']!.run('task-1')
   expect(t.calls.at(-1)).toBe('start:Review it')
+})
+
+it('sets up a new worktree when the shared one was gone, and none when it is there', async () => {
+  for (const [workspaceId, calls] of [
+    ['shared', ['start:Go on']],
+    ['new', ['setup', 'start:Go on']],
+  ] as const) {
+    const t = slowTable('ready', workspaceId)
+    await t.methods['thread.begin']!.run({ ...input('worktree'), workspaceId: 'shared' }, undefined, 'Go on')
+    t.open()
+    await t.settle()
+    expect(t.calls).toEqual(calls)
+  }
 })
 
 it('refuses a message the agent would refuse before making a thread', async () => {

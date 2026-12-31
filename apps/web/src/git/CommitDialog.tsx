@@ -370,7 +370,7 @@ function CommitForm({ request, onDone }: { request: Request; onDone: (plan: Comm
         </div>
 
         <ul
-          className="mx-5 m-0 min-h-[60px] flex-1 list-none overflow-auto rounded-(--radius-m) bg-fill p-1"
+          className="mx-5 m-0 min-h-[60px] flex-1 list-none overflow-y-auto rounded-(--radius-m) bg-fill p-1"
           aria-label={t('Files to commit')}
         >
           {shown.map((entry) => {

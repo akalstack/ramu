@@ -4,10 +4,10 @@ import { GitMerge } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { ChipMenu } from '@/components/chip-menu'
-import type { ForgeService, MergeMethod, MissingReview } from '@ramu/shared/types'
+import type { ForgeService, MergeMethod, MissingReview, PullRequestSummary } from '@ramu/shared/types'
 import type { PullRequestMergeOffer } from '@ramu/shared/pullRequests'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
-import { missingReviewNote } from '@ramu/shared/mergeWait'
+import { mergeLaterChoice, mergesLater, missingReviewNote } from '@ramu/shared/mergeWait'
 import { ForgeProblemNote } from './ForgeProblemNote'
 import { MergeWithoutReview, useMergeWithoutReview } from './MergeWithoutReview'
 import { t, useLanguage } from '../i18n'
@@ -46,6 +46,8 @@ export function useMergeForm({
   url,
   service,
   offer,
+  checks,
+  waitSaidAbove = false,
   holds,
   threadTaskId,
   enabled,
@@ -59,6 +61,10 @@ export function useMergeForm({
   service?: ForgeService
   /** The service will not take a merge yet when `when-ready`, so the form starts on leaving it to merge on its own. */
   offer: PullRequestMergeOffer
+  /** How its checks stand; absent where the caller does not know. */
+  checks?: PullRequestSummary['checks']
+  /** The page around the form already says who is waited for, so the form only offers what to do about it. */
+  waitSaidAbove?: boolean
   /** The host holds a merge itself where the service will not. */
   holds: boolean
   threadTaskId: string | null
@@ -89,8 +95,11 @@ export function useMergeForm({
   const mergeNow = useMergeWithoutReview(taskId, repoId, url)
   // A merge queue picks the method, merges in its turn and takes a pull request whose checks have not finished.
   const queue = !!options.data?.queue
-  const autoMerge = (holds || (!!service && supportsPullRequest(service, 'auto-merge'))) && !queue
-  const whenChecksPass = autoMerge && (checksPass ?? (offer === 'when-ready' || !!missing))
+  const standing = { offer, checks, missing }
+  const laterChoice =
+    (holds || (!!service && supportsPullRequest(service, 'auto-merge'))) && !queue ? mergeLaterChoice(standing) : null
+  // A dialog of its own keeps waiting first, beside its button for merging without the review.
+  const whenChecksPass = !!laterChoice && (checksPass ?? (mergesLater(standing) || (!!missing && !waitSaidAbove)))
   const later = whenChecksPass || queue
   const ready = (!!chosen || queue) && ((!blockers.length && !missing) || later) && options.isSuccess && !busy
 
@@ -139,7 +148,8 @@ export function useMergeForm({
     missing,
     mergeWithoutReview: () => void send(true),
     queue,
-    autoMerge,
+    laterChoice,
+    waitSaidAbove,
     deleteBranch,
     setDeleteBranch,
     markDone,
@@ -167,6 +177,10 @@ export function mergeLabel(form: MergeForm) {
 /** What the missing review holds, and merging without it where that is possible, or why it is not. */
 function MissingReviewLine({ form, missing }: { form: MergeForm; missing: MissingReview }) {
   const { text, values } = missingReviewNote(missing)
+  if (form.waitSaidAbove)
+    return missing.refused ? (
+      <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{t(missing.refused)}</p>
+    ) : null
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
@@ -201,6 +215,8 @@ export function MergeBlock({
       {label}
     </label>
   )
+  // The one button: past a review nobody has to give, unless the person chose to wait for it.
+  const skips = form.waitSaidAbove && !form.later && !form.missing?.refused ? form.missing : undefined
   return (
     <section aria-label={t('Merge')} className="flex flex-col gap-2">
       {!!form.blockers.length && (
@@ -227,7 +243,7 @@ export function MergeBlock({
       {/* The options on the left; how it merges sits beside the button that merges it, read as one choice. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {form.options.data?.canDeleteBranch && check(form.deleteBranch, form.setDeleteBranch, t('Delete branch'))}
-        {form.autoMerge && check(form.whenChecksPass, form.setChecksPass, t('Merge once checks pass'))}
+        {form.laterChoice && check(form.whenChecksPass, form.setChecksPass, t(form.laterChoice))}
         {form.threadTaskId && !form.later && check(form.markDone, form.setMarkDone, t('Mark its thread done'))}
         <div className="ml-auto flex items-center gap-1.5">
           {form.methods.length > 0 && !form.queue && (
@@ -238,7 +254,14 @@ export function MergeBlock({
               onChange={(value) => form.setMethod(value as MergeMethod)}
             />
           )}
-          {button !== 'none' && (
+          {button !== 'none' && skips && (
+            <MergeWithoutReview
+              missing={skips}
+              disabled={form.busy || !form.chosen}
+              onMerge={form.mergeWithoutReview}
+            />
+          )}
+          {button !== 'none' && !skips && (
             <Button
               variant={button}
               disabled={!form.ready}

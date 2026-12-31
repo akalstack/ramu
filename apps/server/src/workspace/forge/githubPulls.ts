@@ -844,7 +844,9 @@ export function optionalReviewOf(
     !options.blockers.length && mergeability(pr) === 'clean' && checks !== 'failure' && checks !== 'pending' && !queue
   return {
     asked: from,
-    ...(alone && pr.headRefOid ? { missingReview: { from, base: pr.baseRefName, head: pr.headRefOid } } : {}),
+    ...(alone && pr.headRefOid
+      ? { missingReview: { from, optional: true, base: pr.baseRefName, head: pr.headRefOid } }
+      : {}),
   }
 }
 

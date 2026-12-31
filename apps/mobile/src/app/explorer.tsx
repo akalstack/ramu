@@ -43,6 +43,7 @@ import {
   sortEntries,
 } from '@ramu/shared/workspace/explorer'
 import { isConversation } from '@ramu/shared/chat/conversations'
+import { hasNoTrash, trashFiles } from '@ramu/shared/workspace/trashFiles'
 import { folderName } from '@ramu/shared/workspace/terminalPlaces'
 import { GIT_STATE_LETTER, gitMarkOf, gitMarks, type GitMark, type GitMarks } from '@ramu/shared/workspace/gitMarks'
 import { scoped, useStore } from '../runtime/store'
@@ -254,6 +255,29 @@ export default function Explorer() {
     } finally {
       setActed(false)
     }
+  }
+  const confirmDelete = (path: string, repoId: string, permanent: boolean) => {
+    if (!scope) return
+    const remove = async () => {
+      if (permanent) return void (await store.invoke(scope.host, 'files.delete', scope.context, repoId, path))
+      const left = await trashFiles(scope.host, [path], (paths) =>
+        store.invoke(scope.host, 'files.trash', scope.context, repoId, paths),
+      )
+      if (left.length) confirmDelete(path, repoId, true)
+    }
+    Alert.alert(
+      t.explorerDelete,
+      fill(permanent ? t.explorerDeleteConfirm : t.explorerTrashConfirm, path) +
+        (writerActive ? `\n\n${t.explorerWriterWarning}` : ''),
+      [
+        { text: t.cancel, style: 'cancel' },
+        {
+          text: permanent ? t.explorerDelete : t.explorerTrash,
+          style: 'destructive',
+          onPress: () => void change(remove, parentFolder(path), repoId),
+        },
+      ],
+    )
   }
   const submitRename = () => {
     if (!acting || !scope || renameDraft === null) return
@@ -1286,33 +1310,7 @@ export default function Explorer() {
                       danger
                       title={t.explorerDelete}
                       disabled={acted}
-                      onPress={() =>
-                        Alert.alert(
-                          t.explorerDelete,
-                          fill(t.explorerDeleteConfirm, acting.entry.path) +
-                            (writerActive ? `\n\n${t.explorerWriterWarning}` : ''),
-                          [
-                            { text: t.cancel, style: 'cancel' },
-                            {
-                              text: t.explorerDelete,
-                              style: 'destructive',
-                              onPress: () =>
-                                void change(
-                                  () =>
-                                    store.invoke(
-                                      scope.host,
-                                      'files.delete',
-                                      scope.context,
-                                      acting.repoId,
-                                      acting.entry.path,
-                                    ),
-                                  parentFolder(acting.entry.path),
-                                  acting.repoId,
-                                ),
-                            },
-                          ],
-                        )
-                      }
+                      onPress={() => confirmDelete(acting.entry.path, acting.repoId, hasNoTrash(scope.host))}
                     />
                   )}
                 </SheetGroup>

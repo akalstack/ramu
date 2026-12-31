@@ -80,6 +80,7 @@ import {
 import { PullRefresh } from './PullRefresh'
 import { StillReading } from './StillReading'
 import { useShownWrites } from '../runtime/shownWrites'
+import { listsWithReads, useReadRows } from '../runtime/readRows'
 import { listsWithWrites } from '@ramu/shared/shownWrites'
 import { followPullRequestLists, settledPullRequestLists } from '@ramu/shared/listParts'
 import { awayHosts } from '@ramu/shared/offlineHosts'
@@ -153,7 +154,10 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const [menu, setMenu] = useState<MergedPullRequestRow | null>(null)
   // Each host's lists as this phone last read them, so the page opens on them (an offline host's too) and reads again.
   const [lists, setLists] = useState<
-    Record<string, { open?: RepositoryPullRequests[]; closed?: RepositoryPullRequests[] }>
+    Record<
+      string,
+      { open?: RepositoryPullRequests[]; closed?: RepositoryPullRequests[]; openAt?: number; closedAt?: number }
+    >
   >(() =>
     Object.fromEntries(
       store.computers.flatMap((pc) => {
@@ -179,11 +183,16 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       turns.current.set(key, turn)
       // A read a newer one replaced shows nothing more.
       const stopped = () => turns.current.get(key) !== turn
-      const show = (next: RepositoryPullRequests[]) => {
+      const began = Date.now()
+      const show = (next: RepositoryPullRequests[], whole = false) => {
         if (stopped()) return
         latestLists.current = {
           ...latestLists.current,
-          [computerId]: { ...latestLists.current[computerId], [which]: next },
+          [computerId]: {
+            ...latestLists.current[computerId],
+            [which]: next,
+            ...(whole ? { [`${which}At`]: began } : {}),
+          },
         }
         setLists(latestLists.current)
       }
@@ -198,7 +207,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         })
         if (stopped()) return
         pullRequestCopy.keep(computerId, 'forge.allPullRequests', next, closed, false)
-        show(next)
+        show(next, true)
         setFailed(({ [computerId]: _gone, ...rest }) => rest)
       } catch (error) {
         if (stopped()) return
@@ -228,16 +237,17 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const readPages = (host: string, requests: PullRequestPageRequest[]) =>
     store.invoke(host, 'forge.pullRequestPage', requests)
   const shown = useShownWrites()
+  const read = useReadRows()
+  const current = (host: string, repositories: RepositoryPullRequests[] | undefined, at = 0) =>
+    repositories && listsWithWrites(listsWithReads(repositories, read, host, at), shown, host)
   const openPages = usePullRequestPages(
-    Object.fromEntries(
-      Object.entries(lists).map(([host, entry]) => [host, entry.open && listsWithWrites(entry.open, shown, host)]),
-    ),
+    Object.fromEntries(Object.entries(lists).map(([host, entry]) => [host, current(host, entry.open, entry.openAt)])),
     false,
     readPages,
   )
   const closedPages = usePullRequestPages(
     Object.fromEntries(
-      Object.entries(lists).map(([host, entry]) => [host, entry.closed && listsWithWrites(entry.closed, shown, host)]),
+      Object.entries(lists).map(([host, entry]) => [host, current(host, entry.closed, entry.closedAt)]),
     ),
     true,
     readPages,

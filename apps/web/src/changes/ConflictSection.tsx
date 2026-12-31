@@ -51,7 +51,7 @@ export function ConflictSection({
   })
   if (!status?.operation && !conflicts.length) return null
   return (
-    <div className={`${CHANGE_LIST} flex-none max-h-[45%] overflow-auto px-2 pt-2`}>
+    <div className={`${CHANGE_LIST} flex-none max-h-[45%] overflow-y-auto px-2 pt-2`}>
       {status?.operation && (
         <OperationBanner
           operation={status.operation}

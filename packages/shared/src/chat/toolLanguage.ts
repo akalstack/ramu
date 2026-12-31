@@ -1,6 +1,8 @@
 // Which language each part of a tool call is in, so both apps colour the same parts. Only what the tool, a field's name
 // or a file name says, or what parses as JSON, is ever coloured: a guess would paint plain words as code.
 
+import { ADDED_LANGUAGES } from '@ramu/shared/workspace/codeLanguage'
+
 /** Text of one language, or of none, on whole lines. */
 export interface CodeSection {
   text: string
@@ -15,10 +17,11 @@ const MAX_TOOL_PARSED = 200_000
 /** The languages a file's extension stands for here. Prose (.md, .txt) reads better plain. */
 const EXTENSIONS: Record<string, string> = Object.fromEntries(
   (
-    'js jsx mjs cjs ts tsx mts cts py rb rs go java c h cpp cc hpp cs php swift kt kts sql css scss html xml svg vue ' +
-    'json jsonc yaml yml toml ini sh bash zsh diff patch'
+    'js jsx mjs cjs ts tsx mts cts py rb rs go java c h cpp cc hpp cs php swift kt kts sql css scss html xml svg ' +
+    'json jsonc yaml yml ini sh bash zsh lua dart ex exs scala'
   )
     .split(' ')
+    .concat(ADDED_LANGUAGES.flatMap(({ extensions }) => extensions))
     .map((extension) => [extension, extension]),
 )
 

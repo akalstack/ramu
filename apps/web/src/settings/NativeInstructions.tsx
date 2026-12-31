@@ -114,7 +114,7 @@ export function NativeInstructions({ projects }: { projects: { id: string; name:
                     : ''}
                 </summary>
                 <pre
-                  className={`m-0 mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-caption ${SCROLL_IN_MARGIN}`}
+                  className={`m-0 mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-caption ${SCROLL_IN_MARGIN}`}
                 >
                   {file.text}
                   {file.truncated ? `\n…${t('Shortened here. The provider reads the whole file.')}` : ''}

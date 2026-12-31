@@ -110,6 +110,9 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'network.linkAccountHost',
     'network.revokeAgentHost',
     'network.revoke',
+    // Answering a device that asks to connect to that host, from Needs you.
+    'network.approveRequest',
+    'network.denyRequest',
     // Keeping that host current: its own Ramu release and its provider CLIs.
     'updates.status',
     'updates.check',

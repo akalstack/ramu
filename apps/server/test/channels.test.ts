@@ -1,4 +1,4 @@
-import { ChannelNotReady, TokenRefused, type ListedChat } from '../src/connectors/channels/transport'
+import { ChannelNotReady, SendUnsure, TokenRefused, type ListedChat } from '../src/connectors/channels/transport'
 import { MediaError, type IncomingMedia } from '../src/connectors/channels/media'
 import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -499,11 +499,13 @@ describe('signing in again and testing', () => {
   it('says a refused token needs a new one, which connects again and keeps everyone', async () => {
     const { service, id, state, secrets } = await refused()
     expect(info(service, id)).toMatchObject({ state: 'error', needsToken: true })
+    expect(service.signedOut()).toEqual([{ id, kind: 'telegram' }])
     const before = info(service, id)
     state.next = new FakeTransport()
     await service.setToken(id, '123456:new-token')
     await settled()
     expect(info(service, id)).toEqual({ ...before, state: 'connected', error: null, needsToken: undefined })
+    expect(service.signedOut()).toEqual([])
     expect([...secrets.values()].join()).toContain('new-token')
     expect([...secrets.values()].join()).not.toContain('old-token')
   })
@@ -2084,6 +2086,29 @@ describe('replies whatever woke the turn', () => {
 
   const texts = (transport: FakeTransport) => transport.sent.map((entry) => entry.text)
 
+  it('answers the owner’s own message once the conversation goes on after a failure', async () => {
+    const { host, service, transport, ask } = await talking()
+    await ask('m2', 'and the tests')
+    host.addTurn('chat-session', {
+      seq: 40,
+      reply: null,
+      failed: true,
+      messages: [{ seq: 39, from: 'channel-message', details: ['and the tests'] }],
+    })
+    host.outcome['chat-session'] = { delivered: true, status: 'failed', reply: null }
+    await service.tick(NOW)
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['That did not work this time.'])
+    expect(transport.marks.at(-1)).toEqual({ messageId: 'm2', mark: 'failed' })
+    // Retry in the app.
+    host.addTurn('chat-session', { seq: 42, reply: 'They pass.', messages: [{ seq: 41, details: [] }] })
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: null }
+    await service.tick(NOW)
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['That did not work this time.', 'They pass.'])
+    expect(transport.marks.at(-1)).toEqual({ messageId: 'm2', mark: 'done' })
+  })
+
   const folders: string[] = []
   afterEach(() => {
     for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true })
@@ -2387,6 +2412,9 @@ describe('one lasting thread per Can ask sender', () => {
   const team = { id: '-100', kind: 'group' as const, name: 'Team' }
   const family = { id: '-200', kind: 'group' as const, name: 'Family' }
 
+  /** What a sender hears once when their request can't be answered yet. */
+  const LATER = 'I can’t answer this right now. The answer comes here later.'
+
   async function asking() {
     const made = await setup()
     await linkOwner(made.service, made.channel.id, made.channel.linkCode!)
@@ -2523,9 +2551,145 @@ describe('one lasting thread per Can ask sender', () => {
     host.outcome['thread-1'] = { delivered: true, status: 'completed', reply: 'Two' }
     await service.tick(NOW)
     expect(answers()).toEqual([
-      ['1', 'That did not work this time.'],
+      ['1', LATER],
       ['2', 'Two'],
     ])
+  })
+
+  describe('after a failure', () => {
+    const failed = async () => {
+      const made = await asking()
+      await made.ask('1', 'one')
+      made.turn('thread-1', null, ['one'], { failed: true })
+      made.host.outcome['thread-1'] = { delivered: true, status: 'failed', reply: null }
+      await made.service.tick(NOW)
+      /** A turn no message of the chat started: Retry, a switch back, another login or the owner's words in the app. */
+      const goesOn = async (reply: string | null, more: Partial<FinishedTurn> = {}, now = NOW) => {
+        const seq = ++made.host.seq
+        made.host.addTurn('thread-1', { seq, at: now, reply, messages: [{ seq, details: [] }], ...more })
+        made.host.outcome['thread-1'] = {
+          delivered: true,
+          status: more.failed ? 'failed' : 'completed',
+          reply,
+        }
+        await made.service.tick(now)
+        await made.service.tick(now)
+      }
+      return { ...made, goesOn }
+    }
+
+    it('answers the message once, as a reply, when the thread goes on and ends well', async () => {
+      const { answers, goesOn, transport } = await failed()
+      expect(answers()).toEqual([['1', LATER]])
+      expect(transport.marks.at(-1)).toEqual({ messageId: '1', mark: 'failed' })
+      await goesOn('One')
+      expect(answers()).toEqual([
+        ['1', LATER],
+        ['1', 'One'],
+      ])
+      expect(transport.marks.at(-1)).toEqual({ messageId: '1', mark: 'done' })
+      // With nothing open any more, what the owner asks there stays in the app.
+      await goesOn('For the owner')
+      expect(answers()).toHaveLength(2)
+    })
+
+    it('says whose answer is still to come, and lets the owner leave it', async () => {
+      const first = await failed()
+      expect(first.service.openAnswer('thread-1')).toEqual({ name: 'Budi', app: 'Telegram' })
+      await first.goesOn('One')
+      expect(first.service.openAnswer('thread-1')).toBeNull()
+      const left = await failed()
+      left.service.leaveUnanswered('thread-1')
+      expect(left.service.openAnswer('thread-1')).toBeNull()
+      await left.goesOn('For the owner')
+      expect(left.answers()).toHaveLength(1)
+    })
+
+    it('says so once however many tries fail', async () => {
+      const { answers, goesOn } = await failed()
+      for (let n = 0; n < 4; n += 1) await goesOn(null, { failed: true })
+      expect(answers()).toEqual([['1', LATER]])
+      await goesOn('One')
+      expect(answers().at(-1)).toEqual(['1', 'One'])
+    })
+
+    it('keeps the request over a restart, and answers it once', async () => {
+      const { answers, goesOn, host, transport, service, channel, state } = await failed()
+      const restarted = new ChannelService(
+        host,
+        <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
+        (key, value) => void state.set(key, value),
+        () => transport,
+        () => {},
+      )
+      services.push(restarted)
+      await service.stop()
+      const live = (restarted as unknown as { live: Map<string, object> }).live
+      live.set(channel.id, { transport, controller: new AbortController(), state: 'connected' })
+      await goesOn('One')
+      expect(answers()).toHaveLength(1)
+      await restarted.tick(NOW)
+      await restarted.tick(NOW)
+      expect(answers()).toEqual([
+        ['1', LATER],
+        ['1', 'One'],
+      ])
+    })
+
+    it('asks the owner about a change the late answer names, and keeps that line from the sender', async () => {
+      const { answers, goesOn, host } = await failed()
+      await goesOn('Ready.\nNEEDS OWNER: push the branch')
+      expect(answers().at(-1)).toEqual(['1', 'Ready.\n\nI asked the owner about the change.'])
+      expect(host.notes).toHaveLength(1)
+      expect(host.notes[0]!.body).toContain('“one”')
+    })
+
+    it('leaves it unanswered once it is too old, or the owner put the thread away', async () => {
+      const old = await failed()
+      await old.goesOn('Late', {}, NOW + 25 * 60 * 60_000)
+      expect(old.answers()).toHaveLength(1)
+      const away = await failed()
+      away.host.outcome['thread-1'] = { delivered: true, status: 'failed', closed: true, reply: null }
+      await away.service.tick(NOW)
+      await away.goesOn('For the owner')
+      expect(away.answers()).toHaveLength(1)
+    })
+
+    it('answers a later message on its own and still answers the one that failed', async () => {
+      const { answers, ask, turn, host, service, goesOn } = await failed()
+      await ask('2', 'two')
+      turn('thread-1', 'Two', ['two'])
+      host.outcome['thread-1'] = { delivered: true, status: 'completed', reply: 'Two' }
+      await service.tick(NOW)
+      await goesOn('One')
+      expect(answers()).toEqual([
+        ['1', LATER],
+        ['2', 'Two'],
+        ['1', 'One'],
+      ])
+    })
+
+    it('does not send the words again when the first send may have arrived', async () => {
+      const { goesOn, transport, service } = await failed()
+      const send = vi.spyOn(transport, 'send').mockRejectedValueOnce(new SendUnsure('timed out'))
+      await goesOn('One')
+      await service.tick(NOW + 60 * 60_000)
+      expect(send.mock.calls.filter(([, text]) => text === 'One')).toHaveLength(1)
+    })
+  })
+
+  it('says once that the answer comes later while a usage limit holds the thread', async () => {
+    const { host, service, ask, turn, answers } = await asking()
+    await ask('1', 'one')
+    host.outcome['thread-1'] = { delivered: true, status: 'running', held: true, reply: null }
+    for (let n = 0; n < 3; n += 1) await service.tick(NOW)
+    await ask('2', 'two')
+    await service.tick(NOW)
+    expect(answers()).toEqual([['1', LATER]])
+    turn('thread-1', 'Both', ['one', 'two'])
+    host.outcome['thread-1'] = { delivered: true, status: 'completed', reply: 'Both' }
+    await service.tick(NOW)
+    expect(answers().at(-1)).toEqual(['2', 'Both'])
   })
 
   it('waits for the turn that carries on what a limit cut short', async () => {

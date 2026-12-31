@@ -4,6 +4,7 @@ import {
   blockerTallyLine,
   briefRowHost,
   briefRowLook,
+  briefRowSubject,
   briefRows,
   buildNeedsYou,
   finishedSince,
@@ -11,6 +12,7 @@ import {
   type NeedsYouChat,
   isHostRow,
 } from '../src/needsYou'
+import { pairAskText, signInText } from '../src/hostAsks'
 import { kindDestination, mergedDestination, NOTICE_KINDS, type NoticeKind } from '../src/chat/noticeRouting'
 import { needsYouInput, isHostDestination, type HostOverview } from '../src/hostOverview'
 
@@ -529,4 +531,52 @@ it('lists in Needs you whatever a notification sends there, with a badge equal t
   expect(mergedDestination(['done', 'done'])).not.toBe('needs-you')
   // Finished, reviewed and plan notices are never in Needs you, so none sends there.
   expect(NOTICE_KINDS.filter((kind) => kindDestination(kind) === 'needs-you')).toEqual(['input', 'failed'])
+})
+
+it('lists a signed-out app or login and a waiting device once each, and folds the threads a login stopped into its row', () => {
+  const failedChat = (taskId: string): NeedsYouChat => ({ ...chat('mini', taskId), status: 'failed' })
+  const host = {
+    projects: [],
+    tasks: [],
+    agents: [],
+    errors: [],
+    resources: {
+      memory: null,
+      low: null,
+      signIns: [
+        { kind: 'chat-app', id: 'c1', app: 'whatsapp' },
+        { kind: 'chat-app', id: 'c2', app: 'slack' },
+        { kind: 'provider', provider: 'claude-code', accountId: 'work', threads: ['a', 'b'] },
+      ],
+      pairAsks: [{ id: 'r1', name: 'Demo phone' }],
+    },
+  } as unknown as HostOverview
+  const input = {
+    ...needsYouInput([{ id: 'mini', data: host }]),
+    chats: [failedChat('a'), failedChat('b'), failedChat('c')],
+  }
+  const model = buildNeedsYou({ ...input, online: () => true })
+  expect(model.failed.map(({ taskId }) => taskId)).toEqual(['c'])
+  expect(model.needsYou).toBe(5)
+  const rows = briefRows(model)
+  expect(rows.map((row) => [row.kind, briefRowSubject(row)])).toEqual([
+    ['pair-ask', 'r1'],
+    ['sign-in', 'chat-app:c1'],
+    ['sign-in', 'chat-app:c2'],
+    ['sign-in', 'provider:claude-code:work'],
+    ['failure', 'c'],
+  ])
+  expect(rows.slice(0, 4).every(isHostRow)).toBe(true)
+  const say = (text: string, values: Record<string, string | number> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]))
+  expect(signInText(host.resources!.signIns![0]!, 'Mac mini', say)).toEqual({
+    title: 'WhatsApp is signed out on Mac mini',
+    detail: 'Messages are not answered',
+  })
+  expect(signInText(host.resources!.signIns![2]!, 'Mac mini', say).detail).toBe('2 threads stopped')
+  expect(pairAskText(host.resources!.pairAsks![0]!, 'Mac mini', say).title).toBe(
+    'Demo phone wants to connect to Mac mini',
+  )
+  // A host this device cannot reach asks for nothing.
+  expect(buildNeedsYou({ ...input, online: () => false }).needsYou).toBe(0)
 })

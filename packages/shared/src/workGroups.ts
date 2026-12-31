@@ -1,35 +1,36 @@
 // What Work's open threads need. Apart from workThreads, which the phone's tests load in Node, because the lifecycle it
 // reads brings in modules Node cannot resolve without a bundler.
-import { threadLifecycle, threadUiState, type LifecycleGoal, type LifecycleTask } from './chat/threadLifecycle'
+import type { Task } from './types/workspace'
+import { threadLifecycle, type LifecycleGoal, type LifecycleTask } from './chat/threadLifecycle'
+import { threadStanding } from './chat/threadStatus'
 
 /** What an open thread needs, most urgent first. */
 export type WorkGroupKey = 'needs-you' | 'running' | 'waiting' | 'landing' | 'idle'
 
+type WorkTask = LifecycleTask & Partial<Pick<Task, 'step' | 'waitingOn'>>
+
 /**
- * What an open thread needs, read from its shared UI state so it agrees with the row's glyph: Needs you while it asks
- * the person something, or failed; Running while its agent, or the checks it waits on, work; Waiting while it waits its
- * turn or a usage limit, or its goal waits, is paused or is blocked; Ready to land once it is ready for review or has an open pull
- * request; otherwise Idle.
+ * What an open thread needs, read from how it stands (`threadStanding`) so it agrees with its row and its group: Needs
+ * you while it asks the person something, or failed; Running while something of it runs now; Waiting while it goes on
+ * by itself later, or is blocked or paused; Ready to land once it is ready for review or has an open pull request;
+ * otherwise Idle.
  */
-export function workGroup(task: LifecycleTask, goal?: LifecycleGoal | null): WorkGroupKey {
+export function workGroup(task: WorkTask, goal?: LifecycleGoal | null): WorkGroupKey {
   if (task.status === 'needs-input' || (task.status === 'failed' && !task.doneAt)) return 'needs-you'
-  const life = threadLifecycle(task, goal)
-  const state = threadUiState(life)
-  if (state === 'needs-you' || state === 'failed') return 'needs-you'
-  if (state === 'running' || state === 'waiting-checks') return 'running'
-  const held = state === 'waiting-limit' || state === 'blocked' || state === 'paused'
-  // A goal waiting for a thread or a time goes on by itself, so it is not idle.
-  const goalWaits = !!life.waiting && 'goal' in life.waiting && !!life.waiting.goal
-  if (held || goalWaits || life.waiting?.on === 'room') return 'waiting'
-  if (task.status === 'ready-for-review' || life.delivered?.via === 'pull-request') return 'landing'
+  const standing = threadStanding(task, goal)
+  if (standing === 'needs-you') return 'needs-you'
+  if (standing === 'working') return 'running'
+  if (standing !== 'resting') return 'waiting'
+  if (task.status === 'ready-for-review' || threadLifecycle(task, goal).delivered?.via === 'pull-request')
+    return 'landing'
   return 'idle'
 }
 
 /**
- * Whether a list shortened by "Show more" keeps the thread in view anyway: it needs the person, is at work or waits for
- * room, so nothing that matters now is ever folded away.
+ * Whether a list shortened by "Show more" keeps the thread in view anyway: it needs the person, is at work or waits,
+ * so nothing that matters now is ever folded away.
  */
-export const staysInView = (task: LifecycleTask, goal?: LifecycleGoal | null) => {
+export const staysInView = (task: WorkTask, goal?: LifecycleGoal | null) => {
   const key = workGroup(task, goal)
   return key !== 'landing' && key !== 'idle'
 }

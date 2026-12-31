@@ -131,6 +131,7 @@ import { deletedOpenThreads, sayThreadGone } from '../navigation/findThread'
 import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { onHostChanges } from './hostChanges'
+import { hostStores } from './hostStores'
 import { createPublishedStores } from './publishedStores'
 import { rereadBindings } from './rereadBindings'
 
@@ -341,8 +342,7 @@ const runtimes = createRuntimeRegistry((host) =>
 )
 const mountRequests = hotState('mountRequests', createMountRequests)
 
-// Every loaded store's API by host, for views that show a host other than the active one (the sidebar, selection).
-const published = createPublishedStores<WorkspaceApi>('stores')
+const published = hostStores
 export const subscribePublished = published.subscribe
 /** A host's loaded store, read at call time (for code that runs after a render, like applying a selection). */
 export const publishedStore = (host: string): WorkspaceApi | null => published.get(host)

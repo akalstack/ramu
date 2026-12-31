@@ -22,11 +22,15 @@ import { LoginBadge } from './LoginBadge'
  * The provider's logins for a picker, with the one the thread runs on. `pending`: the thread has not started, so a
  * login it does not name is chosen when it starts and none is marked as its own.
  */
-export function useLoginChoices(settings: Pick<AgentSettings, 'provider' | 'model' | 'accountId'>, pending = false) {
+export function useLoginChoices(
+  settings: Pick<AgentSettings, 'provider' | 'model' | 'accountId'>,
+  pending = false,
+  enabled = true,
+) {
   const { preferences } = useAppSettings()
   const config = preferences.providerBinaries
   const order = providerAccountOrder(config, settings.provider)
-  const several = order.length > 1
+  const several = enabled && order.length > 1
   const logins = useAccountLogins(several)[settings.provider] ?? {}
   const readings = useAccountUsage(several)
   const label = useAccountLabel('picker')
@@ -44,6 +48,7 @@ export function useLoginChoices(settings: Pick<AgentSettings, 'provider' | 'mode
     name: (id: string) => label(settings.provider, id, logins[id]) ?? providerName(settings.provider),
     badge: (id: string) => loginBadge(config, settings.provider, id, logins[id], shown),
     usage,
+    signedOut: (id: string) => !!logins[id]?.signedOut,
     line: (id: string) => accountUsageLine(usage(id), currentLanguage()),
   }
 }

@@ -119,10 +119,17 @@ export function PullRequestStateMark({
   icon,
   tone,
   size = 15,
-}: Pick<PullRequestBadge, 'icon' | 'tone'> & { size?: number }) {
+  inRow,
+}: Pick<PullRequestBadge, 'icon' | 'tone'> & {
+  size?: number
+  /** In a list of threads, where its colour stays quieter than the titles. */
+  inRow?: boolean
+}) {
   const { c } = useTheme()
   const Icon = STATE_ICON[icon]
-  return <Icon size={size} color={c[paletteTone(tone)]} />
+  const name = paletteTone(tone)
+  const soft = inRow && (name === 'ok' || name === 'need' || name === 'bad')
+  return <Icon size={size} color={soft ? c.rowMark[name] : c[name]} />
 }
 
 /**

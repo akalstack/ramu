@@ -1,8 +1,9 @@
 import { UPDATE_EVENT_SQL } from './eventRevision'
 import type { AppPreferences, AgentTask, AgentEvent, AgentSessionState, SetupOmission } from '@ramu/shared/types'
+import { isDeepStrictEqual } from 'node:util'
 import { questionState } from '@ramu/shared/chat/questions'
 import { helperRecoverySources, type HelperHistoryLoader } from './helperHistory'
-import { latestTasks } from '@ramu/shared/chat/agentTasks'
+import { isHandbackNote, latestTasks } from '@ramu/shared/chat/agentTasks'
 import { WRITING_STATES } from './constants'
 import { errorMessage } from './util'
 import { transcriptOf } from './handoff'
@@ -29,7 +30,8 @@ export interface RestartRecoveryHost
     Pick<
       SessionStore,
       | 'emit'
-      | 'events'
+      | 'eventsOfKinds'
+      | 'helperRows'
       | 'eventCount'
       | 'get'
       | 'hasRunningTasks'
@@ -169,7 +171,8 @@ export class RestartRecovery {
         if (this.host.shutdown()) break
         this.helperRecoveryPending.delete(id)
         const session = this.host.get(id)
-        const snapshot = this.host.events(id)
+        const count = this.host.eventCount(id)
+        const snapshot = this.taskEvents(id, ['settings', 'init'])
         const tasks = latestTasks(snapshot).filter(
           (task) =>
             !this.db
@@ -211,11 +214,14 @@ export class RestartRecovery {
           this.host.live.has(id) ||
           this.host.runners.has(id) ||
           this.host.get(id).providerSessionId !== session.providerSessionId ||
-          this.host.eventCount(id) !== snapshot.length
+          this.host.eventCount(id) !== count
         )
           continue
+        const rows = history.some(({ events }) => events.length)
+          ? this.host.helperRows(id)
+          : (new Map() as ReturnType<SessionStore['helperRows']>)
         for (const { task, events, error } of history) {
-          this.mergeHelperHistory(id, task, events)
+          this.mergeHelperHistory(id, task, events, rows)
           this.host.updateTask(id, task.agentId, {
             ...task,
             status: task.status === 'running' ? 'stopped' : task.status,
@@ -234,12 +240,29 @@ export class RestartRecovery {
     return this.helperRecovery
   }
 
-  private mergeHelperHistory(id: string, task: AgentTask, recovered: AgentEvent[]): void {
-    const rows = this.db.prepare('SELECT seq, event FROM agent_events WHERE session_id = ? ORDER BY seq').all(id) as {
-      seq: number
-      event: string
-    }[]
-    const existing = rows.map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
+  /** A thread's helper cards and what `latestTasks` needs beside them, with events of `more` kinds, in order. */
+  private taskEvents(id: string, more: AgentEvent['kind'][] = []): AgentEvent[] {
+    const events = this.host.eventsOfKinds(id, [...more, 'agent'])
+    // The report a helper handed back is in one of its tool calls, most of a long thread, read only when a card asks.
+    return events.some((event) => event.kind === 'agent' && isHandbackNote(event.summary))
+      ? this.host.eventsOfKinds(id, [...more, 'agent', 'tool-use'])
+      : events
+  }
+
+  private mergeHelperHistory(
+    id: string,
+    task: AgentTask,
+    recovered: AgentEvent[],
+    helpers: ReturnType<SessionStore['helperRows']>,
+  ): void {
+    const names = new Set([
+      ...recovered.flatMap((event) => event.agentId ?? []),
+      ...(task.toolUseId ? [task.toolUseId] : []),
+    ])
+    const existing = [...names]
+      .flatMap((name) => helpers.get(name) ?? [])
+      .sort((a, b) => a.seq - b.seq)
+      .map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
     const used = new Set<number>()
     for (const event of recovered) {
       if (!event.agentId || !['text', 'tool-use', 'tool-result'].includes(event.kind)) continue
@@ -269,6 +292,9 @@ export class RestartRecovery {
         event.kind === 'tool-use'
           ? { ...match.event, toolUseId: event.toolUseId, agentId: event.agentId }
           : { ...event, at: match.event.at }
+      // Most rows are already as the provider has them. Writing them again would make every reader, on this host and on
+      // other devices, take the whole conversation as changed after each restart.
+      if (isDeepStrictEqual(JSON.parse(JSON.stringify(merged)), match.event)) continue
       this.db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(merged), id, id, match.seq)
       this.host.emit(id, merged, match.seq)
     }
@@ -303,7 +329,7 @@ export class RestartRecovery {
         if (!this.host.admitStart(session.taskId, this.resumeWhenRoom, pending, 'delegated')) continue
         try {
           // Old requests belong to dead processes. Let the resumed provider ask again, without carrying approvals.
-          const events = this.host.events(id)
+          const events = this.host.requestEvents(id)
           const resolved = new Set(events.filter((e) => e.kind === 'request-resolved').map((e) => e.requestId))
           for (const event of events)
             if (
@@ -312,13 +338,15 @@ export class RestartRecovery {
               !resolved.has(event.requestId)
             )
               this.host.record(id, { kind: 'request-resolved', requestId: event.requestId, outcome: 'cancelled' })
-          this.host.settleTasks(id)
           const unfinished = new Set(
-            latestTasks(events)
+            latestTasks(this.host.eventsOfKinds(id, ['agent']))
               .filter((task) => task.status === 'running')
               .map((task) => task.agentId),
           )
-          const helpers = latestTasks(this.host.events(id))
+          this.host.settleTasks(id)
+          const tasks = latestTasks(this.taskEvents(id))
+          const rows = tasks.length ? this.host.helperRows(id) : (new Map() as ReturnType<SessionStore['helperRows']>)
+          const helpers = tasks
             .filter((task) => task.recovered || unfinished.has(task.agentId))
             .map((task) => ({
               agentId: task.agentId,
@@ -328,13 +356,10 @@ export class RestartRecovery {
               progress: task.summary,
               recoveryError: task.recoveryError,
               transcript: transcriptOf(
-                this.host
-                  .events(id)
-                  .filter((event) => event.agentId === task.agentId)
-                  .map((event) => {
-                    const { agentId: _, ...root } = event
-                    return root as AgentEvent
-                  }),
+                (rows.get(task.agentId) ?? []).map((row) => {
+                  const { agentId: _, ...root } = JSON.parse(row.event) as AgentEvent
+                  return root as AgentEvent
+                }),
               ).slice(-5000),
             }))
           // A routine run's approval is the person's to answer, so the agent is not handed it.

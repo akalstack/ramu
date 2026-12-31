@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  chatRowStands,
+  standingCounts,
   summaryThreads,
   threadBoard,
   threadBoardCounts,
@@ -44,12 +46,12 @@ describe('threadBoardGroup', () => {
     expect(group({ status: 'failed', executionState: 'failed' })).toBe('needs-you')
   })
 
-  it('puts running threads and those waiting in line under Working', () => {
+  it('puts only what runs now under Working, and what goes on by itself later under Waiting', () => {
     expect(group({ status: 'running', executionState: 'running' })).toBe('working')
-    expect(group({ hold: { kind: 'room', host: 'mac', position: 2 } })).toBe('working')
-    expect(group({ waitingUntil: Date.now() + 60_000 })).toBe('working')
+    expect(group({ hold: { kind: 'room', host: 'mac', position: 2 } })).toBe('waiting')
+    expect(group({ waitingUntil: Date.now() + 60_000 })).toBe('waiting')
     expect(group({ waitingOn: [{ threadId: 'o', title: 'Other', state: 'working' }] as Task['waitingOn'] })).toBe(
-      'working',
+      'waiting',
     )
     expect(group({ status: 'running', executionState: 'running', pullRequest: pr({ merging: 'queued' }) })).toBe(
       'working',
@@ -76,7 +78,7 @@ describe('threadBoardGroup', () => {
   it('keeps an auto-merge under Merging while its goal only waits for the checks', () => {
     const goalState = { status: 'active' } as Task['goalState']
     expect(group({ goalState, pullRequest: pr({ merging: 'auto', checks: 'pending' }) })).toBe('merging')
-    expect(group({ goalState, pullRequest: pr({ checks: 'pending' }) })).toBe('working')
+    expect(group({ goalState, pullRequest: pr({ checks: 'pending' }) })).toBe('waiting')
   })
 
   it('puts under Done exactly the threads marked done, and those that ended by themselves under Finished', () => {
@@ -141,10 +143,37 @@ describe('threadBoard', () => {
     )
   })
 
-  it('keeps work in the order it was started, with the line after it by place', () => {
+  it('keeps work in the order it was started, and what waits after it: a blocked goal, the line by place, the rest', () => {
     const held = (id: string, position: number) => thread(id, { hold: { kind: 'room', host: 'mac', position } })
-    const board = threadBoard([held('second', 2), running('b', 2, 9), held('first', 1), running('a', 1, 1)])
-    expect(board[0]!.threads.map((task) => task.id)).toEqual(['a', 'b', 'first', 'second'])
+    const board = threadBoard([
+      thread('limit', { waitingUntil: 5 }),
+      held('second', 2),
+      running('b', 2, 9),
+      thread('blocked', { goalState: { status: 'blocked' } as Task['goalState'] }),
+      held('first', 1),
+      running('a', 1, 1),
+    ])
+    expect(board.map(({ group: name, threads }) => [name, threads.map((task) => task.id)])).toEqual([
+      ['working', ['a', 'b']],
+      ['waiting', ['blocked', 'first', 'second', 'limit']],
+    ])
+  })
+
+  it('says the chat’s own limit in place of how many of its threads wait, only while none of them works', () => {
+    const waits = thread('w', { waitingUntil: 5 })
+    const words = (...tasks: Task[]) => {
+      const { own, parts } = chatRowStands(threadBoardStatus(threadBoard(tasks)), { kind: 'limit' })
+      return [own, ...parts.map(({ text }) => text)]
+    }
+    expect(words(waits)).toEqual([true])
+    expect(words(waits, thread('asks', { status: 'needs-input', inputSummary: ASKS }))).toEqual([true, '1 needs you'])
+    expect(words(waits, running('a', 1))).toEqual([false, '{0} working', '{0} waiting'])
+    expect(chatRowStands(threadBoardStatus(threadBoard([waits])), null)).toMatchObject({ own: false })
+  })
+
+  it('counts a host’s threads as its lists group them', () => {
+    const tasks = [running('a', 1), thread('w', { waitingUntil: 5 }), thread('d', { doneAt: 1 }), thread('rests')]
+    expect(standingCounts(tasks)).toEqual({ working: 1, waiting: 1 })
   })
 
   it('says in a chat row what the list shows', () => {
@@ -170,7 +199,8 @@ describe('threadBoard', () => {
     ])
     expect(summaryThreads(board).map((task) => task.id)).toEqual(['asks', 'failed', 'works', 'line', 'review'])
     expect(threadBoardTotals(board).map(({ text, values }) => text.replace('{0}', String(values[0])))).toEqual([
-      '2 working',
+      '1 working',
+      '1 waiting',
       '2 need you',
       '1 to review',
     ])

@@ -9,6 +9,8 @@ import { useChatFade } from '../../../chat/ChatMotion'
 import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
 import { EventSequences, thinkingKey, useRememberedOpen } from '../lib/openRows'
+import { SHOWN_THOUGHT } from '@ramu/shared/chat/shownSteps'
+import { ShownRows } from '../lib/shownSteps'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { endFollow } from '../../../chat/endFollow'
 import { scrollMotion } from '../../../workspace/panelMotion'
@@ -34,6 +36,8 @@ export function ThinkingRow({ text, event, active = false }: { text: string; eve
   const sequences = useContext(EventSequences)
   const [open, setOpen] = useRememberedOpen(event && thinkingKey(event, sequences))
   const body = useScrollFade<HTMLDivElement>()
+  const rows = useContext(ShownRows)
+  useLayoutEffect(() => (active ? rows.show(SHOWN_THOUGHT) : undefined), [rows, active])
   const row = useMemo(() => thoughtWorkRow(text, active, translate), [text, active])
   // The closed line moves on a paragraph at a time while it streams, each one fading in as a reply's blocks do.
   const lineFade = useChatFade<HTMLSpanElement>(active ? String(thoughtBlock(text)) : '')

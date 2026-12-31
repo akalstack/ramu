@@ -13,7 +13,12 @@ export interface SummaryPart {
 }
 
 /** Colour only what asks for the person or is at work; everything else stays quiet. */
-const TONE: Record<ThreadBoardCount['group'], SummaryTone> = { 'needs-you': 'need', working: 'run', review: 'text2' }
+const TONE: Record<ThreadBoardCount['group'], SummaryTone> = {
+  'needs-you': 'need',
+  working: 'run',
+  waiting: 'text2',
+  review: 'text2',
+}
 
 /** A chat's or a thread's threads, by the groups of the Threads list. */
 export const boardSummary = (status: readonly ThreadBoardCount[]): SummaryPart[] =>

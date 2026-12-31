@@ -858,7 +858,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'threads',
     title: 'Empty Ramu’s trash after',
     path: 'trashDays',
-    help: 'Removes files in Ramu’s trash for good. Can’t be undone.',
+    help: 'Only Ramu’s own trash, where backups and files from disks without a trash go. Can’t be undone.',
     words: 'cleanup trash bin retention undo days',
     options: [
       { value: 7, label: '7 days' },

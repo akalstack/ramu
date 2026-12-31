@@ -14,8 +14,29 @@ export function onSlowStatement(tell: SlowStatement): void {
   slowStatement = tell
 }
 
+/**
+ * The function that ran a statement, such as `SessionStore.lastReply`: dozens read the same table, and the table alone
+ * does not say which of them was slow. Read from the stack only once a statement was.
+ */
+function askedBy(): string | null {
+  const { stackTraceLimit } = Error
+  Error.stackTraceLimit = 12
+  const stack = new Error().stack ?? ''
+  Error.stackTraceLimit = stackTraceLimit
+  const names = stack
+    .split('\n')
+    .flatMap((line) => /^\s+at (?:async )?(?:new )?([\w$.<>#]+)(?: \[as \w+\])? \(/.exec(line)?.[1] ?? [])
+  return names.find((name) => !OWN_FRAMES.test(name))?.replace(/^(Object|Array|Map|Set)\./, '') ?? null
+}
+/** Frames between a statement and whoever asked: this file's, and those of what else wraps statements. */
+const OWN_FRAMES =
+  /^((askedBy|describe)\$?\d*|Statement(Sync)?\..*|Object\.(value|all|get|run)|call|.*<anonymous>|Array\..*)$/
+
 /** Never the statement's values, nor its text beyond the table. */
-const describe = (sql: string) => `database ${/\b(?:FROM|INTO|UPDATE)\s+([a-z_]+)/i.exec(sql)?.[1] ?? 'statement'}`
+const describe = (sql: string) => {
+  const by = askedBy()
+  return `database ${/\b(?:FROM|INTO|UPDATE)\s+([a-z_]+)/i.exec(sql)?.[1] ?? 'statement'}${by ? ` in ${by}` : ''}`
+}
 
 function timed(statement: StatementSync, sql: string, slow: SlowStatement): StatementSync {
   for (const name of ['all', 'get', 'run'] as const) {

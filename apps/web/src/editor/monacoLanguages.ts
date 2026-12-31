@@ -81,6 +81,7 @@ import 'monaco-editor/languages/definitions/wgsl/register.js'
 import 'monaco-editor/languages/definitions/xml/register.js'
 import 'monaco-editor/languages/definitions/yaml/register.js'
 import { editor, languages } from 'monaco-editor/editor/editor.api.js'
+import { ADDED_LANGUAGES } from '@ramu/shared/workspace/codeLanguage'
 
 // JSON has no basic-language registration in Monaco; keep its highlighting local.
 languages.register({
@@ -152,11 +153,36 @@ for (const id of Object.keys(REACT) as (keyof typeof REACT)[]) {
   languages.onLanguage(id, () => void loadReact(id))
 }
 
+// Languages Monaco has no list entry for. Shiki alone colours them, so until its grammar has loaded they are plain.
+const added = new Set(ADDED_LANGUAGES.map(({ id }) => id))
+const PAIRS = [
+  ['(', ')'],
+  ['[', ']'],
+  ['{', '}'],
+] satisfies [string, string][]
+for (const { id, name, extensions, files, line, block } of ADDED_LANGUAGES) {
+  languages.register({
+    id,
+    aliases: [name, id],
+    extensions: extensions.map((extension) => `.${extension}`),
+    ...(files ? { filenames: [...files] } : {}),
+  })
+  const quoted = [...PAIRS.map(([open, close]) => ({ open, close })), { open: '"', close: '"', notIn: ['string'] }]
+  languages.setLanguageConfiguration(id, {
+    comments: { ...(line ? { lineComment: line } : {}), ...(block ? { blockComment: [...block] } : {}) },
+    brackets: PAIRS,
+    autoClosingPairs: quoted,
+    surroundingPairs: quoted.map(({ open, close }) => ({ open, close })),
+    indentationRules: { increaseIndentPattern: /[{([]\s*$/, decreaseIndentPattern: /^\s*[})\]]/ },
+  })
+}
+
 /**
  * Resolves once Monaco has installed the language's own tokenizer. Monaco registers it lazily, after anything set
  * before then, so a replacement tokenizer has to wait for it.
  */
 export async function monarchReady(id: string) {
+  if (added.has(id)) return
   if (id in REACT) await loadReact(id as keyof typeof REACT)
   else await editor.colorize('', id, {})
 }
