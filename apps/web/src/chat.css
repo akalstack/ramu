@@ -39,7 +39,7 @@
 }
 .composer-tray > :last-child,
 .composer-tray:not(:has(> .composer-tray-stack .composer-tray-chip-trigger))
-  > :nth-last-child(2):has(+ .composer-tray-stack) {
+  > :is(.composer-tray-section, [data-thread-states], [data-state-line]):nth-last-child(2):has(+ .composer-tray-stack) {
   --line-below: calc(2px + var(--composer-tray-overlap));
 }
 .composer-tray.start-chips {
