@@ -1043,7 +1043,7 @@ function BranchName({ name, whole = false }: { name: string; whole?: boolean }) 
       }}
     >
       <span className="min-w-0 truncate">{name}</span>
-      {copied && <Check size={10} className="flex-none text-ok" aria-hidden="true" />}
+      {copied && <Check size={12} className="ml-0.5 flex-none text-ok" aria-hidden="true" />}
     </Button>
   )
 }

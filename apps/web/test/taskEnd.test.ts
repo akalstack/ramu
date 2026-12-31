@@ -116,3 +116,9 @@ it('says a thread waiting on threads at work with the working mark, never with a
   // Only its name tells the two apart.
   expect(waits).toMatch(/task-mark.*aria-label="Waiting on \{0\}"/)
 })
+
+it('ends every age at the same right edge, however short it is', () => {
+  const slot = /<span class="(task-trailing[^"]*)">/.exec(firstLine(task()))![1]!
+  expect(slot).toContain('justify-end')
+  expect(slot).not.toContain('justify-center')
+})

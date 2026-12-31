@@ -120,7 +120,7 @@ export function TaskEnd({
   const hidesMark = hidePullRequestState && stateIsPullRequest(row.state)
   const mark = row.state && !hidesMark ? <RowStateGlyph task={task} row={row} /> : null
   const time = (
-    <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
+    <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-end">
       {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
       {word ??
         (!timeOnly && waits ? (

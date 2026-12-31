@@ -27,6 +27,20 @@ export const bubbleText = ({ colors: c }: ThemeVariant) => ({
 })
 
 /**
+ * The status colours of the small mark after a pull request's number in a list of threads, softened toward secondary
+ * text so a row's mark is never louder than its title: passed checks the most, failed ones the least. Each still
+ * reads (3:1) on a plain, hovered and selected row, in any theme.
+ */
+export function rowMarkColors({ overlay, colors: c }: ThemeVariant): Record<'ok' | 'need' | 'bad', string> {
+  const ink = overlay === 'white' ? '#ffffff' : '#111118'
+  // The deepest row fill, a selected row under the pointer, over either surface a list sits on.
+  const rows = [c.window, c.canvas].map((surface) => mixColors(surface, ink, 0.13))
+  const soft = (color: string, amount: number) =>
+    rows.reduce((mark, row) => readableOn(mark, row, 3, c.text), mixColors(color, c.muted, amount))
+  return { ok: soft(c.ok, 0.55), need: soft(c.warn, 0.35), bad: soft(c.bad, 0.15) }
+}
+
+/**
  * Maps a theme appearance onto the roles. A theme keeps its stored roles, so every theme made before the redesign
  * draws with the same hierarchy: canvas is the surface, muted and placeholder are the second and third text, primary
  * is the accent and the theme's accent marks running work.

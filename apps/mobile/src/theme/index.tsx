@@ -64,6 +64,8 @@ const dark = {
   needWash: 'rgba(242,177,73,0.14)',
   bad: '#ff6f66',
   badWash: 'rgba(255,111,102,0.10)',
+  /** The softened status colours of a thread row's pull request mark (rowMarkColors). */
+  rowMark: { ok: '#7ab293', need: '#d5ab6a', bad: '#f17670' },
   terminal: '#0e0e10',
   /** What a page paints: the window color, or the see-through layer over the theme's background. */
   page: '#09090b',
@@ -107,6 +109,7 @@ const light: Palette = {
   needWash: 'rgba(161,95,0,0.12)',
   bad: '#c8312b',
   badWash: 'rgba(200,49,43,0.09)',
+  rowMark: { ok: '#386551', need: '#855a1f', bad: '#b63632' },
   terminal: '#0e0e10',
   page: '#f3f3f5',
   stage: '#f3f3f5',

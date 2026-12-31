@@ -82,7 +82,7 @@ export function DisconnectRepositoryDialog({
           const text = (
             <>
               <span className="w-full truncate text-foreground">{row.title}</span>
-              <span className={row.use.hold ? 'text-caption text-warn' : 'text-caption'}>{row.reason}</span>
+              <span className={row.use.hold ? 'text-caption text-need' : 'text-caption'}>{row.reason}</span>
             </>
           )
           return (

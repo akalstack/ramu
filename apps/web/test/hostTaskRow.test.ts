@@ -442,7 +442,7 @@ it('says how a pull request’s checks stand with one mark after its number, and
   expect(marks(html('success', 'conflicts'))).toEqual(['conflict'])
   expect(marks(html('success', 'ready'))).toEqual(['ready'])
   expect(marks(html('success', 'merged', 'merged'))).toEqual([])
-  expect(html('success')).toMatch(/#165<\/span><svg[^>]*text-ok/)
+  expect(html('success')).toMatch(/#165<\/span><span class="ml-0.5[^"]*"><svg[^>]*text-\(--row-ok\)/)
   // The words are for the pointer and a screen reader; the project's name has the room.
   expect(html('success').replace(/<[^>]+>/g, ' ')).not.toMatch(/Checks|passed/)
   expect(html('success')).toMatch(/task-place[^>]*flex-\[0_1_auto\].*task-fact[^>]*flex-none/)

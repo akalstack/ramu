@@ -86,6 +86,9 @@ describe('theme', () => {
         '--ok',
         '--warn',
         '--bad',
+        '--row-ok',
+        '--row-need',
+        '--row-bad',
       ]) {
         expect(declared(source, name), name).toBe(vars[name])
       }

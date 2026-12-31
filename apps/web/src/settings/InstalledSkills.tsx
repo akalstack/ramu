@@ -289,7 +289,7 @@ export function InstalledSkills() {
             />
             <Button
               variant="secondary"
-              className="bg-card hover:bg-card-hover flex-none"
+              className="bg-card hover:bg-fill-hover flex-none"
               disabled={!source.trim() || busy || !available}
               onClick={() =>
                 void act(async () =>

@@ -104,7 +104,7 @@ export function StashRow({
                   />
                   <span className="flex-1" />
                   <span
-                    className={`letter text-caption flex-none ${file.status === 'A' ? 'text-good' : file.status === 'D' ? 'text-bad' : 'text-muted-foreground'}`}
+                    className={`letter text-caption flex-none ${file.status === 'A' ? 'text-ok' : file.status === 'D' ? 'text-bad' : 'text-muted-foreground'}`}
                   >
                     {file.status}
                   </span>

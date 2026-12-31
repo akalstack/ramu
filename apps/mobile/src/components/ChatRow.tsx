@@ -530,7 +530,12 @@ export const ChatRow = memo(function ChatRow({
                         >
                           {`#${fact.pullRequest.number}`}
                         </T>
-                        {prMark ? <PullRequestStateMark icon={prMark.icon} tone={prMark.tone} size={12} /> : null}
+                        {/* 6px from the number, as on the desktop. */}
+                        {prMark ? (
+                          <View style={{ marginLeft: 3 }}>
+                            <PullRequestStateMark icon={prMark.icon} tone={prMark.tone} size={12} inRow />
+                          </View>
+                        ) : null}
                         {otherOpenPullRequests(fact.pullRequest) ? (
                           <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                             {`+${otherOpenPullRequests(fact.pullRequest)}`}

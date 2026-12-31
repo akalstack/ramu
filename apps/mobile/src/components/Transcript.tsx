@@ -2630,7 +2630,7 @@ function ToolRow({
       {approvalInfo ? (
         <View
           accessibilityLabel={say(approvalInfo.label)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
         >
           {approvalInfo.state === 'allowed' ? <Check size={12} color={c.ok} /> : <X size={12} color={c.text2} />}
           <T size={font.caption} tone={approvalInfo.state === 'allowed' ? 'ok' : 'text2'}>

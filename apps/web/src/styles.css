@@ -82,6 +82,10 @@
   --ok-wash: #4cc77a1a;
   --bad: #ff6f66;
   --bad-wash: #ff6f661a;
+  /* A thread row's pull request mark: the status colours, softened (rowMarkColors). */
+  --row-ok: #7ab293;
+  --row-need: #d5ab6a;
+  --row-bad: #f17670;
   --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
   --mono: 'SF Mono', Menlo, 'Geist Mono Variable', ui-monospace, monospace;
   /* Spacing: a 4pt grid. */
@@ -203,6 +207,9 @@
   --need-wash: #a15f001f;
   --bad: #c8312b;
   --bad-wash: #c8312b12;
+  --row-ok: #386551;
+  --row-need: #855a1f;
+  --row-bad: #b63632;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.04), 0 0 0 1px rgb(var(--ink) / 0.06);
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06), 0 0 0 1px rgb(var(--ink) / 0.06);
   --float-highlight: 0 0 #0000;

@@ -603,7 +603,18 @@ export function TaskRow({
                 <span className="flex-none tabular-nums" aria-hidden="true">
                   #{fact.pullRequest.number}
                 </span>
-                {rowMark && <PullRequestStateMark {...rowMark} size={12} />}
+                {/* 6px from the number, so the mark reads as its own fact and not as part of the number. */}
+                {rowMark && (
+                  <span className="ml-0.5 inline-flex flex-none">
+                    <PullRequestStateMark
+                      icon={rowMark.icon}
+                      tone={rowMark.tone}
+                      running={rowMark.running}
+                      size={12}
+                      inRow
+                    />
+                  </span>
+                )}
                 <OtherPullRequests pr={fact.pullRequest} />
               </span>
             ) : fact?.kind === 'branch' ? (
