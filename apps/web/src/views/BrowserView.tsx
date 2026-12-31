@@ -222,6 +222,8 @@ export function LocalBrowserView({
         if (next) {
           setTab(next)
           setAddress(next.url)
+          // The page is what is used next, so its address goes to rest.
+          addressField.current?.blur()
         }
         return
       }
@@ -231,6 +233,7 @@ export function LocalBrowserView({
         setPicked(null)
         setTab(opened.tab)
         setAddress(opened.tab.url)
+        addressField.current?.blur()
         if (opened.profileFellBack)
           setError(t('The selected profile is no longer available. This tab opened in Default.'))
       }

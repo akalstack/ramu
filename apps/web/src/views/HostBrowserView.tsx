@@ -232,6 +232,8 @@ export function HostBrowserView({
         setSelected(next.id)
         addressEdited.current = false
         setAddress(next.url)
+        // The page is what is used next, so its address goes to rest.
+        addressField.current?.blur()
       }
     } else {
       const result = await act(() => host.invoke('hostBrowser.open', taskId, url, as))
@@ -244,6 +246,7 @@ export function HostBrowserView({
         setOwned(result.tab.generation)
         addressEdited.current = false
         setAddress(result.tab.url)
+        addressField.current?.blur()
       }
     }
   }
