@@ -1,6 +1,13 @@
 import { goalCarriedOn } from '@ramu/shared/chat/turnResult'
 import { describe, expect, it } from 'vitest'
-import { agentActivityLabel, currentStep, latestCall, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
+import {
+  agentActivityLabel,
+  currentStep,
+  latestCall,
+  messageLast,
+  turnStartedAt,
+  turnSteps,
+} from '../src/chat/agentActivity'
 import { awaitedCommands, holdsTurn, turnWorkEnd } from '../src/chat/helperPresentation'
 import type { AgentEvent } from '../src/types'
 
@@ -305,7 +312,7 @@ describe('latestCall', () => {
   const call = (events: AgentEvent[]) => {
     const latest = latestCall([{ kind: 'user', text: 'Go' }, ...events])
     if (!latest) return latest
-    const { icon: _, ...says } = latest
+    const { icon: _, id: _id, movable: _movable, ...says } = latest
     return says
   }
 
@@ -325,6 +332,32 @@ describe('latestCall', () => {
     expect(call([first, { ...bash('c', 'ls', 'List a helper’s files'), agentId: 'helper' } as AgentEvent])).toEqual({
       words: 'Check the working tree',
     })
+  })
+
+  it('names the command still at work over calls that came and went beside it, and says it can be moved', () => {
+    const at = (events: AgentEvent[], queued?: (id: string) => boolean) => {
+      const latest = latestCall([{ kind: 'user', text: 'Go' }, ...events], queued)
+      return latest && [latest.id, latest.movable]
+    }
+    const read: AgentEvent = { kind: 'tool-use', toolUseId: 'r', name: 'Read', summary: 'a.ts', input: '{}' }
+    const end = (toolUseId: string): AgentEvent => ({ kind: 'tool-result', toolUseId, isError: false, summary: '' })
+    const steer: AgentEvent = { kind: 'user', text: 'also this', steered: true }
+    expect(at([bash('a', 'ls'), read])).toEqual(['a', true])
+    expect(at([bash('a', 'ls'), read, end('r'), steer])).toEqual(['a', true])
+    expect(at([bash('a', 'ls'), bash('b', 'ls'), read])).toEqual(['b', true])
+    expect(at([bash('a', 'ls'), end('a'), read])).toEqual(['r', false])
+    expect(at([read, end('r'), bash('a', 'ls'), end('a')])).toEqual(['a', false])
+    expect(at([bash('a', 'ls')], (id) => id === 'a')).toEqual(['a', false])
+  })
+
+  it('knows a message sent into the turn that nothing followed yet', () => {
+    const steer: AgentEvent = { kind: 'user', text: 'also this', steered: true }
+    const go: AgentEvent = { kind: 'user', text: 'Go' }
+    const late: AgentEvent = { kind: 'tool-result', toolUseId: 'a', isError: false, summary: '' }
+    expect(messageLast([go, bash('a', 'ls'), steer])).toBe(true)
+    expect(messageLast([go, bash('a', 'ls'), steer, late])).toBe(true)
+    expect(messageLast([go, steer, bash('b', 'ls')])).toBe(false)
+    expect(messageLast([go])).toBe(false)
   })
 
   it('has nothing before the turn’s first call and once the turn has a result', () => {

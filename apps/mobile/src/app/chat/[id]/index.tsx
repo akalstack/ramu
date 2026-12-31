@@ -161,7 +161,7 @@ import {
   ApprovalsAboveComposer,
   MessageMenuProvider,
   TranscriptListRow,
-  rowButtons,
+  shownSteps,
   useAnsweringRow,
   type ItemMeta,
 } from '../../../components/Transcript'
@@ -2739,14 +2739,16 @@ function ChatView({
                                     }}
                                     callShown={toolCalls === 'hidden'}
                                     steps={
-                                      workLine !== undefined && clockRow?.id === workLine && clockRow.items.length
+                                      workLine !== undefined &&
+                                      clockRow?.id === workLine &&
+                                      (clockRow.items.length || clockRow.under)
                                         ? {
                                             open: workOpen,
                                             toggle: () => openRows.set(`summary:${workLine}`, !workOpen),
                                           }
                                         : undefined
                                     }
-                                    rowButtons={rowButtons}
+                                    shownSteps={shownSteps}
                                     chat={chat}
                                     // Only a message going out now: one in doubt or waiting for a host says so on its own row.
                                     sending={going.length > 0}

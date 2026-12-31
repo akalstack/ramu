@@ -41,10 +41,15 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { conversationInUse } from '../lib/conversationInUse'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
-import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import {
+  agentActivityLabel,
+  isTurnThinking,
+  latestCall,
+  messageLast,
+  turnStartedAt,
+} from '@ramu/shared/chat/agentActivity'
 import { keepPauses, NO_PAUSES, pausedSince, turnPauses, workClock } from '@ramu/shared/chat/turnPauses'
 import { canMoveCommands } from '@ramu/shared/chat/workRow'
-import { toolIsRunning } from '@ramu/shared/chat/toolStatus'
 import { moveToBackground } from './agent/lib/moveToBackground'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
 import { GoalChip, useShownGoal } from '../chat/GoalChip'
@@ -59,9 +64,9 @@ import { takeParkedDraft } from '../composer/parkedDraft'
 import { TranscriptFind } from './agent/components/TranscriptFind'
 import { FindingText, includesEvent } from '../chat/unfold'
 import { EventSequences, hiddenTurnKey, useSteadySequences } from './agent/lib/openRows'
-import { RowButtons } from './agent/lib/shownButtons'
+import { ShownRows } from './agent/lib/shownSteps'
 import { TranscriptShown } from './agent/lib/transcriptShown'
-import { createShownButtons } from '@ramu/shared/chat/shownButtons'
+import { createShownSteps } from '@ramu/shared/chat/shownSteps'
 import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
@@ -185,7 +190,7 @@ import { TurnStatus } from './agent/components/TurnStatus'
 import { conversationBlocks } from './agent/lib/conversationBlocks'
 import { createTurnClock } from './agent/lib/turnClock'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
-import { holdStatus, latestMovableCall } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, queuedCall } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { showsThread } from '@ramu/shared/chat/reportPlaces'
@@ -1585,7 +1590,7 @@ export const AgentView = memo(function AgentView({
   const lastTurnClock = liveTurnStart === null ? null : workClock(liveTurnStart, lastTurnPaused)
   const thinking = useMemo(() => isTurnThinking(events), [events])
   const [turnClock] = useState(createTurnClock)
-  const [rowButtons] = useState(createShownButtons)
+  const [shownRows] = useState(createShownSteps)
   const transcript: TranscriptContext = useSameFields<TranscriptContext>({
     turnClock,
     sessionId: view.sessionId,
@@ -1673,7 +1678,10 @@ export const AgentView = memo(function AgentView({
     const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
     // With tool calls hidden this line is where the latest call shows, as its row would: in place, until the next one or
     // the turn's end.
-    const call = toolCalls === 'hidden' && liveWorking && !waitingStatus && !hostOffline ? latestCall(events) : null
+    const call =
+      toolCalls === 'hidden' && liveWorking && !waitingStatus && !hostOffline
+        ? latestCall(events, (id) => !!queuedCall(thread?.hold, id))
+        : null
     const state: StatusLineState = {
       offline: hostOffline,
       held: turnHold || openingShown ? (statusLabel ?? undefined) : undefined,
@@ -1685,20 +1693,16 @@ export const AgentView = memo(function AgentView({
       thinking: thinking && !lastTurn?.ended && !waitingStatus,
       goal: liveGoal?.status === 'active',
       paused: hostOffline ? undefined : lastTurnClock?.why,
+      messageLast: messageLast(events),
     }
-    // With tool calls hidden this line carries "Run in background", unless the open steps show it on the call's row.
-    const move = transcript.onBackground
     const stepsKey =
       toolCalls === 'hidden' && lastTurn?.items.some((block) => !conversationBlocks([block], toolCalls).length)
         ? hiddenTurnKey(lastTurn.items[0], eventSequences)
         : undefined
-    const movableId =
-      toolCalls === 'hidden' && move
-        ? latestMovableCall(events, (id) => toolIsRunning(results.get(id), true), thread?.hold)
-        : null
     return () => (
       <TurnStatus
-        movable={movableId && move ? { id: movableId, move } : undefined}
+        callId={call?.id}
+        onBackground={call?.movable ? transcript.onBackground : undefined}
         state={state}
         clock={turnClock}
         since={lastTurnClock?.since ?? null}
@@ -2027,7 +2031,7 @@ export const AgentView = memo(function AgentView({
                             <FindScope found={found} work={earlier.work}>
                               <EventSequences.Provider value={steadySequences}>
                                 <TranscriptShown.Provider value={visible}>
-                                  <RowButtons.Provider value={rowButtons}>
+                                  <ShownRows.Provider value={shownRows}>
                                     <TranscriptList
                                       key={chatKey}
                                       rows={transcriptRows}
@@ -2063,7 +2067,7 @@ export const AgentView = memo(function AgentView({
                                       conversation={chatKey}
                                       onEarlier={moreTurns ? showEarlierTurns : undefined}
                                     />
-                                  </RowButtons.Provider>
+                                  </ShownRows.Provider>
                                 </TranscriptShown.Provider>
                               </EventSequences.Provider>
                             </FindScope>

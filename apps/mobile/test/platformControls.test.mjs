@@ -26,7 +26,7 @@ import * as helperPresentation from '../../../packages/shared/src/chat/helperPre
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as threadDone from '../../../packages/shared/src/chat/threadDone.ts'
-import * as shownButtons from '../../../packages/shared/src/chat/shownButtons.ts'
+import * as shownSteps from '../../../packages/shared/src/chat/shownSteps.ts'
 import * as turnHeadline from '../../../packages/shared/src/chat/turnHeadline.ts'
 import * as turnPauses from '../../../packages/shared/src/chat/turnPauses.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
@@ -317,7 +317,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
-    '@ramu/shared/chat/shownButtons': shownButtons,
+    '@ramu/shared/chat/shownSteps': shownSteps,
     '@ramu/shared/chat/turnHeadline': turnHeadline,
     '@ramu/shared/chat/turnPauses': turnPauses,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
@@ -7614,6 +7614,7 @@ function chatView() {
         return states[at]
       },
       useEffect() {},
+      useLayoutEffect() {},
       useMemo: (make) => make(),
       useCallback: (callback) => callback,
       useSyncExternalStore: (_subscribe, read) => read(),
@@ -8200,6 +8201,7 @@ test('mobile resolved approval rows expand on tap, copy the full target, and ren
       useMemo: (fn) => fn(),
       useRef: (initial) => ({ current: initial }),
       useEffect() {},
+      useLayoutEffect() {},
       useSyncExternalStore: (_subscribe, read) => read(),
       useContext: (ctx) => {
         if (ctx === undefined) return undefined
@@ -10226,13 +10228,22 @@ test('the phone’s line at the end of a running chat says what the desktop’s 
   assert.equal(line({ ...running, status: 'idle' }, true, { sending: true }), 'Sending…')
   // The host has the message and has not reported the turn yet.
   assert.equal(line({ ...running, status: 'idle' }, true, { starting: true }), undefined)
-  const hidden = { ...goal, call: { words: 'Run tests', icon: 'terminal' } }
+  const hidden = {
+    ...goal,
+    call: { id: 'c', words: 'Run tests', icon: 'terminal' },
+    items: [{ kind: 'thinking', id: 't' }],
+  }
   assert.equal(line(hidden, true, { callShown: true }), 'Run tests')
   assert.equal(line(hidden, false, { callShown: true }), 'Run tests · 2h 05m')
   // With the steps open their rows name the call and the thought.
-  const open = { callShown: true, steps: { open: true, toggle() {} } }
+  const onPage = { has: (id) => id === 'c' || id === 'thinking:t', subscribe: () => () => {} }
+  const open = { callShown: true, shownSteps: onPage, steps: { open: true, toggle() {} } }
   assert.equal(line({ ...hidden, thinking: true }, true, open), undefined)
   assert.equal(line({ ...hidden, thinking: true }, false, open), 'Working on goal for 2h 05m')
+  // A row that is not on the page leaves the words here, and so does one above a message sent since.
+  assert.equal(line({ ...hidden, call: { ...hidden.call, id: 'later' } }, true, open), 'Run tests')
+  assert.equal(line({ ...hidden, messageLast: true }, true, open), 'Run tests')
+  assert.equal(line({ ...goal, messageLast: true }, true, open), 'Working on goal')
   const screen = { ...running, hold: { kind: 'screen', position: 1 } }
   assert.match(line(screen, false), /screen/i)
   const commands = [
@@ -15882,6 +15893,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
         currentStep: () => null,
         isTurnThinking: () => false,
         latestCall: () => null,
+        messageLast: () => false,
         turnSteps: () => [],
         turnStartedAt: () => null,
       },
@@ -21427,7 +21439,7 @@ test('a split button rests as a primary Button while its menu half still opens t
   assert.equal(menu, 1)
 })
 
-test("a running command's row is its button alone, and its opened block offers Run in background", () => {
+test("a running command's row offers Run in background beside its own button, at the right edge", () => {
   const view = chatView()
   const running = {
     kind: 'tool',
@@ -21448,11 +21460,12 @@ test("a running command's row is its button alone, and its opened block offers R
   const layout = (item) => JSON.stringify(find(view.block(item), 'Pressable').props.style)
   assert.equal(layout(running), layout({ ...running, status: 'completed' }))
   assert.equal(layout(running), layout({ ...running, status: 'failed' }))
-  // Closed, nothing sits beside the title, so its chevron stays in the column every row's is in.
-  assert.equal(tag(), undefined)
-  row().props.onPress()
   assert.equal(tag().props.busyLabel, 'Moving to background…')
   assert.equal(typeof tag().props.onPress, 'function')
+  // The chevron keeps the last column, and the button goes once the command is done.
+  const placed = nodes(view.block(running)).map((node) => node.type?.name ?? node.type)
+  assert.ok(placed.indexOf('QuietLink') < placed.lastIndexOf('Disclosure'))
+  assert.ok(!nodes(view.block({ ...running, status: 'completed' })).some((node) => node.type?.name === 'QuietLink'))
   // Never inside the row's own button.
   assert.equal(
     nodes(row()).some((node) => node.type?.name === 'QuietLink'),
@@ -22692,30 +22705,35 @@ test('with tool calls hidden, the phone’s status line carries Run in backgroun
     '../runtime/threadActivity': { mobileThreadActivity: () => ({ helpers: [] }) },
     '../runtime/useMoveCommand': { useMoveCommand: () => (id) => moved.push(id) },
     './Motion': { Shimmer: 'Shimmer' },
-    '@ramu/shared/chat/threadStatus': { queuedCall: (hold, id) => (hold?.call === id ? {} : null) },
   })
-  const bash = (id, status) => ({ kind: 'tool', id, status, source: { name: 'Bash' } })
-  const line = (items, extra, props) =>
-    nodes(
-      hooks.render(() =>
-        WorkingLine({
-          chat: { computerId: 'a', status: 'running', activityLabel: 'Working', items, ...extra },
-          inline: true,
-          callShown: true,
-          ...props,
-        }),
-      ),
-    ).find((node) => node.type?.name === 'QuietLink')
-  line([bash('done', 'completed'), bash('now', 'in_progress')]).props.onPress()
+  const line = (call, extra, props) => {
+    const tree = hooks.render(() =>
+      WorkingLine({
+        chat: { computerId: 'a', status: 'running', activityLabel: 'Working', items: [], call, ...extra },
+        inline: true,
+        callShown: true,
+        ...props,
+      }),
+    )
+    return {
+      words: find(tree, 'Shimmer')?.props.children,
+      button: nodes(tree).find((node) => node.type?.name === 'QuietLink'),
+    }
+  }
+  const now = { id: 'now', words: 'Run tests', icon: 'terminal', movable: true }
+  line(now).button.props.onPress()
   assert.deepEqual(moved, ['now'])
-  assert.equal(line([bash('done', 'completed')]), undefined)
-  // A command still waiting for room has nothing to move yet.
-  assert.equal(line([bash('now', 'in_progress')], { hold: { kind: 'room', call: 'now' } }), undefined)
-  // Its opened row carries the button while the steps are open; with them closed the line has it again.
-  const rowButtons = { has: (id) => id === 'now', subscribe: () => () => {} }
+  assert.equal(line({ ...now, movable: false }).button, undefined)
+  // The row carries words and button together while the steps are open; otherwise the line has both.
+  const shownSteps = { has: (id) => id === 'now', subscribe: () => () => {} }
   const steps = (open) => ({ open, toggle() {} })
-  const now = [bash('now', 'in_progress')]
-  assert.equal(line(now, {}, { rowButtons, steps: steps(true) }), undefined)
-  assert.ok(line(now, {}, { rowButtons, steps: steps(false) }))
-  assert.ok(line(now, {}, { rowButtons: { ...rowButtons, has: () => false }, steps: steps(true) }))
+  const both = ({ words, button }) => [!!words?.startsWith('Run tests'), !!button]
+  assert.deepEqual(both(line(now, {}, { shownSteps, steps: steps(true) })), [false, false])
+  assert.deepEqual(both(line(now, {}, { shownSteps, steps: steps(false) })), [true, true])
+  assert.deepEqual(both(line(now, {}, { shownSteps: { ...shownSteps, has: () => false }, steps: steps(true) })), [
+    true,
+    true,
+  ])
+  assert.deepEqual(both(line(now, { messageLast: true }, { shownSteps, steps: steps(true) })), [true, true])
+  assert.deepEqual(both(line(now, { compacting: true })), [false, false])
 })

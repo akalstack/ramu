@@ -1,4 +1,4 @@
-import { memo, useContext, type ComponentProps, type Ref } from 'react'
+import { memo, useContext, useLayoutEffect, useState, type ComponentProps, type Ref } from 'react'
 import { cn } from 'cn'
 import { toolAsk } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
@@ -30,6 +30,7 @@ import { describeTools, toolFallbackTitle } from '../lib/toolSummary'
 import { useScrollFade } from '../hooks/useScrollFade'
 import { ToolAsked, ToolPrinted, ToolSays } from '../../../chat/ToolText'
 import { ToolIcon } from './ToolIcon'
+import { ShownRows } from '../lib/shownSteps'
 import { ThinkingRow } from './ThinkingRow'
 import { isMovableCall, mergeThoughts, rowSubjectIsCode, toolWorkRow, workRowParts } from '@ramu/shared/chat/workRow'
 import type { ToolEntry } from '../lib/toolThinking'
@@ -148,11 +149,16 @@ type ToolGroupProps = {
   cwd: string
   active: boolean
   live?: boolean
+  /** Every step on its own row, in the order it came, instead of under one headline that opens. */
+  listed?: boolean
   taskId?: string
   onBackground?: (toolUseId: string) => void | Promise<void>
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
   onOpenGoal?: () => void
 }
+
+/** Longer settled work keeps its headline even where steps are listed, so opening a long turn stays quick. */
+const MAX_LISTED = 50
 
 /**
  * A run of consecutive tool calls as one collapsible row; open it for each call and its output. While it is the live
@@ -167,6 +173,7 @@ export const ToolGroup = memo(function ToolGroup({
   cwd,
   active,
   live = false,
+  listed = false,
   onBackground,
   onForgetApproval,
   onOpenGoal,
@@ -194,6 +201,9 @@ export const ToolGroup = memo(function ToolGroup({
         : 'done'
   })
   const running = status.running > 0
+  // Settled for good when the group is first drawn: one that grew long under the reader does not fold away again.
+  const [grouped] = useState(() => !live && entries.length > MAX_LISTED)
+  const headed = entries.length > 1 && (!listed || grouped)
   // While the group is still growing, an open list that is read to its end keeps its newest call in view, until a row in it
   // is opened to be read.
   const bodyRef = useScrollFade<HTMLDivElement>({ stick: live && active, rows: true })
@@ -232,12 +242,12 @@ export const ToolGroup = memo(function ToolGroup({
     <div>
       {/* Keyed by whether it is a group, so a lone row becoming one switches at once instead of animating shut. */}
       <Collapsible
-        key={entries.length > 1 ? 'group' : 'single'}
-        open={entries.length === 1 || open}
+        key={headed ? 'group' : 'single'}
+        open={!headed || open}
         onOpenChange={setOpen}
         className={TOOL_GROUP_CLASS}
       >
-        {entries.length > 1 && (
+        {headed && (
           <CollapsibleTrigger render={<Button variant="ghost" className={TOOL_GROUP_TRIGGER_CLASS} />}>
             {thought ? (
               <Lightbulb size={14} className={TOOL_ICON_CLASS} />
@@ -271,7 +281,7 @@ export const ToolGroup = memo(function ToolGroup({
         {/* While the group is live its latest thought stays under the headline. The line is kept even when empty, so
             the end of the chat does not move as thoughts and steps come and go; it leaves with the newer row that ends
             the group's turn. */}
-        {entries.length > 1 && !open && live && active ? (
+        {headed && !open && live && active ? (
           <div className="flex min-h-[1lh] min-w-0 items-center gap-2 pb-1 text-caption text-muted-foreground">
             {lastThought && thoughtEnding(lastThought.text) ? (
               <>
@@ -407,6 +417,9 @@ const ToolCall = memo(function ToolCall({
     movable,
     code,
   })
+  // Before the page is painted, so the line at the end of the chat never says the call beside its own row.
+  const rows = useContext(ShownRows)
+  useLayoutEffect(() => (active ? rows.show(t.toolUseId) : undefined), [rows, active, t.toolUseId])
   const approval = approvals?.get(t.toolUseId)
   const approvalInfo = approval ? approvalOutcome(approval.outcome, approval.pattern) : null
   return (
@@ -455,9 +468,7 @@ const ToolCall = memo(function ToolCall({
         <ChevronRight size={12} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
       {/* The phone's quiet button, beside the row's line rather than inside it: pressing it must not open the row. */}
-      {model.tag?.action === 'background' && (
-        <BackgroundButton rowOf={t.toolUseId} onBackground={() => onBackground?.(t.toolUseId)} />
-      )}
+      {model.tag?.action === 'background' && <BackgroundButton onBackground={() => onBackground?.(t.toolUseId)} />}
       {goalTool && onOpenGoal && (
         <Button
           variant="ghost"

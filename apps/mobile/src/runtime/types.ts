@@ -249,6 +249,8 @@ export type TranscriptItem = (
         | { kind: 'thinking'; id: string; text: string; at?: number }
         | Extract<TranscriptItem, { kind: 'note' }>
       )[]
+      /** Every step on its own row instead of under one headline: the person opened the line that holds them. */
+      listed?: true
     }
   | { kind: 'plan'; id: string; entries: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | {
@@ -464,6 +466,8 @@ export type TranscriptItem = (
       live?: { from?: string; open?: string }
       /** The line of a turn that would have none with tool calls shown, dropped when hiding them leaves it empty. */
       bare?: true
+      /** Opened, some of its steps stand further down, under a message sent into the turn. */
+      under?: true
       /** A running turn's older steps in one line ("8 earlier steps"), with the first step left open after them. */
       earlier?: { open: string }
       items: TranscriptItem[]
@@ -495,6 +499,8 @@ export interface Chat extends Task {
   steps?: import('@ramu/shared/chat/agentActivity').TurnStep[]
   /** The running turn's newest call in plain words, for the status line while tool calls are hidden. */
   call?: import('@ramu/shared/chat/agentActivity').LatestCall | null
+  /** A message sent into the turn at work is still the last thing in it. */
+  messageLast?: boolean
   taskId: string
   sessionId: string | null
   computerId: string

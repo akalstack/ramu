@@ -3,13 +3,12 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { translate, type Ordinal } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
-import type { ShownButtons } from '@ramu/shared/chat/shownButtons'
-import { statusLine } from '@ramu/shared/chat/turnHeadline'
+import { SHOWN_THOUGHT, type ShownSteps } from '@ramu/shared/chat/shownSteps'
+import { saysCall, statusLine } from '@ramu/shared/chat/turnHeadline'
 import { workClock } from '@ramu/shared/chat/turnPauses'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import { useMoveCommand } from '../runtime/useMoveCommand'
-import { isMovableCall } from '@ramu/shared/chat/workRow'
-import { holdStatus, queuedCall } from '@ramu/shared/chat/threadStatus'
+import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../runtime/useDelayedStatus'
 import type { RowVisibility } from '../runtime/rowVisibility'
 import { QuietLink } from './QuietLink'
@@ -24,6 +23,13 @@ import { StatusGlyph } from './StatusGlyph'
 import { FloatingPill } from './FloatingPill'
 
 const never = () => () => {}
+
+/** The row of the thought a turn is on, by the name it reports itself with: thoughts back to back share the first's. */
+function newestThought(items: Chat['items'] = []): string | undefined {
+  let first = items.length
+  while (items[first - 1]?.kind === 'thinking') first--
+  return first < items.length ? `${SHOWN_THOUGHT}:${items[first]!.id}` : undefined
+}
 
 /**
  * The turn's live status. As a pill in the composer's activity row it says what the agent is doing (the running
@@ -41,7 +47,7 @@ export function WorkingLine({
   clock,
   callShown,
   steps,
-  rowButtons,
+  shownSteps,
   onPress,
 }: {
   chat: Chat
@@ -55,8 +61,8 @@ export function WorkingLine({
   callShown?: boolean
   /** Inline only: tool calls are hidden, so pressing the line opens the turn's steps so far. */
   steps?: { open: boolean; toggle(): void }
-  /** Inline only: the commands whose opened rows carry "Run in background", which the line then leaves to them. */
-  rowButtons?: ShownButtons
+  /** Inline only: the steps that have a row on screen, which the line then leaves to them. */
+  shownSteps?: ShownSteps
   onPress?(): void
 }) {
   // The language and whether the host is reachable, not the whole store: a keystroke or another thread leaves it alone.
@@ -78,32 +84,12 @@ export function WorkingLine({
   const clockShown = !!clock?.id && !clockAway
   const call =
     callShown && running && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working' ? chat.call : null
-  // With tool calls hidden this line carries "Run in background", unless the open steps show it on the call's row.
-  const move = useMoveCommand(chat)
-  const movableId =
-    inline && callShown && move
-      ? chat.items.findLast(
-          (item) =>
-            item.kind === 'tool' &&
-            item.status === 'in_progress' &&
-            isMovableCall(item.source.name, !!queuedCall(chat.hold, item.id)),
-        )?.id
-      : undefined
   const stepsOpen = !!steps?.open
-  const moveOnRow = useSyncExternalStore(
-    rowButtons?.subscribe ?? never,
-    () => stepsOpen && !!movableId && !!rowButtons?.has(movableId),
-  )
-  const moveButton =
-    movableId && move && !moveOnRow ? (
-      <QuietLink
-        key={movableId}
-        label={t('Run in background')}
-        busyLabel={t('Moving to background…')}
-        hint={t('Let the agent carry on while this keeps running')}
-        onPress={() => move(movableId)}
-      />
-    ) : null
+  // A row above a message the person sent since is not at the end: what goes on is said under that message.
+  const onRow = (id: string | undefined) => stepsOpen && !chat.messageLast && id !== undefined && !!shownSteps?.has(id)
+  const callOnRow = useSyncExternalStore(shownSteps?.subscribe ?? never, () => onRow(call?.id))
+  const thoughtOnRow = useSyncExternalStore(shownSteps?.subscribe ?? never, () => onRow(newestThought(chat.items)))
+  const move = useMoveCommand(chat)
   // The lead finished its turn but sub-agents it started, or commands it said it is waiting on, are still at work: the
   // thread is waiting on them, not done. Other background commands such as a dev server are not waited on; their own
   // pill shows them.
@@ -133,33 +119,31 @@ export function WorkingLine({
   if (inline) {
     const offline = !online && chat.status === 'running'
     const holdStatusNow = hold ? holdStatus(hold) : null
+    const state = {
+      offline,
+      held: holdStatusNow ? say(holdStatusNow.full, holdStatusNow.values) : undefined,
+      compacting: working && !!chat.compacting,
+      sending: !working && !waitingOn.length,
+      starting: working && chat.activityLabel === 'Starting…',
+      call: call ? ('words' in call ? call.words : say(call.label, call.values)) : undefined,
+      callShown: callOnRow,
+      thoughtShown: thoughtOnRow,
+      messageLast: chat.messageLast,
+      waitingOn,
+      thinking: running && !ended && !!chat.thinking,
+      goal: chat.goal?.status === 'active',
+      paused: own?.why,
+      clockShown,
+    }
     const line =
       offline || working || waitingOn.length || (sending && online)
-        ? statusLine(
-            say,
-            {
-              offline,
-              held: holdStatusNow ? say(holdStatusNow.full, holdStatusNow.values) : undefined,
-              compacting: working && !!chat.compacting,
-              sending: !working && !waitingOn.length,
-              starting: working && chat.activityLabel === 'Starting…',
-              call: call ? ('words' in call ? call.words : say(call.label, call.values)) : undefined,
-              stepsOpen,
-              waitingOn,
-              thinking: running && !ended && !!chat.thinking,
-              goal: chat.goal?.status === 'active',
-              paused: own?.why,
-              clockShown,
-            },
-            counts && time ? time : undefined,
-          )
+        ? statusLine(say, state, counts && time ? time : undefined)
         : null
     // The desktop's ChatStatus: what the agent is doing, shimmering at the end of the turn. One height from sending to
     // the turn's end, whatever it says and while it says nothing, so the end of the chat never shifts under it.
-    if (line === null)
-      return (
-        <View style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center' }}>{moveButton}</View>
-      )
+    if (line === null) return <View style={{ height: WORKING_LINE_HEIGHT }} />
+    // The mark and the button go with the call's words, so neither is ever here without them.
+    const said = call && saysCall(state) ? call : null
     return (
       <View style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Pressable
@@ -174,15 +158,23 @@ export function WorkingLine({
             tap()
             steps?.toggle()
           }}
-          style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.s }}
+          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s }}
         >
-          {call && !stepsOpen ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
+          {said ? <WorkRowIcon icon={said.icon} color={c.text2} /> : null}
           <View style={{ flexShrink: 1 }}>
             <Shimmer size={font.control}>{line}</Shimmer>
           </View>
           {steps ? <Disclosure open={steps.open} color={c.text2} /> : null}
         </Pressable>
-        {moveButton}
+        {said?.movable && move ? (
+          <QuietLink
+            key={said.id}
+            label={t('Run in background')}
+            busyLabel={t('Moving to background…')}
+            hint={t('Let the agent carry on while this keeps running')}
+            onPress={() => move(said.id)}
+          />
+        ) : null}
       </View>
     )
   }

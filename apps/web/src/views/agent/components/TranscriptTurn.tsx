@@ -98,6 +98,7 @@ function TranscriptBlock({
   step = false,
   quiet = false,
   follows = false,
+  listed = false,
   children,
 }: {
   block: Block
@@ -118,6 +119,8 @@ function TranscriptBlock({
   quiet?: boolean
   /** The message right above is from the same sender. */
   follows?: boolean
+  /** Its calls are listed one by one: the person opened the line that holds them. */
+  listed?: boolean
   children?: React.ReactNode
 }) {
   const index = blockIndex(b, ctx.blocks)
@@ -166,6 +169,7 @@ function TranscriptBlock({
               cwd={ctx.cwd}
               active={ctx.busyAgent && !finished}
               live={isLiveToolGroup(b, ctx.statusGroup, turn.items)}
+              listed={listed}
               taskId={ctx.taskId}
               onBackground={ctx.onBackground}
               onForgetApproval={ctx.onForgetApproval}
@@ -366,6 +370,11 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         { items: atWork, older: (b) => older.has(b), open: lineOpen },
       )
     : new Set<Block>()
+  // What the agent did after a message sent into the turn stands under that message once the line is open, so the end of
+  // the chat is where the turn is at. Closed, the one line holds all of it.
+  const steered = parts.findIndex((part, index) => index > 0 && part.steer)
+  const under = new Set(lineOpen && steered > 0 ? parts.slice(steered).flatMap((part) => part.items) : [])
+  const atTop = (b: Block) => inLine.has(b) && !under.has(b)
   const didAnswer = answered(turn.items, STEPS)
   const renderBlock = (
     b: Block,
@@ -388,6 +397,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       step={live.has(first) && stepBlock(b)}
       quiet={quiet.has(b)}
       follows={follows}
+      listed={inLine.has(first)}
     />
   )
   const eventOf = (block: Block) => (block.kind === 'event' ? block.event : null)
@@ -639,7 +649,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     const event = reply && eventOf(reply)
     const behind = reply ? part!.items.slice(part!.items.indexOf(reply) + 1) : []
     // Drawn between the reply and this foot, such as a report that came after it.
-    const between = behind.some((b) => !drawsNothing(b) && !inLine.has(b) && !part!.folded.includes(b))
+    const between = behind.some((b) => !drawsNothing(b) && !atTop(b) && !part!.folded.includes(b))
     return (
       <div className={TURN_FOOT_CLASS} data-under-reply={reply && !between ? '' : undefined}>
         {(last || parts[index]?.steer) && partMemory(index)}
@@ -659,7 +669,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   }
   // The steps a part of a turn at work shows: its older ones in one line, then the open ones.
   const renderLive = ({ items, live: steps }: { items: Block[]; live: Block[] }) => {
-    if (workHidden) return renderList(steps.filter((b) => !inLine.has(b)))
+    if (workHidden) return renderList(steps.filter((b) => !atTop(b)))
     const { folded: past, kept: held } = foldSteps(
       steps.filter((b) => older.has(b)),
       ctx.outcomes,
@@ -756,7 +766,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               )
             }
           >
-            {() => renderList([...inLine])}
+            {() => renderList([...inLine].filter(atTop))}
           </TurnSummary>
         ) : (
           <TurnRunning label={topLine} clockRef={clockRef} asks={waitingOnPerson} hint={waited} />
@@ -818,7 +828,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               {workHidden
                 ? [
                     ...renderList(
-                      part.items.filter((b) => !inLine.has(b) && !live.has(b)),
+                      part.items.filter((b) => !atTop(b) && !live.has(b)),
                       true,
                     ),
                     ...renderLive(part),

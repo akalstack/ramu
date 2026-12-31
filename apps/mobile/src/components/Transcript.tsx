@@ -1,4 +1,4 @@
-import { createShownButtons } from '@ramu/shared/chat/shownButtons'
+import { createShownSteps, SHOWN_THOUGHT } from '@ramu/shared/chat/shownSteps'
 import { isMovableCall } from '@ramu/shared/chat/workRow'
 import { CutText } from './CutText'
 import { HostLinkButton } from './HostLinkButton'
@@ -68,6 +68,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -302,8 +303,8 @@ import { useRowResize } from './useRowResize'
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
 
-/** The commands whose opened rows carry "Run in background" now, which the line at the end of the chat leaves to them. */
-export const rowButtons = createShownButtons()
+/** The steps that have a row on screen, which the line at the end of the chat then leaves to them (see `ShownSteps`). */
+export const shownSteps = createShownSteps()
 /**
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
  * where it can't, so rows don't offer it.
@@ -1418,7 +1419,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           running={item.running}
           asks={!!item.asks}
           waited={item.waited}
-          empty={!item.items.length}
+          empty={!item.items.length && !item.under}
           earlier={!!item.earlier}
           inside={openKeysOf(item).slice(1)}
           computerId={chat.computerId}
@@ -2317,6 +2318,9 @@ function toolWords(
 }
 
 /** `live`: the newest group of a running turn, so its headline names the latest call, as the desktop's does. */
+/** Longer settled work keeps its headline even where steps are listed, so opening a long turn stays quick. */
+const MAX_LISTED = 50
+
 function ToolGroup({
   item,
   chat,
@@ -2330,6 +2334,8 @@ function ToolGroup({
   const { c } = useTheme()
   const language = useAppLanguage()
   const say = useSay()
+  // Settled for good when the group is first drawn: one that grew long under the reader does not fold away again.
+  const [listed] = useState(() => !!item.listed && (live || item.entries.length <= MAX_LISTED))
   // A call or thought the person opened stays in view when a later step joins it into this group.
   const [open, setOpen] = useFold(runNames(item), item.entries.flatMap(openKeysOf))
   const { current, running, failed } = toolActivity(item.tools, (tool) =>
@@ -2360,6 +2366,22 @@ function ToolGroup({
   // While working, only the words shimmer; the icon stays still, as on the desktop.
   const tint = c.text2
   const failedLabel = failed > 1 ? say('{0} failed', { 0: failed }) : failed ? say('Failed') : undefined
+  const steps = (
+    <View>
+      {item.entries.map((entry, index) => (
+        <FindStep key={entry.id} item={entry.id}>
+          {entry.kind === 'thinking' ? (
+            <ThinkingRow id={entry.id} text={entry.text} live={live && index === item.entries.length - 1} />
+          ) : entry.kind === 'note' ? (
+            <CommandNote command={entry.command!} repeats={entry.repeats} chat={chat} />
+          ) : (
+            <ToolRow item={entry} chatId={chat.id} />
+          )}
+        </FindStep>
+      ))}
+    </View>
+  )
+  if (listed) return steps
   return (
     <View>
       <Pressable
@@ -2389,21 +2411,7 @@ function ToolGroup({
           <LiveLine thought={lastThoughtLine} />
         </View>
       ) : null}
-      <Collapse open={open}>
-        <View>
-          {item.entries.map((entry, index) => (
-            <FindStep key={entry.id} item={entry.id}>
-              {entry.kind === 'thinking' ? (
-                <ThinkingRow id={entry.id} text={entry.text} live={live && index === item.entries.length - 1} />
-              ) : entry.kind === 'note' ? (
-                <CommandNote command={entry.command!} repeats={entry.repeats} chat={chat} />
-              ) : (
-                <ToolRow item={entry} chatId={chat.id} />
-              )}
-            </FindStep>
-          ))}
-        </View>
-      </Collapse>
+      <Collapse open={open}>{steps}</Collapse>
     </View>
   )
 }
@@ -2557,7 +2565,7 @@ function ToolRow({
   const title = `${words.verb} ${words.subject}`.trim()
   const facts = item.ramu?.facts ?? []
   const background = useContext(BackgroundTool)
-  const showButton = useCallback(() => rowButtons.show(item.id), [item.id])
+  useLayoutEffect(() => shownSteps.show(item.id), [item.id])
   const movable =
     !!background && running && !item.ramu && isMovableCall(item.source.name, !!queuedCall(background.hold, item.id))
   /** Copies the whole of a part; an output that cannot be read whole opens instead, which says so and tries again. */
@@ -2583,60 +2591,90 @@ function ToolRow({
     movable,
     code: words.code,
   })
+  const line = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open, disabled: !openable }}
+      disabled={!openable}
+      onPress={() => {
+        tap()
+        setOpen((o) => !o)
+      }}
+      // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.s,
+        minHeight: quietRow,
+        flex: 1,
+        minWidth: 0,
+      }}
+    >
+      {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. */}
+      <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={failed ? say('Failed') : undefined} />
+      {/* One line in one quiet colour, as the desktop's tool rows read: the verb in the chat's sans, then what it ran
+            or touched in the code face, cut at the end. */}
+      <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
+        <ActivityText active={model.shimmer} code={model.code}>
+          {model.title}
+        </ActivityText>
+      </View>
+      {item.file?.added || item.file?.removed ? (
+        <T size={font.caption} mono>
+          {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
+          {item.file.added && item.file.removed ? ' ' : null}
+          {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
+        </T>
+      ) : null}
+      {approvalInfo ? (
+        <View
+          accessibilityLabel={say(approvalInfo.label)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+        >
+          {approvalInfo.state === 'allowed' ? <Check size={12} color={c.ok} /> : <X size={12} color={c.text2} />}
+          <T size={font.caption} tone={approvalInfo.state === 'allowed' ? 'ok' : 'text2'}>
+            {say(approvalInfo.markLabel)}
+          </T>
+        </View>
+      ) : null}
+      {failed && model.tag ? (
+        // The mark's own label already says it to a screen reader.
+        <T size={font.caption} tone="text2" accessibilityElementsHidden importantForAccessibility="no">
+          {say(model.tag.label)}
+        </T>
+      ) : null}
+      {openable && !movable ? <Disclosure open={open} color={c.text2} /> : null}
+    </Pressable>
+  )
   return (
     <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open, disabled: !openable }}
-        disabled={!openable}
-        onPress={() => {
-          tap()
-          setOpen((o) => !o)
-        }}
-        // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
-        hitSlop={{ top: 4, bottom: 4 }}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          minHeight: quietRow,
-        }}
-      >
-        {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. */}
-        <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={failed ? say('Failed') : undefined} />
-        {/* One line in one quiet colour, as the desktop's tool rows read: the verb in the chat's sans, then what it ran
-            or touched in the code face, cut at the end. */}
-        <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
-          <ActivityText active={model.shimmer} code={model.code}>
-            {model.title}
-          </ActivityText>
-        </View>
-        {item.file?.added || item.file?.removed ? (
-          <T size={font.caption} mono>
-            {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
-            {item.file.added && item.file.removed ? ' ' : null}
-            {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
-          </T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        {line}
+        {/* Beside the row's own button, not inside it, and before the chevron, which stays in every row's column. */}
+        {movable && background ? (
+          <>
+            <QuietLink
+              label={say('Run in background')}
+              busyLabel={say('Moving to background…')}
+              hint={say('Let the agent carry on while this keeps running')}
+              onPress={() => background.move(item.id)}
+            />
+            {openable ? (
+              <Pressable
+                accessible={false}
+                hitSlop={{ top: 14, bottom: 14, right: 10 }}
+                onPress={() => {
+                  tap()
+                  setOpen((o) => !o)
+                }}
+              >
+                <Disclosure open={open} color={c.text2} />
+              </Pressable>
+            ) : null}
+          </>
         ) : null}
-        {approvalInfo ? (
-          <View
-            accessibilityLabel={say(approvalInfo.label)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
-          >
-            {approvalInfo.state === 'allowed' ? <Check size={12} color={c.ok} /> : <X size={12} color={c.text2} />}
-            <T size={font.caption} tone={approvalInfo.state === 'allowed' ? 'ok' : 'text2'}>
-              {say(approvalInfo.markLabel)}
-            </T>
-          </View>
-        ) : null}
-        {failed && model.tag ? (
-          // The mark's own label already says it to a screen reader.
-          <T size={font.caption} tone="text2" accessibilityElementsHidden importantForAccessibility="no">
-            {say(model.tag.label)}
-          </T>
-        ) : null}
-        {openable ? <Disclosure open={open} color={c.text2} /> : null}
-      </Pressable>
+      </View>
       {open ? null : failed ? (
         <ToolRefusal output={item.detail} />
       ) : alone && live ? (
@@ -2725,17 +2763,6 @@ function ToolRow({
                   ))}
                 </View>
               </ToolPart>
-            )}
-            {model.tag?.action === 'background' && background && (
-              <View style={BLOCK_ACTION}>
-                <QuietLink
-                  label={say(model.tag.label)}
-                  busyLabel={say('Moving to background…')}
-                  hint={say('Let the agent carry on while this keeps running')}
-                  onPress={() => background.move(item.id)}
-                  onShown={showButton}
-                />
-              </View>
             )}
             {goalTool && openGoal && (
               <View style={BLOCK_ACTION}>
@@ -4772,6 +4799,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
   // Named by its item, so it stays as the person left it when its turn folds or its row is drawn again.
   const [open, setOpen] = useRememberedOpen(`thinking:${id}`)
   const row = useMemo(() => thoughtWorkRow(text, live, say), [text, live, say])
+  useLayoutEffect(() => (live ? shownSteps.show(`${SHOWN_THOUGHT}:${id}`) : undefined), [live, id])
   const label = say(live ? 'Thinking' : 'Thought')
   return (
     <View>

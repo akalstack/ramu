@@ -166,6 +166,36 @@ export const NOTES_CASES: NotesCase[] = [
     hidden: ['Go', '[Working]', 'Note 1', 'Use b.ts', 'Using b.ts'],
   },
   {
+    name: 'opened, what followed a message sent into a running turn stands under that message',
+    events: [
+      user('Go', 0),
+      ...call('a', 1),
+      user('Also b', 10, { steered: true }),
+      say('Doing b', 11),
+      ...call('b', 12),
+      ...call('c', 14, false),
+    ],
+    state: 'running',
+    shown: ['Go', '[Working]', '#a', 'Also b', 'Doing b', '#b,c'],
+    hidden: ['Go', '[Working]', 'Also b', 'Doing b'],
+    opened: { line: ['#a'], beside: ['Go', '[Working]', 'Also b', 'Doing b', '#b,c'] },
+  },
+  {
+    name: 'opened, a finished turn keeps its steps where they stood',
+    events: [
+      user('Go', 0),
+      ...call('a', 1),
+      user('Also b', 10, { steered: true }),
+      ...call('b', 12),
+      say('Done.', 20),
+      result(21),
+    ],
+    state: 'idle',
+    shown: ['Go', '[Worked for 21s]', 'Also b', '[Continued for 11s]', 'Done.'],
+    hidden: ['Go', '[Worked for 21s]', 'Also b', 'Done.'],
+    opened: { line: ['#a'], beside: ['Go', '[Worked for 21s]', 'Also b', '#b', 'Done.'] },
+  },
+  {
     name: 'work a goal carries on with keeps what came before it folded',
     events: [
       user('Go', 0),

@@ -4,6 +4,7 @@ import {
   toolCountsLine,
   outcomeHeadline,
   pausedHeadline,
+  saysCall,
   statusLine,
   turnOutcome,
   workingHeadline,
@@ -146,19 +147,40 @@ describe('toolCountsLine', () => {
 })
 
 describe('statusLine', () => {
-  it('names the latest call or thought only while no open row does, and keeps every other word', () => {
+  it('names the latest call or thought only while no row does, and keeps every other word', () => {
     const call = { call: 'Run tests', thinking: true }
+    const rows = { callShown: true, thoughtShown: true }
     expect(statusLine(say, { ...call, clockShown: true }, '3s')).toBe('Run tests')
-    expect(statusLine(say, { ...call, stepsOpen: true, clockShown: true }, '3s')).toBeNull()
-    expect(statusLine(say, { ...call, stepsOpen: true }, '3m 00s')).toBe('Working for 3m 00s')
-    expect(statusLine(say, { ...call, stepsOpen: true, compacting: true, clockShown: true })).toBe(
-      'Compacting context…',
+    expect(statusLine(say, { ...call, ...rows, clockShown: true }, '3s')).toBeNull()
+    expect(statusLine(say, { ...call, ...rows }, '3m 00s')).toBe('Working for 3m 00s')
+    expect(statusLine(say, { ...call, ...rows, compacting: true, clockShown: true })).toBe('Compacting context…')
+    expect(statusLine(say, { ...call, ...rows, waitingOn: [{ name: 'Explore' }], clockShown: true }, '3s')).toBe(
+      'Waiting on Explore',
     )
-    expect(
-      statusLine(say, { ...call, stepsOpen: true, waitingOn: [{ name: 'Explore' }], clockShown: true }, '3s'),
-    ).toBe('Waiting on Explore')
-    expect(statusLine(say, { ...call, stepsOpen: true, paused: 'person' }, '3s')).toBe('Waiting for you · worked 3s')
-    expect(statusLine(say, { sending: true, stepsOpen: true })).toBe('Sending…')
+    expect(statusLine(say, { ...call, ...rows, paused: 'person' }, '3s')).toBe('Waiting for you · worked 3s')
+    expect(statusLine(say, { sending: true, ...rows })).toBe('Sending…')
+    // The two are told apart: a call on its row does not hide the thought that has none.
+    expect(statusLine(say, { ...call, callShown: true, clockShown: true })).toBe('Thinking')
+  })
+
+  it('says that the turn works under a message sent into it, with nothing after it yet', () => {
+    expect(statusLine(say, { messageLast: true, clockShown: true }, '3s')).toBe('Working')
+    expect(statusLine(say, { messageLast: true }, '3s')).toBe('Working for 3s')
+  })
+
+  it('carries the call’s mark and button only with the call’s words', () => {
+    const call = { call: 'Run tests' }
+    expect(saysCall(call)).toBe(true)
+    for (const other of [
+      { callShown: true },
+      { paused: 'person' as const },
+      { compacting: true },
+      { held: 'Waiting' },
+      { offline: true },
+      { sending: true },
+      { starting: true },
+    ])
+      expect(saysCall({ ...call, ...other })).toBe(false)
   })
 
   it('leaves the time to the top of the turn while that is in view, and says it once it is not', () => {

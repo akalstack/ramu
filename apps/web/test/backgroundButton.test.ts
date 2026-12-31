@@ -3,13 +3,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OpenMemory } from '@ramu/shared/chat/openFolds'
-import { createShownButtons } from '@ramu/shared/chat/shownButtons'
+import { createShownSteps } from '@ramu/shared/chat/shownSteps'
 import type { ThreadHold } from '@ramu/shared/types'
 import { BackgroundButton } from '../src/views/agent/components/BackgroundButton'
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'
 import { TurnStatus } from '../src/views/agent/components/TurnStatus'
 import { OpenRows } from '../src/views/agent/lib/openRows'
-import { RowButtons } from '../src/views/agent/lib/shownButtons'
+import { ShownRows } from '../src/views/agent/lib/shownSteps'
 import { createTurnClock } from '../src/views/agent/lib/turnClock'
 import { moveToBackground } from '../src/views/agent/lib/moveToBackground'
 
@@ -97,14 +97,14 @@ it('asks the host for that call and says a refusal in the person’s language', 
   )
 })
 
-it('with tool calls hidden, the end line names the call and offers the button only while no open row does', () => {
+it('with tool calls hidden, the end line names the call and offers the button only while no row of it is there', () => {
   const folds = new OpenMemory()
-  const draw = (tools: string[], open: boolean) =>
+  const draw = (tools: string[], open: boolean, listed = false, messageLast = false) =>
     createElement(
       OpenRows.Provider,
       { value: folds },
       createElement(
-        RowButtons.Provider,
+        ShownRows.Provider,
         { value: rows },
         open
           ? createElement(ToolGroup, {
@@ -118,23 +118,25 @@ it('with tool calls hidden, the end line names the call and offers the button on
               cwd: '',
               active: true,
               onBackground: vi.fn(),
+              listed,
             })
           : null,
         createElement(
           'footer',
           null,
           createElement(TurnStatus, {
-            state: { call: 'Run tests' },
+            state: { call: 'Run tests', messageLast },
             clock: { ...createTurnClock(), shown: () => true },
             since: null,
             stepsKey: 'turn-1',
             icon: createElement('i', { id: 'mark' }),
-            movable: { id: 'bash', move: vi.fn() },
+            callId: 'bash',
+            onBackground: vi.fn(),
           }),
         ),
       ),
     )
-  const rows = createShownButtons()
+  const rows = createShownSteps()
   const view = render(draw(['first', 'bash'], false))
   const line = () => {
     const end = view.container.querySelector('footer')!
@@ -147,14 +149,18 @@ it('with tool calls hidden, the end line names the call and offers the button on
   }
   const buttons = () => screen.getAllByRole('button', { name: /Run in background/ }).length
   expect(line()).toEqual({ call: true, icon: true, button: true, height: true })
-  // Open, the group names the call, but closed it has no button, so the line keeps that alone.
+  // Under a headline that is closed there is no row of the call, so the line keeps its words with the button.
   act(() => folds.set('turn-1', true))
   view.rerender(draw(['first', 'bash'], true))
-  expect(line()).toEqual({ call: false, icon: false, button: true, height: true })
-  expect(buttons()).toBe(1)
-  act(() => folds.set('tools:first', true))
+  expect(line()).toEqual({ call: true, icon: true, button: true, height: true })
+  // Listed one by one, the call has its row, which carries both.
+  view.rerender(draw(['first', 'bash'], true, true))
   expect(line()).toEqual({ call: false, icon: false, button: false, height: true })
   expect(buttons()).toBe(1)
+  expect(view.container.querySelector('.tool-group-label')).toBeNull()
+  // Under a message sent since, the line says it again.
+  view.rerender(draw(['first', 'bash'], true, true, true))
+  expect(line()).toEqual({ call: true, icon: true, button: true, height: true })
   act(() => folds.set('turn-1', false))
   view.rerender(draw(['first', 'bash'], false))
   expect(line()).toEqual({ call: true, icon: true, button: true, height: true })

@@ -2,7 +2,7 @@ import { KIND_VERB, toolKind } from '@ramu/shared/chat/agentTools'
 import { cleanTitle } from '@ramu/shared/chat/toolSummary'
 import { describeRamuTool, normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
-import { workRowIcon, type WorkRowIcon } from '@ramu/shared/chat/workRow'
+import { isMovableCall, workRowIcon, type WorkRowIcon } from '@ramu/shared/chat/workRow'
 import { remoteWait, type RemoteKind } from '@ramu/shared/heavyCommands'
 import type { AgentEvent, AgentSessionState, AgentToolKind } from '../types'
 import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from '@ramu/shared/chat/turnResult'
@@ -314,6 +314,9 @@ export function isTurnThinking(events: readonly AgentEvent[]): boolean {
 
 /** What the one live line says about a call while tool calls are hidden. */
 export type LatestCall = CallWords & {
+  id: string
+  /** It is a command at work that can go to the background, where the agent allows that. */
+  movable: boolean
   /** The mark the call's own row wears. */
   icon: WorkRowIcon
 }
@@ -442,21 +445,48 @@ function callWords(stored: ToolUse): CallWords {
 }
 
 /**
- * The newest call of the turn at work, in plain words: it stays until the next call starts. Null before the turn's
- * first call, and once the turn has a result.
+ * The call the turn is at, in plain words: the newest command still at work, else the newest call still running, else the
+ * newest one, which stays until the next starts. `queued` tells a command that waits for room, which cannot be moved. Null before the turn's first call, and once the turn has a result.
  */
-export function latestCall(events: readonly AgentEvent[]): LatestCall | null {
-  for (let index = events.length - 1; index >= 0; index--) {
+export function latestCall(
+  events: readonly AgentEvent[],
+  queued: (toolUseId: string) => boolean = () => false,
+): LatestCall | null {
+  const ended = new Set<string>()
+  let newest: ToolUse | undefined
+  let running: ToolUse | undefined
+  let command: ToolUse | undefined
+  for (let index = events.length - 1; index >= 0 && !command; index--) {
     const event = events[index]!
     if (event.agentId) continue
+    if (event.kind === 'tool-result' && !event.running) ended.add(event.toolUseId)
     if (event.kind === 'tool-use') {
-      const tool = normalizeToolUse(event)
-      return {
-        ...callWords(event),
-        icon: workRowIcon({ name: tool.name, kind: toolKind(tool), ramu: !!ramuTool(tool) }),
-      }
+      newest ??= event
+      if (ended.has(event.toolUseId)) continue
+      running ??= event
+      if (isMovableCall(event.name, queued(event.toolUseId))) command = event
     }
     if (event.kind === 'result' || (event.kind === 'user' && !event.steered)) break
   }
-  return null
+  const call = command ?? running ?? newest
+  if (!call) return null
+  const tool = normalizeToolUse(call)
+  return {
+    ...callWords(call),
+    id: call.toolUseId,
+    movable: !!command,
+    icon: workRowIcon({ name: tool.name, kind: toolKind(tool), ramu: !!ramuTool(tool) }),
+  }
+}
+
+/** Whether a message sent into the turn at work is still the last thing in it: no call, thought or reply came after. */
+export function messageLast(events: readonly AgentEvent[]): boolean {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (event.agentId) continue
+    if (event.kind === 'user' && event.steered && automaticMessage(event)) continue
+    if (event.kind === 'user') return !!event.steered
+    if (['tool-use', 'thinking', 'text', 'result'].includes(event.kind)) return false
+  }
+  return false
 }

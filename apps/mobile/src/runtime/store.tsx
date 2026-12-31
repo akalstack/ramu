@@ -43,6 +43,7 @@ import {
   currentStep,
   isTurnThinking,
   latestCall,
+  messageLast,
   turnStartedAt,
   turnSteps,
 } from '@ramu/shared/chat/agentActivity'
@@ -180,7 +181,7 @@ import {
   networkIdentityKey,
 } from './hostRoutes'
 import { routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
-import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
+import { newerTaskSnapshot, queuedCall } from '@ramu/shared/chat/threadStatus'
 import {
   ACCEPTED_HOLD_MS,
   editOutboxItem,
@@ -1095,7 +1096,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ...clock(events, facts.turnStartedAt, chat.pauses),
             step: currentStep(chat.executionState, events),
             thinking: isTurnThinking(events),
-            call: latestCall(events),
+            call: latestCall(events, (id) => !!queuedCall(chat.hold, id)),
+            messageLast: messageLast(events),
             steps: facts.steps,
             preview: preview?.kind === 'text' ? preview.text.slice(-140) : chat.preview,
             lastReply: preview?.kind === 'text' ? replyPreview(preview.text) : chat.lastReply,
@@ -1517,7 +1519,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ...clock(events, turnStartedAt(events), known?.pauses),
           step: currentStep(sessionState, events),
           thinking: isTurnThinking(events),
-          call: latestCall(events),
+          call: latestCall(events, (id) => !!queuedCall(task.hold, id)),
+          messageLast: messageLast(events),
           steps: turnSteps(events),
           compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),
           commands: runningCommands(events),
