@@ -254,12 +254,24 @@ These choices are for the owner's own messages. Someone else gets a server only 
 
 ## Pictures, files and other things people send
 
-Anything you send with a message reaches the agent in the same turn: a picture or file is kept like a file attached in the app (pictures are seen by models that read images, other files are read from their saved path), with its caption as the message. Pictures sent together as an album are one message. A message that replies to another, Ramu's own included, also brings that message's text and files, and a forwarded message says who it came from. A shared location, contact or poll arrives as a line of text. In Ramu the message shows what they wrote with its files beside it, as one written in the app. Voice notes and audio are kept as files, but Ramu cannot transcribe them yet, so the agent is told a voice note of so many seconds arrived and asks for it in text. A file that is too large (10 MB, or 100 MB for a video), expired or refused is named in one line, to you and the agent, instead of being dropped. Only senders the channel answers cause any download.
+Anything you send with a message reaches the agent in the same turn: a picture or file is kept like a file attached in the app (pictures are seen by models that read images, other files are read from their saved path), with its caption as the message. Pictures sent together as an album are one message. A message that replies to another, Ramu's own included, also brings that message's text and files, and a forwarded message says who it came from. A shared location, contact or poll arrives as a line of text. In Ramu the message shows what they wrote with its files beside it, as one written in the app. Voice notes and audio are kept as files, and written down when you turn on [Voice notes](#voice-notes). A file that is too large (10 MB, or 100 MB for a video), expired or refused is named in one line, to you and the agent, instead of being dropped. Only senders the channel answers cause any download.
 
 - **Telegram:** a bot can fetch files up to 20 MB. In a group the bot sees only messages that mention it or reply to it unless privacy is off (`/setprivacy` in @BotFather).
 - **Slack:** needs the `files:read` bot permission (see above).
 - **Discord:** needs nothing more; Message Content must be on for the caption.
 - **WhatsApp:** files are downloaded through the linked device; WhatsApp removes old media from its servers, so a file opened long after it was sent may not download.
+
+## Voice notes
+
+Turn on **Voice notes** in **Settings → Hosts and devices → Chat apps**, on the desktop or the phone, and Ramu reads what is said in a voice note or audio file as the message. It stays off until you do; the first voice note you send gets one line saying where to turn it on. Turning it on downloads a speech model once (577 MB) to the host that runs your chat apps, a remote one included. The same place shows the progress and removes it again.
+
+The audio is written down on that host and never goes to a speech service. The conversation in Ramu shows the words under the audio file, which you can still play. The words go to the agent like any message, marked as possibly misheard, so check names and numbers that matter.
+
+- A voice note in a message you reply to is written down too. In a group, only audio sent to Ramu is opened.
+- **Language** is heard from each note. Choose one if it often guesses wrong.
+- A spoken yes never confirms something that can't be undone, and spoken commands such as "stop" are read as words. Write it, or tap the button.
+- Notes are written down one at a time, up to 10 minutes each, and "typing…" shows meanwhile. The model is in memory only while it works, about 1 GB, and a note waits up to a minute when the host is critically low on memory.
+- When a note can't be written down, one line says why: too long, no speech, no memory, or a format this host can't open. AAC audio (`.m4a`, and some Slack clips) opens on macOS, and on Linux and Windows when `ffmpeg` is installed.
 
 ## Files Ramu sends
 

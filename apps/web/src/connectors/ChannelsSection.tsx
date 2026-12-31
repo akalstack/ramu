@@ -23,6 +23,7 @@ import { onOpenChannelPerson, PeopleSection } from './ChannelPeople'
 import { ChannelSettings } from './ChannelSettings'
 import { ChannelSetup } from './ChannelSetup'
 import { ExtensionIcon } from './parts'
+import { VoiceNotes } from './VoiceNotes'
 
 /** The app shown instead of the list: one being set up (its channel once Ramu is signed in to it) or a linked one. */
 type Shown = { setUp: ChannelKind; id: string | null } | { open: string } | null
@@ -163,6 +164,7 @@ export function ChannelsSection() {
           {summary.channels.length > 0 && (
             <PeopleSection channels={summary.channels} canAdminister={summary.canAdminister} />
           )}
+          {summary.voiceNotes && <VoiceNotes status={summary.voiceNotes} canAdminister={summary.canAdminister} />}
         </>
       )}
     </section>

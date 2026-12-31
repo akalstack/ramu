@@ -109,6 +109,8 @@ export interface Services {
   linkedHosts?: () => string[]
   /** Chat apps linked to this host, each conversation with a thread of its own. */
   channels?: import('../connectors/channels/service').ChannelService
+  /** Voice notes from chat apps as text, on this host. */
+  voiceNotes?: import('../voice/voiceNotes').VoiceNotes
   /** The MCP servers a person who can ask in a chat app can be given. */
   personServers?: () => import('@ramu/shared/personTools').PersonServerChoice[]
   /** The person's chats with Ramu inside the app (Chat in Ramu). */

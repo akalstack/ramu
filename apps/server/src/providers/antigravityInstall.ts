@@ -17,6 +17,7 @@ import {
 } from './antigravityRelease'
 
 export { resolveAntigravityAsset, type AntigravityAsset }
+const TOO_LARGE = 'The download is larger than expected'
 const MAX_DOWNLOAD_BYTES = 512 * 1024 ** 2
 /** A download that receives nothing for this long is dropped and resumed, rather than left hanging on a stalled connection. */
 export const STALL_MS = 60_000
@@ -46,10 +47,20 @@ export async function downloadResumable(
   url: string,
   file: string,
   signal?: AbortSignal,
-  options: { attempts?: number; stallMs?: number; retryDelayMs?: number } = {},
+  options: {
+    attempts?: number
+    stallMs?: number
+    retryDelayMs?: number
+    maxBytes?: number
+    /** Told how much of the file is here as it arrives. */
+    onReceived?: (bytes: number) => void
+    /** What starts it again, for the message when it gives up. */
+    again?: string
+  } = {},
 ): Promise<void> {
   const attempts = options.attempts ?? ATTEMPTS,
-    stallMs = options.stallMs ?? STALL_MS
+    stallMs = options.stallMs ?? STALL_MS,
+    maxBytes = options.maxBytes ?? MAX_DOWNLOAD_BYTES
   let lastError: unknown
   for (let attempt = 1; attempt <= attempts; attempt++) {
     signal?.throwIfAborted()
@@ -74,16 +85,16 @@ export async function downloadResumable(
         if (!response.ok || !response.body) throw new Error(`Download failed (HTTP ${response.status})`)
         const resumed = response.status === 206
         let received = resumed ? have : 0
-        if (received + Number(response.headers.get('content-length') ?? 0) > MAX_DOWNLOAD_BYTES)
-          throw new Error('The CLI download is larger than expected')
+        if (received + Number(response.headers.get('content-length') ?? 0) > maxBytes) throw new Error(TOO_LARGE)
         // The server sent the whole file again, so what is here goes.
         if (!resumed && have) await truncate(file)
         // Each chunk is written before the next is read, so a drop never discards what was already taken.
         for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
           touch()
           received += chunk.length
-          if (received > MAX_DOWNLOAD_BYTES) throw new Error('The CLI download is larger than expected')
+          if (received > maxBytes) throw new Error(TOO_LARGE)
           await out.writeFile(chunk)
+          options.onReceived?.(received)
         }
         return
       } finally {
@@ -91,7 +102,7 @@ export async function downloadResumable(
       }
     } catch (error) {
       if (signal?.aborted) throw signal.reason
-      if ((error as Error).message === 'The CLI download is larger than expected') throw error
+      if ((error as Error).message === TOO_LARGE) throw error
       lastError = stall.signal.aborted ? stall.signal.reason : error
     } finally {
       clearTimeout(timer)
@@ -99,7 +110,7 @@ export async function downloadResumable(
     await new Promise((resolve) => setTimeout(resolve, (options.retryDelayMs ?? 2000) * attempt))
   }
   throw new Error(
-    `The download did not finish after ${attempts} tries. What arrived is kept, so Install runtime continues from there. ${(lastError as Error)?.message ?? ''}`.trim(),
+    `The download did not finish after ${attempts} tries. What arrived is kept, so ${options.again ?? 'Install runtime'} continues from there. ${(lastError as Error)?.message ?? ''}`.trim(),
   )
 }
 

@@ -16,6 +16,8 @@ export default defineConfig({
         cli: resolve(__dirname, 'src/cli.ts'),
         // Runs on its own thread, so it is loaded by path.
         readWorker: resolve(__dirname, 'src/agent/readWorker.ts'),
+        // Runs in a process of its own, loaded by path as well.
+        speechWorker: resolve(__dirname, 'src/voice/speechWorker.ts'),
       },
       output: { format: 'es', entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' },
     },

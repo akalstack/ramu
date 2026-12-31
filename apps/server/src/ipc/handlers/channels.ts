@@ -17,6 +17,7 @@ import type { RepositoryReader } from '@ramu/shared/chatRepositories'
 import type { PersonServerChange } from '@ramu/shared/personTools'
 import { CALLED_MAX, NOTE_MAX, SAID_MAX } from '../../connectors/channels/people'
 import type { ChannelService } from '../../connectors/channels/service'
+import type { VoiceNotes } from '../../voice/voiceNotes'
 import { conversationThreadKey } from '../../workspace/channelThreads'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
@@ -80,6 +81,11 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
     if (!administrator()) throw new Error(administerRefusal(ctx.host.administerBlock?.()))
     return service()
   }
+  const voiceNotes = (): VoiceNotes => {
+    admin()
+    if (!ctx.voiceNotes) throw new Error('Update this host to write down voice notes.')
+    return ctx.voiceNotes
+  }
   return {
     'channels.list': {
       args: z.tuple([]),
@@ -89,6 +95,7 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
         ...administerBlockField(ctx.host),
         inAppChat: true,
         issueProjects: true as const,
+        ...(ctx.voiceNotes ? { voiceNotes: ctx.voiceNotes.status() } : {}),
       }),
     },
     // Any owner device may start a chat: it is a thread like any other, sending nothing outside.
@@ -224,6 +231,14 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
       run: (id: string, update: ChannelPersonUpdate) => admin().updatePerson(id, update),
     },
     /** The MCP servers a person can be given, with the tools that are on. */
+    'channels.voiceNotes': {
+      args: z.tuple([z.object({ on: z.boolean().optional(), language: z.string().max(10).optional() }).strict()]),
+      run: (change: { on?: boolean; language?: string }) => voiceNotes().set(change),
+    },
+    'channels.voiceNotes.remove': {
+      args: z.tuple([]),
+      run: () => voiceNotes().remove(),
+    },
     'channels.person.servers': {
       args: z.tuple([]),
       run: () => (administrator() ? (ctx.personServers?.() ?? []) : []),

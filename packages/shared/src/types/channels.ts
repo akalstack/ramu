@@ -1,4 +1,5 @@
 import type { PeopleRepositories } from '../chatRepositories'
+import type { VoiceNotesStatus } from '../voiceNotes'
 import type { AdministerBlock } from '../devicePermissions'
 import type { PersonLevel, PersonServer } from '../personTools'
 /** Chat apps a host can link as a channel to its Ramu chat. */
@@ -198,6 +199,8 @@ export interface ChannelsSummary {
   inAppChat?: boolean
   /** Set by a host whose projects can start from an issue; an older one starts only threads from it. */
   issueProjects?: true
+  /** Whether this host writes down voice notes; absent on a host too old to. */
+  voiceNotes?: VoiceNotesStatus
 }
 
 /** What a person can change on a linked channel. A null `owner` unlinks it and makes a new link code. */

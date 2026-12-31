@@ -2367,6 +2367,13 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.people'(): ChannelPeople
   /** Changes what Ramu calls a person, its note on them, how to talk to them, or their access. */
   'channels.person.update'(id: string, update: ChannelPersonUpdate): ChannelPeople
+  /**
+   * Turns writing down voice notes on or off on this host, or sets the language spoken in them. Turning it on starts the
+   * download; `channels:changed` tells how far it is.
+   */
+  'channels.voiceNotes'(change: { on?: boolean; language?: string }): import('./voiceNotes').VoiceNotesStatus
+  /** Turns it off and deletes what it downloaded. */
+  'channels.voiceNotes.remove'(): import('./voiceNotes').VoiceNotesStatus
   /** The MCP servers a person who can ask can be given, with their tools; empty where people can't be changed. */
   'channels.person.servers'(): PersonServerChoice[]
   /** Picks a server for a person who may use tools, changes how it works for them, or takes it away. */

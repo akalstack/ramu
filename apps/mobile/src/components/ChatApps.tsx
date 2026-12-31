@@ -17,6 +17,7 @@ import { ActionError } from './Screen'
 import { SettingHighlight } from './SettingHighlight'
 import { Hint } from './SettingRows'
 import { Button, InsetGroup, SectionLabel } from './ui'
+import { VoiceNotes } from './VoiceNotes'
 
 /**
  * Settings → Chat apps on the phone: every app with how it stands and who can write to it. A row opens the app's own
@@ -58,6 +59,9 @@ export function ChatApps({ hostId }: { hostId: string }) {
           </InsetGroup>
         </SettingHighlight>
       )}
+      {summary?.voiceNotes ? (
+        <VoiceNotes hostId={hostId} status={summary.voiceNotes} canAdminister={summary.canAdminister} />
+      ) : null}
       {summary && !summary.canAdminister ? <Hint>{say(administerRefusal(summary.administerBlock))}</Hint> : null}
     </>
   )

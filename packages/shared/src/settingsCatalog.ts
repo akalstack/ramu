@@ -174,7 +174,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'chat-apps',
     title: 'Linked chat apps',
     words:
-      'telegram discord slack whatsapp chat app bot token channel allowlist owner can ask people group reactions mute unlink link',
+      'telegram discord slack whatsapp chat app bot token channel allowlist owner can ask people group reactions mute unlink link voice note transcribe audio speech language',
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   {

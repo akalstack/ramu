@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import { CAREFUL_HELP, type PersonServerChoice } from '@ramu/shared/personTools'
+import type { VoiceNotesStatus } from '@ramu/shared/voiceNotes'
 import type { ChannelInfo, ChannelPerson, ChannelsSummary, LearningSnapshot } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({
@@ -225,4 +226,30 @@ it('shows the repositories someone may read and offers the others', () => {
   expect(picks(['shop'])).toContain('aria-label="Remove Shop"')
   // With every repository opened there is none left to add.
   expect(picks(['shop'])).not.toContain('Add a repository')
+})
+
+it('shows voice notes once for the host, off until turned on, with their size, progress and languages', () => {
+  const notes = (change: Partial<VoiceNotesStatus>) => {
+    state.summary = {
+      canAdminister: true,
+      channels: [],
+      voiceNotes: { on: true, state: 'ready', total: 577_000_000, language: 'auto', ...change },
+    } as unknown as ChannelsSummary
+    return page()
+  }
+  const off = notes({ on: false, state: 'missing' })
+  expect(off).toContain('Turning it on downloads 577 MB once.')
+  expect(off).not.toContain('Language in voice notes')
+  expect(notes({ state: 'downloading', received: 120_400_000 })).toContain('Downloading, 120 of 577 MB')
+  expect(notes({ state: 'missing' })).toContain('>Download<')
+  const failed = notes({ state: 'missing', error: 'The speech engine does not start on this host.' })
+  expect(failed).toContain('The speech engine does not start on this host.')
+  expect(failed).toContain('>Try again<')
+  const ready = notes({})
+  expect(ready).toContain('Uses 577 MB on this host.')
+  expect(ready).toContain('Remove what voice notes downloaded')
+  expect(ready).toContain('Language in voice notes')
+  // A host from before voice notes sends none.
+  linked()
+  expect(page()).not.toContain('Voice notes')
 })
