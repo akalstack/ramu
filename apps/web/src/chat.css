@@ -366,7 +366,8 @@
   flex-direction: column;
   gap: 12px;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .question-dock-card > .question-dock-actions {
   flex: none;

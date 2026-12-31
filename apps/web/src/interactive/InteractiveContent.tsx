@@ -546,7 +546,7 @@ function InteractiveDocumentCard({
         {comparing && previous && <InteractiveCompare previous={previous} current={reference} document={document} />}
         {view === 'code' && files.length > 0 ? (
           <div className="flex max-h-[640px] min-h-60">
-            <nav aria-label={t('Files')} className="w-44 flex-none overflow-auto border-r border-border p-1">
+            <nav aria-label={t('Files')} className="w-44 flex-none overflow-y-auto border-r border-border p-1">
               {files.map((entry, index) => (
                 <Button
                   key={entry.path}

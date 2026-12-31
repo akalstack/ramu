@@ -462,7 +462,7 @@ function Permissions({ review }: { review: PluginReview }) {
       {update?.changelog && (
         <section className="flex flex-col gap-1.5" aria-label={t('Changelog')}>
           <h4 className="m-0 text-caption font-medium text-(--text-3)">{t('Changelog')}</h4>
-          <pre className="m-0 max-h-48 overflow-auto rounded-(--radius-s) bg-(--code-bg) p-2.5 font-mono text-caption whitespace-pre-wrap text-foreground">
+          <pre className="m-0 max-h-48 overflow-y-auto rounded-(--radius-s) bg-(--code-bg) p-2.5 font-mono text-caption whitespace-pre-wrap text-foreground">
             {update.changelog}
           </pre>
         </section>
@@ -485,7 +485,7 @@ function Permissions({ review }: { review: PluginReview }) {
                   {t('This file is binary or too large to show here.')}
                 </p>
               ) : (
-                <pre className="m-0 max-h-40 overflow-auto rounded-(--radius-xs) bg-(--code-bg) p-2 font-mono text-caption whitespace-pre-wrap text-foreground">
+                <pre className="m-0 max-h-40 overflow-y-auto rounded-(--radius-xs) bg-(--code-bg) p-2 font-mono text-caption whitespace-pre-wrap text-foreground">
                   {script.text}
                 </pre>
               )}

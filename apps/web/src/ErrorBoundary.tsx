@@ -94,7 +94,7 @@ function CrashScreen({ error, app, onRetry }: { error: Error; app: boolean; onRe
             <ChevronDown aria-hidden="true" className={open ? 'rotate-180' : undefined} />
           </Button>
           {open && (
-            <pre className="m-0 max-h-48 w-full overflow-auto rounded-(--radius-s) bg-fill p-3 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
+            <pre className="m-0 max-h-48 w-full overflow-y-auto rounded-(--radius-s) bg-fill p-3 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
               {report.slice(0, 4000)}
             </pre>
           )}

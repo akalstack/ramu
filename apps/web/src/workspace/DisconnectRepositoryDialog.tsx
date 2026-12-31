@@ -76,7 +76,7 @@ export function DisconnectRepositoryDialog({
       }
     >
       {review.rows.length > 0 && <p>{review.intro}</p>}
-      <ul className="m-[0_0_8px] max-h-60 list-none overflow-auto p-0">
+      <ul className="m-[0_0_8px] max-h-60 list-none overflow-y-auto p-0">
         {review.rows.map((row) => {
           const { threadId } = row
           const text = (

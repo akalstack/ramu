@@ -35,7 +35,7 @@ export function BrowserDownloadsPopover({
         className="w-96 max-w-[calc(100vw-2rem)]"
       >
         <PopoverTitle>{t('Downloads')}</PopoverTitle>
-        <div className="max-h-80 overflow-auto text-caption">{children}</div>
+        <div className="max-h-80 overflow-y-auto text-caption">{children}</div>
       </PopoverContent>
     </Popover>
   )

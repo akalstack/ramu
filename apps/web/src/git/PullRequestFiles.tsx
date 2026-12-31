@@ -1122,7 +1122,7 @@ export function FinishReview({
             ))}
         </div>
         {pending.length > 0 && (
-          <div className="flex max-h-36 flex-col gap-1 overflow-auto border-t border-(--line) pt-2">
+          <div className="flex max-h-36 flex-col gap-1 overflow-y-auto border-t border-(--line) pt-2">
             <span className="text-caption font-medium text-(--text-3)">
               {t('{0} line comments', { '0': pending.length })}
             </span>

@@ -240,7 +240,7 @@ export function InstalledSkills() {
                 <details className="text-caption text-muted-foreground">
                   <summary className="cursor-default">{t('Supporting files')}</summary>
                   <p>{t('Approved files stay in this copy. Source updates never replace them.')}</p>
-                  <ul className={`max-h-32 overflow-auto font-mono ${SCROLL_IN_MARGIN}`}>
+                  <ul className={`max-h-32 overflow-y-auto font-mono ${SCROLL_IN_MARGIN}`}>
                     {Object.keys(skill.bundle.files)
                       .filter((path) => path !== 'SKILL.md')
                       .sort()
@@ -529,7 +529,7 @@ export function InstalledSkills() {
           )}
           <details>
             <summary>{t('Skill instructions')}</summary>
-            <pre className={`whitespace-pre-wrap max-h-60 overflow-auto text-caption ${SCROLL_IN_MARGIN}`}>
+            <pre className={`whitespace-pre-wrap max-h-60 overflow-y-auto text-caption ${SCROLL_IN_MARGIN}`}>
               {preview.markdown}
             </pre>
           </details>

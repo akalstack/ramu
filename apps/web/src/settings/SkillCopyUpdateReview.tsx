@@ -86,7 +86,7 @@ export function SkillCopyUpdateReview({
                   ].map(({ label, text }) => (
                     <div key={label}>
                       <strong>{t(label)}</strong>
-                      <pre className={`max-h-40 overflow-auto whitespace-pre-wrap text-caption ${SCROLL_IN_MARGIN}`}>
+                      <pre className={`max-h-40 overflow-y-auto whitespace-pre-wrap text-caption ${SCROLL_IN_MARGIN}`}>
                         {text}
                       </pre>
                     </div>
@@ -113,7 +113,7 @@ export function SkillCopyUpdateReview({
         {preview.files.length > 0 && (
           <section>
             <strong>{t('Supporting files')}</strong>
-            <ul className={`max-h-48 overflow-auto ${SCROLL_IN_MARGIN}`}>
+            <ul className={`max-h-48 overflow-y-auto ${SCROLL_IN_MARGIN}`}>
               {preview.files.map((file) => (
                 <li key={file.path} className="mb-2">
                   <code>{file.path}</code> ·{' '}
@@ -139,7 +139,7 @@ export function SkillCopyUpdateReview({
                                 <span> · {data.bytes} B</span>
                                 {data.text !== undefined ? (
                                   <pre
-                                    className={`max-h-40 overflow-auto whitespace-pre-wrap text-caption ${SCROLL_IN_MARGIN}`}
+                                    className={`max-h-40 overflow-y-auto whitespace-pre-wrap text-caption ${SCROLL_IN_MARGIN}`}
                                   >
                                     {data.text}
                                   </pre>

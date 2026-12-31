@@ -145,7 +145,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
         onClose={() => setChosen(null)}
         list={
           <div
-            className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto px-3 pt-3 pb-8"
+            className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pt-3 pb-8"
             aria-label={t('Needs you')}
             role="list"
           >

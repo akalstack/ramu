@@ -158,7 +158,7 @@ export function ResolvedApprovalDetail({
             {event.outward.recipients.length ? ` → ${event.outward.recipients.join(', ')}` : ''}
           </span>
           {event.outward.content && event.outward.content.trim() !== detail.target && (
-            <pre className="m-0 max-h-48 overflow-auto scroll-fade-y whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-caption text-muted-foreground select-text">
+            <pre className="m-0 max-h-48 overflow-y-auto scroll-fade-y whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-caption text-muted-foreground select-text">
               {event.outward.content}
             </pre>
           )}
@@ -168,7 +168,7 @@ export function ResolvedApprovalDetail({
       {showExtraDetails && detail.extraDetails && (
         <div className="space-y-1 border-t border-border p-[8px_12px_10px]">
           {detail.extraDetails.kind === 'code' ? (
-            <pre className="m-0 max-h-48 overflow-auto scroll-fade-y whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-caption text-muted-foreground select-text">
+            <pre className="m-0 max-h-48 overflow-y-auto scroll-fade-y whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-caption text-muted-foreground select-text">
               {detail.extraDetails.text}
             </pre>
           ) : renderMarkdown ? (

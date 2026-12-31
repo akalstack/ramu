@@ -64,7 +64,7 @@ export function ActionDialog({
                     },
                   )}
           </p>
-          <pre className="confirm-paths max-h-[240px] overflow-auto p-2.5 [border:1px_solid_transparent] rounded-(--radius-s) text-caption bg-fill">
+          <pre className="confirm-paths max-h-[240px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-2.5 [border:1px_solid_transparent] rounded-(--radius-s) text-caption bg-fill">
             {action.entries.map((entry) => entry.path).join('\n')}
           </pre>
         </>

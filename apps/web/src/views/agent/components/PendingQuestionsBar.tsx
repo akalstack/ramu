@@ -26,7 +26,7 @@ export function PendingQuestionsBar({
   useLanguage()
   return (
     <div
-      className="pending-questions flex flex-wrap gap-1 p-[6px_12px] [border-bottom:1px_solid_var(--line)] max-h-[130px] overflow-auto"
+      className="pending-questions flex flex-wrap gap-1 p-[6px_12px] [border-bottom:1px_solid_var(--line)] max-h-[130px] overflow-y-auto"
       aria-label={translate('Pending questions')}
     >
       {questions.map((question) => (

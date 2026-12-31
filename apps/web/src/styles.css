@@ -540,6 +540,13 @@ kbd,
   *::-webkit-scrollbar {
     display: none;
   }
+  /* A list that scrolls up and down never scrolls sideways: a browser turns the axis left unsaid into one that scrolls
+     too, so a row a pixel too wide drew a second bar. Long names and paths break instead. What is meant to scroll both
+     ways (code, tables, sheets) says `overflow-auto` or its own `overflow-x`, which win over this layer. */
+  .overflow-y-auto {
+    overflow-x: hidden;
+    overflow-wrap: break-word;
+  }
 }
 /* Two shadcn primitives (the message scroller's viewport and the code block's body) ask for a thin native bar with
    utilities, which beat the base layer above: the transcript then showed two thumbs side by side, the native one and

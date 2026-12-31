@@ -1,6 +1,7 @@
 /* global document, window, parent, getComputedStyle, innerWidth */
 // One startup check for the built desktop app; no UI workflow suite.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -161,6 +162,21 @@ function cardFills() {
   })
   column.remove()
   return Object.fromEntries(places)
+}
+
+/**
+ * What scrolls up and down on screen but holds something wider than itself, with what sticks out: either a second,
+ * sideways bar shows or the end of the row is cut off. Code and drawing areas scroll themselves.
+ */
+function widerThanTheirList() {
+  return [...document.querySelectorAll('*')].flatMap((list) => {
+    if (list.scrollWidth <= list.clientWidth || !list.checkVisibility()) return []
+    if (list.matches('textarea, pre, .monaco-editor *, .xterm *')) return []
+    if (!/auto|scroll/.test(getComputedStyle(list).overflowY)) return []
+    const edge = list.getBoundingClientRect().left + list.clientLeft + list.clientWidth
+    const out = [...list.querySelectorAll('*')].find((one) => one.getBoundingClientRect().right > edge + 0.5)
+    return [`${list.className} ${list.scrollWidth}>${list.clientWidth}: ${out?.className ?? ''}`]
+  })
 }
 
 /**
@@ -899,6 +915,51 @@ test('desktop shell starts without fatal errors', async () => {
       groupLine: { fill: [-8, -8, 0, 0] },
     })
     await page.keyboard.press('Escape')
+    // Dialogs, menus and settings pages scroll one way, with long names and paths in the narrowest window.
+    for (const name of ['api', 'averylongrepositorynamewithoutabreak'.repeat(3), ...Array(14).keys()]) {
+      const path = join(dir, 'a folder with a rather long name of its own', `${name}`)
+      mkdirSync(path, { recursive: true })
+      execFileSync('git', ['init', '-q', path])
+      await page.evaluate((folder) => window.ramu.invoke('projects.addFolder', folder), path)
+    }
+    const sizeBefore = await app.evaluate(({ BrowserWindow }) => {
+      const [window] = BrowserWindow.getAllWindows()
+      const was = window.getSize()
+      window.setSize(900, 620)
+      return was
+    })
+    // A notice in the corner calls itself a dialog too, and stays.
+    const dialog = ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"])'
+    const send = (name, detail = {}) =>
+      page.evaluate(([event, held]) => window.dispatchEvent(new CustomEvent(event, { detail: held })), [name, detail])
+    const threadMenu = async () => {
+      await row.click({ button: 'right' })
+      await page.waitForSelector('[role="menu"]')
+    }
+    const lists = [
+      ['Project context', () => send('ramu:chat-context', { hostId: 'local', taskId }), `${dialog} label`],
+      ['Tidy up', () => send('ramu:tidy-up'), dialog],
+      ['Archived threads', () => send('ramu:archived-threads'), dialog],
+      ['Report a problem', () => send('ramu:report-problem'), dialog],
+      ['a thread menu', threadMenu, '[role="menu"]'],
+      ['the palette', () => page.keyboard.press('ControlOrMeta+K'), '[cmdk-root]'],
+      ...['providers', 'projects', 'threads', 'browser', 'git', 'remote', 'system'].map((section) => [
+        `${section} settings`,
+        () => send('ramu:settings', { section }),
+        '.settings-page-content',
+      ]),
+    ]
+    for (const [name, open, shown] of lists) {
+      await open()
+      await page.locator(shown).locator('visible=true').first().waitFor()
+      await delay(300)
+      assert.deepEqual(await page.evaluate(widerThanTheirList), [], `${name} scrolls one way`)
+      if (shown === '.settings-page-content') continue
+      await page.keyboard.press('Escape')
+      await page.locator(shown).locator('visible=true').first().waitFor({ state: 'detached' })
+    }
+    await app.evaluate(({ BrowserWindow }, was) => BrowserWindow.getAllWindows()[0].setSize(...was), sizeBefore)
+    await send('ramu:settings-close')
     // Pressing a row's own button does what it says, and leaves on screen what was there.
     await page.click('.sidebar-place[data-place="pulls"]')
     await page.waitForSelector('[data-place="pulls"][aria-current="true"]')
