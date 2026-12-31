@@ -189,17 +189,17 @@ for (const [name, screen] of [
     const before = view.draw()
     assert.deepEqual(view.scrolls, [])
     void before.composer.onSend('And the tests?', 'send', [])
-    // The keys take the list down with them, and it follows nothing of its own meanwhile.
-    assert.deepEqual(view.scrolls, ['end with-keys'])
+    // A scroll still waiting is dropped, then the keys take the list down with them; it follows nothing of its own.
+    assert.deepEqual(view.scrolls, ['stop', 'end with-keys'])
     const closing = view.draw()
     assert.equal(closing.list.freeze, FREEZE)
     assert.equal(closing.list.maintainScrollAtEnd, false)
-    assert.deepEqual(view.scrolls, ['end with-keys', 'stop'])
+    assert.deepEqual(view.scrolls, ['stop', 'end with-keys'])
     // With the keys gone it follows again, from its end.
     await view.closed()
     const after = view.draw()
     assert.equal(after.list.maintainScrollAtEnd.on.footerLayout, true)
-    assert.deepEqual(view.scrolls, ['end with-keys', 'stop', 'end'])
+    assert.deepEqual(view.scrolls, ['stop', 'end with-keys', 'end'])
     // The same nudge of the end as the thread's transcript still counts as there.
     assert.equal(after.list.maintainScrollAtEndThreshold, 0.02)
   })
