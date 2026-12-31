@@ -223,7 +223,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'automatic',
     label: 'Backups, trash and disk space',
     detail:
-      'Moves files to Ramu’s trash or backs them up; Undo restores them. Frees safe disk space. Unsaved work asks you, and in Full access it is left alone.',
+      'Moves files to the trash or backs them up; Undo restores them. Frees safe disk space. Unsaved work asks you, and in Full access it is left alone.',
     tools: ['files_backup', 'files_trash', 'files_undo', 'storage_free'],
   },
   {

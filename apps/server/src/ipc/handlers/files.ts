@@ -184,7 +184,19 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.array(droppedPaths).max(100)]),
       run: (paths: string[]) => files.describeDroppedPaths(paths),
     },
-    // Deletion is permanent: it works the same on this computer and on a remote one, with no system Trash involved.
+    'files.trash': {
+      args: z.tuple([id, id, z.array(relPath.min(1)).min(1).max(1000)]),
+      run: (t: string, r: string, paths: string[]) =>
+        inCheckout(ctx, t, r, async (cwd) => {
+          const { system } = ctx.workspace.trash
+          if (!system) return { left: paths, none: true }
+          const absolute = await Promise.all(paths.map((path) => files.resolveEntryInRoot(cwd, path)))
+          if (absolute.includes(cwd)) throw new Error('The repository root cannot be deleted.')
+          const places = await system.put(absolute)
+          return { left: paths.filter((_, index) => !places[index]) }
+        }),
+    },
+    // Permanent, after the person said so: what `files.trash` could not take, and a request from an app before it.
     'files.delete': {
       args: z.tuple([id, id, relPath]),
       run: (t: string, r: string, path: string) =>

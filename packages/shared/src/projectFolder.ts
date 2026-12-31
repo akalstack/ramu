@@ -1,6 +1,6 @@
 import { memorySize } from './resources'
 
-/** What becomes of a project's own folder when the project is deleted, and the folders waiting in Ramu's trash. */
+/** What becomes of a project's own folder when the project is deleted, and the folders waiting in the trash. */
 
 /** What the person chose for the folder; a caller that says nothing gets `trash`. */
 export type FolderChoice = 'trash' | 'keep'
@@ -24,7 +24,7 @@ export interface ProjectFolder {
   kept?: FolderKept
   /** The repository, project, thread or command that keeps it. */
   by?: string
-  /** Days the trash is kept; 0 keeps it until it is emptied. */
+  /** Days the trash is kept; 0 keeps it until it is emptied, as the computer's own always is. */
   trashDays: number
 }
 
@@ -40,7 +40,7 @@ export interface FolderOutcome {
   error?: string
 }
 
-/** Folders in Ramu's trash that can go back where they were: one deleted project's, or leftovers removed together. */
+/** Folders in the trash that can go back where they were: one deleted project's, or leftovers removed together. */
 export interface TrashedFolder {
   stepId: string
   /** The folder's name; the first one's when there are several. */
@@ -91,7 +91,7 @@ export const trashKeepText = (days: number, say: Say): string =>
     ? say('You can restore it from Storage for 1 day.')
     : days
       ? say('You can restore it from Storage for {0} days.', { 0: days })
-      : say('You can restore it from Storage until Ramu’s trash is emptied.')
+      : say('You can restore it from Storage until the trash is emptied.')
 
 /** What a restore says once it ended. */
 export const restoredText = ({ state, path }: RestoredFolder, say: Say): string =>

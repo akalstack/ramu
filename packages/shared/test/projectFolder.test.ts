@@ -9,7 +9,7 @@ it('says how much a folder holds and how long the trash keeps it', () => {
   expect(folderSizeText({ files: 5000, bytes: 3 * 1024 ** 2, more: true }, say)).toBe('more than 5000 files, 3 MB')
   expect(trashKeepText(30, say)).toBe('You can restore it from Storage for 30 days.')
   expect(trashKeepText(1, say)).toBe('You can restore it from Storage for 1 day.')
-  expect(trashKeepText(0, say)).toBe('You can restore it from Storage until Ramu’s trash is emptied.')
+  expect(trashKeepText(0, say)).toBe('You can restore it from Storage until the trash is emptied.')
 })
 
 it('says why a folder stays, with what keeps it when that has a name', () => {

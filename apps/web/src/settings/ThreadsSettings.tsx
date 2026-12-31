@@ -305,7 +305,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'trashDays',
         t('Empty Ramu’s trash after'),
-        t('Removes files in Ramu’s trash for good. Can’t be undone.'),
+        t('Only Ramu’s own trash, where backups and files from disks without a trash go. Can’t be undone.'),
         draft.trashDays,
         [
           { value: '7', label: t('7 days') },

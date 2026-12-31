@@ -146,7 +146,7 @@ export function FreeSpace({
           : request.unsaved
             ? [say('The changes of {0} worktrees that are not pushed are kept in Git.', { 0: request.unsaved })]
             : []),
-        ...(request.trashed ? [say('Leftover project folders go to Ramu’s trash instead.')] : []),
+        ...(request.trashed ? [say('Leftover project folders go to the trash instead.')] : []),
       ].join(' '),
       [
         { text: say('Cancel'), style: 'cancel' },

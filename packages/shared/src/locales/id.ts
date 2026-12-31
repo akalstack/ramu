@@ -4768,7 +4768,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Delete {0} items…': 'Hapus {0} item…',
   'Delete permanently?': 'Hapus permanen?',
   'This item and its contents will be deleted permanently.': 'Item ini dan isinya akan dihapus permanen.',
-  'These {0} items and their contents will be deleted permanently.': '{0} item ini dan isinya akan dihapus permanen.',
+  'Move to the trash?': 'Pindahkan ke tempat sampah?',
+  'This item and its contents go to the trash of the computer they are on.':
+    'Item ini dan isinya dipindahkan ke tempat sampah komputer tempatnya berada.',
+  'These {0} items and their contents go to the trash of the computer they are on.':
+    '{0} item ini dan isinya dipindahkan ke tempat sampah komputer tempatnya berada.',
+  'There is no trash where this item is. It and its contents will be deleted permanently.':
+    'Tidak ada tempat sampah di lokasi item ini. Item dan isinya akan dihapus permanen.',
+  'There is no trash where these {0} items are. They and their contents will be deleted permanently.':
+    'Tidak ada tempat sampah di lokasi {0} item ini. Item dan isinya akan dihapus permanen.',
   'Tracked edits go back to their staged version. Untracked files are deleted permanently. Staged changes are kept.':
     'Edit pada file tracked kembali ke versi staged. File untracked dihapus permanen. Perubahan staged tetap ada.',
   'A host marked Pair again no longer accepts this device. Forget it, then pair again with a new code.':
@@ -10508,7 +10516,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Halaman dan dokumen yang disimpan di Ramu. Memublikasikannya tetap bertanya.',
   'Notes agents keep for later threads; each can be edited or forgotten in Settings.':
     'Catatan yang disimpan agent untuk thread berikutnya; masing-masing bisa diubah atau dilupakan di Pengaturan.',
-  'Moves files to Ramu’s trash or backs them up; Undo restores them. Frees safe disk space. Unsaved work asks you, and in Full access it is left alone.':
+  'Moves files to the trash or backs them up; Undo restores them. Frees safe disk space. Unsaved work asks you, and in Full access it is left alone.':
     'Memindahkan file ke tempat sampah Ramu atau mencadangkannya; Undo memulihkannya. Mengosongkan ruang disk yang aman. Pekerjaan yang belum tersimpan akan menanyakan kamu dulu, dan di Akses penuh dibiarkan.',
   'Runs one of the person’s routines once, as it is.': 'Menjalankan salah satu rutinitas orang itu sekali, apa adanya.',
   'Reads Ramu’s own records: repositories, models, settings, skills, tools, pull requests, disk use and the problem log.':
@@ -12063,7 +12071,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deletes media in done and archived threads. Can’t be undone.':
     'Menghapus media di thread selesai dan arsip. Permanen.',
   'Deletes old updates, runtimes and logs. Can’t be undone.': 'Menghapus pembaruan, runtime, dan log lama. Permanen.',
-  'Removes files in Ramu’s trash for good. Can’t be undone.': 'Menghapus file di sampah Ramu secara permanen.',
+  'Only Ramu’s own trash, where backups and files from disks without a trash go. Can’t be undone.': 'Hanya sampah milik Ramu, tempat cadangan dan file dari disk tanpa tempat sampah. Tidak bisa dibatalkan.',
   'Archives never-used repository notes; you can restore them.':
     'Mengarsipkan catatan repositori yang tak pernah dipakai; bisa dipulihkan.',
   'Archives unused skills Ramu created.': 'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
@@ -13448,7 +13456,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} files, {1}': '{0} file, {1}',
   'You can restore it from Storage for 1 day.': 'Bisa dipulihkan dari Penyimpanan selama 1 hari.',
   'You can restore it from Storage for {0} days.': 'Bisa dipulihkan dari Penyimpanan selama {0} hari.',
-  'You can restore it from Storage until Ramu’s trash is emptied.': 'Bisa dipulihkan dari Penyimpanan sampai tempat sampah Ramu dikosongkan.',
+  'You can restore it from Storage until the trash is emptied.': 'Bisa dipulihkan dari Penyimpanan sampai tempat sampah dikosongkan.',
   'Folder restored to {0}': 'Folder dipulihkan ke {0}',
   'Not restored: something else is at {0} now. Move or rename it first.': 'Tidak dipulihkan: sudah ada yang lain di {0}. Pindahkan atau ganti namanya dulu.',
   'The folder could not be moved to the trash and is still at {0}: {1}': 'Folder tidak bisa dipindahkan ke tempat sampah dan masih ada di {0}: {1}',
@@ -13463,12 +13471,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Delete, keep folder': 'Hapus, simpan folder',
   'Delete and trash folder': 'Hapus beserta folder',
   'Leftover project folders': 'Folder proyek sisa',
-  'Not linked to any project. They go to Ramu’s trash, where you can restore them.': 'Tidak terhubung ke proyek mana pun. Pindah ke tempat sampah Ramu dan bisa dipulihkan dari sana.',
+  'Not linked to any project. They go to the trash, and you can restore them from here.': 'Tidak terhubung ke proyek mana pun. Pindah ke tempat sampah dan bisa dipulihkan dari sini.',
   'Empty folders': 'Folder kosong',
   'Move to the trash': 'Pindahkan ke tempat sampah',
-  'Moved 1 folder to Ramu’s trash': '1 folder dipindahkan ke tempat sampah Ramu',
-  'Moved {0} folders to Ramu’s trash': '{0} folder dipindahkan ke tempat sampah Ramu',
-  'Leftover project folders go to Ramu’s trash instead.': 'Folder proyek sisa dipindahkan ke tempat sampah Ramu.',
+  'Moved 1 folder to the trash': '1 folder dipindahkan ke tempat sampah',
+  'Moved {0} folders to the trash': '{0} folder dipindahkan ke tempat sampah',
+  'Leftover project folders go to the trash instead.': 'Folder proyek sisa dipindahkan ke tempat sampah.',
   'The browser is being set up on this host for the first time. Try again in a minute.':
     'Browser sedang disiapkan di host ini untuk pertama kali. Coba lagi dalam satu menit.',
   'Chromium download could not start. Retry Setup on the owning host.':

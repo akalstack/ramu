@@ -9,7 +9,7 @@ import { invokeOn } from '../ipc'
 
 const day = (at: number) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' })
 
-/** The host's deleted project folders still in Ramu's trash, each with Restore; nothing where there are none. */
+/** The host's deleted project folders still in the trash, each with Restore; nothing where there are none. */
 export function TrashedFolders({ hostId, measuredAt }: { hostId: string; measuredAt: number }) {
   useLanguage()
   const [open, setOpen] = useState(false)

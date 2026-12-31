@@ -1833,7 +1833,7 @@ export interface RamuMethods extends ArtifactMethods {
   ): import('./projectFolder').FolderOutcome | null
   /** A project's own folder and whether it can go when the project is deleted; null when it has none. */
   'tasks.folderImpact'(taskId: string): import('./projectFolder').ProjectFolder | null
-  /** Folders of deleted projects, and leftovers, still in Ramu's trash. */
+  /** Folders of deleted projects, and leftovers, still in the trash. */
   'trash.folders'(): import('./projectFolder').TrashedFolder[]
   /** Puts one of them back where it was. */
   'trash.restoreFolder'(stepId: string): import('./projectFolder').RestoredFolder
@@ -2108,6 +2108,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** Places everything received under free names and returns where it landed (relative to the target). */
   'files.transfer.finish'(id: string, target: TransferTarget): string[]
   'files.transfer.cancel'(id: string): void
+  /**
+   * Moves files and folders inside the checkout to the trash of the computer they are on. `left` names what stayed where
+   * it was, since its disk has no trash; `none` says the computer has none at all.
+   */
+  'files.trash'(taskId: string, repoId: string, paths: string[]): { left: string[]; none?: boolean }
   /** Permanently deletes a file or folder inside the checkout. */
   'files.delete'(taskId: string, repoId: string, path: string): void
   /** Whether an agent is writing in this checkout, so a rename, move or delete can collide with its work. */

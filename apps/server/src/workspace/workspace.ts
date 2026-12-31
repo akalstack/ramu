@@ -1413,7 +1413,8 @@ export class Workspace {
       name: basename(path),
       files: 0,
       bytes: 0,
-      trashDays: this.trash.keepDays(),
+      // The computer's own trash keeps it until the person empties it.
+      trashDays: this.trash.system ? 0 : this.trash.keepDays(),
     }
     if (!(await pathExists(path))) return driveAway(path) ? { ...folder, state: 'kept', kept: 'away' } : null
     if (!inRamuFolder(path)) return { ...folder, state: 'kept', kept: 'place' }

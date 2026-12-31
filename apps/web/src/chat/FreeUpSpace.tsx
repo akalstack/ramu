@@ -459,7 +459,7 @@ export function FreeUpSpace({
                     ? t('The changes of 1 worktree that is not pushed are kept in Git.')
                     : t('The changes of {0} worktrees that are not pushed are kept in Git.', { 0: request.unsaved })
                 }`}
-              {request.trashed > 0 && ` ${t('Leftover project folders go to Ramu’s trash instead.')}`}
+              {request.trashed > 0 && ` ${t('Leftover project folders go to the trash instead.')}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ConfirmFooter label={remove} destructive onConfirm={() => void free()} />

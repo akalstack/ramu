@@ -34,7 +34,7 @@ export const FREE_GROUP: Record<FreeGroupKey, { title: string; line: string }> =
   unsaved: { title: 'Holds work that is not pushed', line: 'The folder goes; its changes stay in Git.' },
   unlinked: {
     title: 'Leftover project folders',
-    line: 'Not linked to any project. They go to Ramu’s trash, where you can restore them.',
+    line: 'Not linked to any project. They go to the trash, and you can restore them from here.',
   },
   gone: { title: 'Can’t be undone', line: 'Gone for good.' },
 }

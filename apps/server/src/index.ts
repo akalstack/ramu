@@ -290,6 +290,7 @@ import {
 import { openDb } from './db'
 import { FreePageReturner, convertAtStop } from './dbCompaction'
 import { Workspace } from './workspace/workspace'
+import { systemTrash } from './workspace/systemTrash'
 import { AgentService } from './agent'
 import { ThreadTitles } from './agent/threadTitles'
 import { DesktopBrowserBroker } from './browser/desktopBroker'
@@ -1775,6 +1776,8 @@ const threadBusy = (taskId: string) =>
     .some((session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(taskId)) ||
   removalCommands(terminals.listBackground(taskId)).length > 0
 workspace.trash.keepDays = () => cleanupPreferences().trashDays
+// A test or development copy, which has a Ramu folder of its own, leaves the person's Trash alone.
+if (!process.env.RAMU_FOLDER) workspace.trash.system = systemTrash()
 /** Which thread made a worktree, once looked up: a transcript of the past does not change. */
 const knownMakers = new Map<string, string | null>()
 const openThreadsNow = () =>
