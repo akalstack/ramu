@@ -2,6 +2,7 @@ import { t as translate, useLanguage, currentLanguage, formatLocale } from '../.
 import { foldEventRuns, foldUpdates, quietLine, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
+import { olderInGroup } from '@ramu/shared/chat/reportPlaces'
 import { sameSender } from '@ramu/shared/chat/messageSender'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { dividerEvent } from '@ramu/shared/chat/threadDivider'
@@ -218,6 +219,7 @@ function TranscriptBlock({
               news={ctx.reports.rows.get(b)}
               reports={ctx.reports.left.get(b)}
               later={ctx.reports.later.get(b)}
+              older={ctx.reports.older.get(b)}
               follows={follows}
               forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
               inChat={ctx.chat}
@@ -440,6 +442,13 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             threads={events.flatMap((event) => (event.kind === 'threads-started' ? event.threads : []))}
             news={new Map(items.flatMap((block) => [...(ctx.reports.rows.get(block) ?? [])]))}
             later={new Set(items.flatMap((block) => [...(ctx.reports.later.get(block) ?? [])]))}
+            older={olderInGroup(
+              ctx.reports,
+              items.flatMap((key, index) => {
+                const event = events[index]!
+                return event.kind === 'threads-started' ? [{ key, threads: event.threads }] : []
+              }),
+            )}
             here={ctx.taskId}
           />
         ) : (

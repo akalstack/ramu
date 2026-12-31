@@ -197,6 +197,7 @@ export function ThreadsStartedCard({
   request,
   news,
   later,
+  older,
   here,
 }: {
   threads: StartedThread[]
@@ -204,6 +205,8 @@ export function ThreadsStartedCard({
   news?: ThreadNews
   /** The threads whose card is further up; see `ReportPlaces.later`. */
   later?: ReadonlySet<string>
+  /** The threads with a newer card further down; see `ReportPlaces.older`. */
+  older?: ReadonlySet<string>
   here?: string
 }) {
   useLanguage()
@@ -220,6 +223,7 @@ export function ThreadsStartedCard({
         news={news?.get(at)}
         here={here}
         later={isLater(thread)}
+        older={!!older?.has(at)}
         runsAbove={!!shared}
         foot={alone ? <StartedThreadsActions threads={threads} /> : undefined}
       />
@@ -299,6 +303,7 @@ export function ThreadRow({
   question: arrived,
   here,
   later = false,
+  older = false,
   runsAbove = false,
   foot,
 }: {
@@ -311,6 +316,8 @@ export function ThreadRow({
   here?: string
   /** Its card is further up, so this one says only what came since, unless it needs the person. */
   later?: boolean
+  /** A newer card further down speaks for the thread, so this one asks for nothing. */
+  older?: boolean
   /** The line above its group already says what it runs on. */
   runsAbove?: boolean
   /** More actions, inside the opened row. */
@@ -329,11 +336,9 @@ export function ThreadRow({
   const named = (thread ?? report ?? question)!
   const task = localTask(ws, named as { taskId?: string; host?: string })
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
-  // A later card says what came then; how the thread stands now is on the first one.
-  const view = threadRowView(
-    later && report && !question?.open ? { report } : { thread, report, task, goal: task?.goalState, question },
-    t,
-  )
+  // One deleted since is on no list of this host, which has read its threads.
+  const gone = !!named.taskId && !task && !thread?.host && !report?.host && !thread?.error && ws.tasks.length > 0
+  const view = threadRowView({ thread, report, task, goal: task?.goalState, question, later, older, gone }, t)
   const name = task?.title || named.title
   const host = thread?.host ?? report?.host
   const delivery = reportDelivery(report ?? {}, t, live)
@@ -861,6 +866,7 @@ export function ThreadMessageCard({
   reports,
   news,
   later,
+  older,
   here,
   status,
   steered,
@@ -877,6 +883,7 @@ export function ThreadMessageCard({
   /** What has come since for the threads drawn here. */
   news?: ThreadNews
   later?: ReadonlySet<string>
+  older?: ReadonlySet<string>
   /** The thread whose transcript shows the card, so a report there can stop coming. */
   here?: string
 }) {
@@ -884,7 +891,7 @@ export function ThreadMessageCard({
   if (from.kind === 'thread-report')
     return (
       <>
-        <ThreadReports from={from} reports={reports} news={news} later={later} at={at} here={here} />
+        <ThreadReports from={from} reports={reports} news={news} later={later} older={older} at={at} here={here} />
         {status && <div className="pr-1 pl-8">{status}</div>}
       </>
     )
@@ -930,6 +937,7 @@ function ThreadReports({
   reports,
   news,
   later,
+  older,
   at,
   here,
 }: {
@@ -937,6 +945,7 @@ function ThreadReports({
   reports?: readonly ThreadReportOrigin[]
   news?: ThreadNews
   later?: ReadonlySet<string>
+  older?: ReadonlySet<string>
   at?: number
   here?: string
 }) {
@@ -961,11 +970,16 @@ function ThreadReports({
         at={since?.at ?? at}
         here={here}
         later={!!later?.has(key)}
+        older={!!older?.has(key)}
       />
     )
   }
   if (alone) return row(all[0]!)
-  const headline = request ? requestHeadline(all) : reportsHeadline(all)
+  const liveOf = (report: ThreadReportOrigin) => {
+    const task = localTask(ws, report)
+    return task && threadLifecycle(task, task.goalState, task.lifecycle)
+  }
+  const headline = request ? requestHeadline(all, liveOf) : reportsHeadline(all)
   const words = t(headline.text, headline.values)
   return (
     <TranscriptRowGroup

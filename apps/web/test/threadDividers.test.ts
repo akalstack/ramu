@@ -138,7 +138,7 @@ function draw(events: AgentEvent[], toolCalls: ToolCallDisplay = 'shown') {
     live: true,
     working: false,
     toolCalls,
-    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
+    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map(), older: new Map() },
     eventSequences: new Map(),
   } as unknown as TranscriptContext
   act(() =>

@@ -15,6 +15,7 @@ type Props = React.ComponentProps<typeof UserMessage> & {
   /** What has come since for the threads it reports, and which of them have their card further up. */
   news?: ThreadNews
   later?: ReadonlySet<string>
+  older?: ReadonlySet<string>
   /** The message right above is from the same sender, whose header names both. */
   follows?: boolean
 }
@@ -23,7 +24,7 @@ type Props = React.ComponentProps<typeof UserMessage> & {
  * A message the thread received, from whoever sent it. Waiting and delivered messages are both drawn here, so one takes
  * its final layout as it appears, and only the row under it (`actions`) changes when the agent takes it.
  */
-export function UserEntry({ reports, news, later, follows, ...props }: Props) {
+export function UserEntry({ reports, news, later, older, follows, ...props }: Props) {
   const { event: e, actions } = props
   const sender = messageSender(e.from)
   // Written for the agent, or nothing but Ramu's own words: nothing is drawn, so nothing goes under it either.
@@ -52,6 +53,7 @@ export function UserEntry({ reports, news, later, follows, ...props }: Props) {
           reports={reports}
           news={news}
           later={later}
+          older={older}
           here={props.taskId}
           status={row}
           steered={e.steered}

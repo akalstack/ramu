@@ -104,6 +104,107 @@ describe('a report’s row', () => {
   })
 })
 
+describe('a card whose need has passed', () => {
+  const person = (why: string) => ({ state: 'waiting', waiting: { on: 'person', why } }) as never
+  const wait = (count: Partial<Record<'questions' | 'approvals', number>>, title = 'Which branch?') =>
+    task({
+      status: 'needs-input',
+      inputSummary: {
+        count: 1,
+        approvals: count.approvals ?? 0,
+        connectors: 0,
+        requests: [{ sessionId: 's', requestId: 'r', kind: count.approvals ? 'approval' : 'question', title }],
+      },
+    })
+  const needs = [
+    ['a question', 'input', wait({ questions: 1 }), 'input', 'Answered'],
+    ['an approval', 'approval', wait({ approvals: 1 }), 'approval', 'Continued'],
+    ['a turn limit', 'turn-limit', undefined, 'input', 'Continued'],
+  ] as const
+  const quiet = { tone: 'muted', ask: null, ongoing: false, glyph: 'idle' }
+
+  it.each(needs)('asks for %s while it is open, then says what became of it', (_name, why, open, ask, word) => {
+    const asked = report({ outcome: 'needs-input', lifecycle: person(why), detail: 'Which branch?' })
+    if (open)
+      expect(view({ report: asked, task: open, later: true })).toMatchObject({ state: 'Needs you', tone: 'warn', ask })
+    // Settled in the thread, in Needs you or on another device: the live state alone says so, with no new report.
+    for (const live of [
+      task({ status: 'running' }),
+      task({ status: 'ready-for-review' }),
+      task({ status: 'idle', doneAt: 1 }),
+    ])
+      expect(view({ report: asked, task: live, later: true })).toMatchObject({ ...quiet, state: word })
+  })
+
+  it('goes quiet for a report from before hosts said what it waited for', () => {
+    const asked = report({ outcome: 'needs-input' })
+    expect(view({ report: asked, task: task({ status: 'ready-for-review' }), later: true })).toMatchObject({
+      ...quiet,
+      state: 'Answered',
+    })
+  })
+
+  it('says how its question ended when that is known, and never that a thread that failed or stopped was answered', () => {
+    const asked = report({ outcome: 'needs-input' })
+    const live = task({ status: 'running' })
+    const ended = { ...question, open: false, outcome: 'dismissed' }
+    expect(view({ report: asked, task: live, question: ended, later: true }).state).toBe('Dismissed')
+    for (const status of ['failed', 'archived'])
+      expect(view({ report: asked, task: task({ status }), later: true })).toMatchObject({
+        ...quiet,
+        state: 'No longer waiting',
+      })
+  })
+
+  it('leaves asking to the newest card, whichever need the thread has now', () => {
+    const open = wait({ questions: 1 })
+    const asked = report({ outcome: 'needs-input', lifecycle: person('approval') })
+    const cards = [
+      view({ thread: {}, task: open, question, older: true }),
+      view({ report: asked, task: open, later: true, older: true }),
+      view({ report: report(), task: open, later: true, older: true }),
+      view({ report: asked, task: open, later: true }),
+    ]
+    expect(cards.map((card) => [card.state, card.tone, card.ask])).toEqual([
+      ['Needs you', 'muted', null],
+      ['Asked you', 'muted', null],
+      ['Finished', 'good', null],
+      ['Needs you', 'warn', 'input'],
+    ])
+  })
+
+  it('says on the card that speaks for the thread how it stands now', () => {
+    const asked = report({ outcome: 'needs-input' })
+    const states = ['running', 'ready-for-review', 'failed'].map((status) =>
+      view({ report: asked, task: task({ status, executionState: 'idle' }) }),
+    )
+    expect(states.map((card) => [card.state, card.ask])).toEqual([
+      ['Working', null],
+      ['Finished', null],
+      ['Failed', null],
+    ])
+  })
+
+  it('keeps a failure as a past one once the thread runs again', () => {
+    const failed = report({ outcome: 'failed', reason: 'Tests failed' })
+    expect(view({ report: failed, task: task({ status: 'running' }), later: true })).toMatchObject({
+      ...quiet,
+      state: 'Failed',
+      line: { text: 'Tests failed', tone: 'muted' },
+    })
+    expect(view({ report: failed, task: task({ status: 'failed' }), later: true }).tone).toBe('bad')
+  })
+
+  it('goes by what another host last said, and asks nothing for a thread that is gone', () => {
+    const asked = report({ outcome: 'needs-input', host: 'Mac mini' })
+    expect(view({ report: asked, later: true }).state).toBe('Needs you')
+    expect(view({ report: report({ outcome: 'needs-input' }), question, gone: true })).toMatchObject({
+      ...quiet,
+      state: 'No longer waiting',
+    })
+  })
+})
+
 describe('the pull requests of a settled thread', () => {
   const pr = (rest: object) =>
     ({

@@ -283,7 +283,7 @@ it('counts a running turn at its top as Working for, then folds into Worked for 
 
 it('draws nothing for a question its thread’s own row shows', () => {
   const question: ChatBlock = { kind: 'event', event: { kind: 'user', text: 'Which one?' } }
-  const asked = { rows: new Map(), left: new Map(), asked: new Set([question]), later: new Map() }
+  const asked = { rows: new Map(), left: new Map(), asked: new Set([question]), later: new Map(), older: new Map() }
   expect(render({ ended: true, opening: question })).toContain('Which one?')
   expect(render({ ended: true, opening: question, reports: asked })).not.toContain('Which one?')
 })

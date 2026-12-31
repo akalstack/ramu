@@ -110,7 +110,7 @@ const render = ({
     stopped: false,
     helpersWorking: false,
     latestAssistant: answer,
-    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
+    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map(), older: new Map() },
     hasSourceSeq: false,
     eventSequences: new Map(),
     onBackground: undefined,

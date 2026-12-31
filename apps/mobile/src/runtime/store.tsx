@@ -4140,10 +4140,3 @@ export function useChat(id?: string) {
     return queue === chat.queue ? chat : { ...chat, queue }
   }, [chat, queueActions])
 }
-export function counts(chats: Chat[], computerId: string) {
-  const mine = chats.filter((c) => c.computerId === computerId && !c.pending)
-  return {
-    running: mine.filter((c) => c.status === 'running' && !c.inputSummary?.count).length,
-    waiting: mine.filter((c) => c.status === 'needs-input' || !!c.inputSummary?.count).length,
-  }
-}

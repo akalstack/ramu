@@ -56,6 +56,7 @@ export function EventRow({
   news,
   reports,
   later,
+  older,
   follows,
   assistantActions = false,
   outcomes,
@@ -92,6 +93,8 @@ export function EventRow({
   reports?: readonly ThreadReportOrigin[]
   /** The threads named here whose card is further up. */
   later?: ReadonlySet<string>
+  /** The threads with a newer card further down; see `ReportPlaces.older`. */
+  older?: ReadonlySet<string>
   /** The message right above is from the same sender. */
   follows?: boolean
   assistantActions?: boolean
@@ -169,6 +172,7 @@ export function EventRow({
           threads={e.threads}
           news={news}
           later={later}
+          older={older}
           here={taskId}
           {...(e.request ? { request: e.request } : {})}
         />
@@ -202,7 +206,7 @@ export function EventRow({
       )
     }
     case 'thread-question':
-      return <ThreadQuestionCard event={e} here={taskId} news={news} later={later} />
+      return <ThreadQuestionCard event={e} here={taskId} news={news} later={later} older={older} />
     case 'work-split':
       return <WorkSplitEvent splitId={e.splitId} />
     case 'pull-request-writes':
@@ -226,6 +230,7 @@ export function EventRow({
           reports={reports}
           news={news}
           later={later}
+          older={older}
           follows={follows}
           taskId={taskId}
           latest={latest}

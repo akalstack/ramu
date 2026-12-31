@@ -10,12 +10,14 @@ import type {
 } from '../types'
 import type { ThreadQuestionEvent } from './threadQuestions'
 import { questionPreview } from './questions'
+import { threadQuestionEnd } from './threadQuestions'
 import { startedView } from './threadCard'
-import { asksPerson, threadLifecycle } from './threadLifecycle'
+import { asksPerson, threadLifecycle, threadUiState } from './threadLifecycle'
 import {
   REPORT_GLYPHS,
   REPORT_STATES,
   REPORT_STATUS,
+  endedEarly,
   reportAsk,
   reportOngoing,
   reportState,
@@ -23,6 +25,7 @@ import {
   reportWords,
   waitAsk,
   type ReportAsk,
+  type ReportLive,
   type ReportTone,
 } from './threadReport'
 
@@ -64,9 +67,53 @@ const firstLine = (text: string | undefined) => {
   return line ? questionPreview(line) : ''
 }
 
+const PAST: Pick<ThreadRowView, 'glyph' | 'tone' | 'ongoing' | 'ask'> = {
+  glyph: 'idle',
+  tone: 'muted',
+  ongoing: false,
+  ask: null,
+}
+
+/** What the person was asked for on a card that no longer asks: how that ended, as an English translation key. */
+function settledAsk(live: ReportLive | null, question: boolean, outcome: string | undefined): string {
+  if (outcome) return threadQuestionEnd(outcome)
+  // It asks still, or again, and its newest card says so.
+  if (asksPerson(live?.lifecycle.waiting)) return 'Asked you'
+  const now = live && threadUiState(live.lifecycle)
+  if (now === 'blocked') return 'Blocked'
+  if (now === 'paused') return 'Stopped'
+  // Without its live state, or ended without having gone on, nobody can say that it was answered.
+  if (!now || now === 'failed' || endedEarly(live.lifecycle)) return 'No longer waiting'
+  return question ? 'Answered' : 'Continued'
+}
+
+/** A report's card as it came, once the thread went on without it or a newer card speaks for the thread. */
+function pastReport(
+  report: ThreadReportOrigin,
+  live: ReportLive | null,
+  outcome: string | undefined,
+  say: Say,
+): ThreadRowView | null {
+  const wait = report.lifecycle?.waiting
+  if (report.outcome === 'needs-input' || asksPerson(wait)) {
+    const question = !wait || (wait.on === 'person' && wait.why === 'input')
+    const words = reportWords(report)
+    const text = firstLine(words.reason ?? words.message)
+    return {
+      ...PAST,
+      state: say(settledAsk(live, question, outcome)),
+      ...(text ? { line: { text, tone: 'muted' } } : {}),
+    }
+  }
+  if (report.outcome !== 'failed' || !live || threadUiState(live.lifecycle) === 'failed') return null
+  const why = firstLine(reportWords(report).reason ?? reportWords(report).message)
+  return { ...PAST, state: say('Failed'), ...(why ? { line: { text: why, tone: 'muted' } } : {}) }
+}
+
 /**
  * How a thread's row stands. The live thread speaks first, so the row changes in place as it works, asks and ends; a
- * thread this host does not have is read from its report, else from what its start said.
+ * thread this host does not have is read from its report, else from what its start said. A thread has one card that asks:
+ * its newest. One further up (`older`) and a later one whose need has passed say what became of it, quietly.
  */
 export function threadRowView(
   input: {
@@ -74,14 +121,33 @@ export function threadRowView(
     report?: ThreadReportOrigin
     task?: Task
     goal?: Goal
-    question?: Pick<ThreadQuestionEvent, 'open' | 'request'>
+    question?: Pick<ThreadQuestionEvent, 'open' | 'request'> & { outcome?: string }
+    /** Its first card is further up, so this one says what came then. */
+    later?: boolean
+    /** A newer card further down speaks for the thread. */
+    older?: boolean
+    /** The thread is no longer on the host it ran on. */
+    gone?: boolean
   },
   say: Say,
   now = Date.now(),
 ): ThreadRowView {
-  const { thread, report, task, goal } = input
+  const { report, task, goal } = input
   const live = task ? { lifecycle: threadLifecycle(task, goal, task.lifecycle) } : null
-  const question = input.question?.open ? input.question : undefined
+  const asksNow = asksPerson(live?.lifecycle.waiting)
+  const question = input.question?.open && !input.gone ? input.question : undefined
+  // A later card tells its own part of the story, except while it is the one that asks.
+  // Without the live thread, what its host last said stands, unless its question is known to have ended.
+  const unsettled = live ? asksNow : !input.gone && !input.question
+  const then = !!input.later && !!report && !question && !(unsettled && !input.older)
+  const thread = then ? undefined : input.thread
+  // A card that speaks for the thread says how it stands now, unless it ended without going on.
+  if (report && (then || input.gone || (!thread && live && endedEarly(live.lifecycle)))) {
+    const past = pastReport(report, live, input.question?.outcome, say)
+    if (past) return past
+  }
+  if (then) return threadRowView({ report }, say, now)
+  if (input.older && asksNow) return { ...PAST, state: say('Needs you') }
   const waits = !live || asksPerson(live.lifecycle.waiting)
   // Approvals come first in the summary, as they do for `waitAsk`.
   const request = waits ? task?.inputSummary?.requests?.[0] : undefined

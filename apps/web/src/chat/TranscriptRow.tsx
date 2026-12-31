@@ -329,11 +329,12 @@ export function TranscriptRow({
           )}
           {line && !(line.preview && unfolded) && (
             <p
-              className={cn('m-0 pb-1.5 text-caption', asks ? 'line-clamp-2' : 'truncate', UNDER, TONE[line.tone])}
+              className={cn('m-0 pb-1.5 text-caption', UNDER, TONE[line.tone])}
               title={typeof line.text === 'string' ? line.text : undefined}
               data-row-line=""
             >
-              {line.text}
+              {/* Cut on its own, since the start of a next line would show in the space below. */}
+              <span className={cn('block', asks ? 'line-clamp-2' : 'truncate')}>{line.text}</span>
             </p>
           )}
         </div>
