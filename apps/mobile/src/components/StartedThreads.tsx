@@ -25,7 +25,7 @@ import { useSay } from '../i18n'
 import { useAccountLabel } from '../runtime/accountNames'
 import { cardTask } from '../runtime/chatSettings'
 import { openLink } from '../runtime/feedback'
-import { useQuestionCardAsked, useQuestionForm } from '../runtime/questionForm'
+import { useQuestionCardAsked, useQuestionOnCard } from '../runtime/questionForm'
 import { reportPlacesOf } from '../runtime/reportPlaces'
 import {
   STOP_STARTED_MAX,
@@ -336,8 +336,6 @@ function ThreadRow({
   const store = useStore()
   const latestStore = useLatestStore()
   const router = useRouter()
-  /** The question whose form is open, so the thread's next one starts closed. */
-  const [answering, setAnswering] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [unfollowed, setUnfollowed] = useState(false)
   const { letGo, offerStopReporting, offerAction } = useStopReporting(chat.computerId)
@@ -468,9 +466,13 @@ function ThreadRow({
   const mark = begun ? 'started' : view.mark
   const asks = writable && !!view.ask && !!(form || goAnswer)
   const small = later && !asks
-  const answersHere = !!form && !action && answering === inPlace?.requestId
-  useQuestionForm(inPlace?.requestId ?? '', answersHere, () => setAnswering(null))
-  useQuestionCardAsked(asks && form ? inPlace?.id : undefined, () => setAnswering(inPlace!.requestId))
+  const rowKey = `${chat.id}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}`
+  // Kept by question, so the thread's next one starts closed.
+  const { open: answersHere, setOpen: setAnswersHere } = useQuestionOnCard(
+    form && !action ? inPlace?.requestId : undefined,
+    `card:${rowKey}`,
+  )
+  useQuestionCardAsked(asks && form ? inPlace?.id : undefined, () => setAnswersHere(true))
   // A place to go to has no form, so its whole question stands on the card over its buttons.
   const acting = asks && live ? action : null
   const actionAsks = acting ? inPlace?.questions[0]?.question || asked!.title : ''
@@ -510,7 +512,14 @@ function ThreadRow({
         ]}
         runs={small ? null : runs}
         // With its form open here, the thread opens at the question, whose form takes over what is filled in.
-        onPress={answersHere ? goAnswer : go}
+        onPress={
+          answersHere && goAnswer
+            ? () => {
+                setAnswersHere(false)
+                goAnswer()
+              }
+            : go
+        }
         hint={go ? say('Open thread') : undefined}
         note={note}
         ongoing={view.ongoing}
@@ -533,7 +542,7 @@ function ThreadRow({
                 tone={answersHere ? 'text2' : 'need'}
                 primary={!answersHere}
                 expanded={form ? answersHere : undefined}
-                onPress={form ? () => setAnswering(answersHere ? null : inPlace!.requestId) : goAnswer!}
+                onPress={form ? () => setAnswersHere(!answersHere) : goAnswer!}
               />
             ) : null}
             {undoable ? (
@@ -549,7 +558,7 @@ function ThreadRow({
         below={
           answersHere ? form : acting ? <ThreadAction text={actionAsks} request={acting} live={live!} /> : undefined
         }
-        memoryKey={`${chat.id}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}`}
+        memoryKey={rowKey}
         hold={hold}
       >
         <ThreadPlaceLine place={small && runs ? { ...place, runs } : place} project={project} />

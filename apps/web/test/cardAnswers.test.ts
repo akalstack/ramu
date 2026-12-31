@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { closeQuestionAt, questionOpenedAt } from '@ramu/shared/chat/questionForms'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -103,6 +104,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => root.unmount())
+  // Every test asks the same question, and a card remembers that it was opened.
+  closeQuestionAt('q', questionOpenedAt('q') ?? '')
   box.remove()
 })
 

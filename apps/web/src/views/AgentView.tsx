@@ -60,6 +60,7 @@ import { TranscriptFind } from './agent/components/TranscriptFind'
 import { FindingText, includesEvent } from '../chat/unfold'
 import { EventSequences, hiddenTurnKey, useSteadySequences } from './agent/lib/openRows'
 import { RowButtons } from './agent/lib/shownButtons'
+import { TranscriptShown } from './agent/lib/transcriptShown'
 import { createShownButtons } from '@ramu/shared/chat/shownButtons'
 import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
@@ -72,6 +73,7 @@ import { usePaneShown } from '../workspace/paneShown'
 import { errorText } from '../workspace/TaskPane'
 import { useWorkspaceActions, useWorkspaceTask } from '../workspace/workspace'
 import { QuestionDock } from '../chat/QuestionCard'
+import { useQuestionDockOpen, type QuestionFocus } from '../chat/questionForms'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { promptHistory } from '@ramu/shared/chat/promptHistory'
 import { notifyError } from '../chat/Notifications'
@@ -400,8 +402,7 @@ export const AgentView = memo(function AgentView({
   const { outcomes, resolutions, toolApprovals, questionStates, askedQuestions, interactive } = model
   const [showQuestions, setShowQuestions] = useState(false)
   // Questions float above the message box; the transcript row opens them.
-  const [questionDockOpen, setQuestionDockOpen] = useState(true)
-  const [questionFocus, setQuestionFocus] = useState<{ requestId: string; at: number } | null>(null)
+  const [questionFocus, setQuestionFocus] = useState<QuestionFocus | null>(null)
   const openQuestion = (requestId: string) => setQuestionFocus({ requestId, at: Date.now() })
   const { results, blocks, goalNotes, latestAssistant, reports, requests } = model
   const steadySequences = useSteadySequences(eventSequences)
@@ -424,13 +425,10 @@ export const AgentView = memo(function AgentView({
     [requests, live, outcomes],
   )
   // A new question opens the dock, even after "Answer later".
-  const dockKey = dockQuestions.map((e) => e.requestId).join(',')
-  const seenQuestions = useRef(new Set<string>())
-  useEffect(() => {
-    if (dockQuestions.some((e) => !seenQuestions.current.has(e.requestId))) setQuestionDockOpen(true)
-    dockQuestions.forEach((e) => seenQuestions.current.add(e.requestId))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [dockKey] by design; the values it reads beyond these are current as of that run
-  }, [dockKey])
+  const [questionDockOpen, setQuestionDockOpen] = useQuestionDockOpen(
+    chatKey,
+    dockQuestions.map((e) => e.requestId),
+  )
   const { helpers: helperSelection, tasks: allTasks } = model
   const tasks = useMemo(() => allTasks.filter((task) => task.taskType !== 'local_bash'), [allTasks])
   const compacts = session?.provider === 'claude-code'
@@ -2028,43 +2026,45 @@ export const AgentView = memo(function AgentView({
                           <FindingText.Provider value={jumpNeedle}>
                             <FindScope found={found} work={earlier.work}>
                               <EventSequences.Provider value={steadySequences}>
-                                <RowButtons.Provider value={rowButtons}>
-                                  <TranscriptList
-                                    key={chatKey}
-                                    rows={transcriptRows}
-                                    header={
-                                      moreTurns && (
-                                        <div className="pb-2">
-                                          <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className="mx-auto flex text-muted-foreground"
-                                            onClick={showEarlierTurns}
-                                            disabled={readingEarlier}
-                                          >
-                                            {earlierLeft
-                                              ? translate('Show earlier turns')
-                                              : hiddenTurns === 1
-                                                ? translate('Show 1 earlier turn')
-                                                : translate('Show {0} earlier turns', { '0': hiddenTurns })}
-                                          </Button>
-                                        </div>
-                                      )
-                                    }
-                                    initial={savedPosition}
-                                    stick={stick}
-                                    anchor={anchor}
-                                    everything={reaching}
-                                    pinned={foundRow ?? pinned}
-                                    working={working}
-                                    scrollToEnd={scrollToEnd}
-                                    behind={seeded && !fresh && catchingUp}
-                                    onViewport={attach}
-                                    jumpSlot={scrollButtonSlot}
-                                    conversation={chatKey}
-                                    onEarlier={moreTurns ? showEarlierTurns : undefined}
-                                  />
-                                </RowButtons.Provider>
+                                <TranscriptShown.Provider value={visible}>
+                                  <RowButtons.Provider value={rowButtons}>
+                                    <TranscriptList
+                                      key={chatKey}
+                                      rows={transcriptRows}
+                                      header={
+                                        moreTurns && (
+                                          <div className="pb-2">
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              className="mx-auto flex text-muted-foreground"
+                                              onClick={showEarlierTurns}
+                                              disabled={readingEarlier}
+                                            >
+                                              {earlierLeft
+                                                ? translate('Show earlier turns')
+                                                : hiddenTurns === 1
+                                                  ? translate('Show 1 earlier turn')
+                                                  : translate('Show {0} earlier turns', { '0': hiddenTurns })}
+                                            </Button>
+                                          </div>
+                                        )
+                                      }
+                                      initial={savedPosition}
+                                      stick={stick}
+                                      anchor={anchor}
+                                      everything={reaching}
+                                      pinned={foundRow ?? pinned}
+                                      working={working}
+                                      scrollToEnd={scrollToEnd}
+                                      behind={seeded && !fresh && catchingUp}
+                                      onViewport={attach}
+                                      jumpSlot={scrollButtonSlot}
+                                      conversation={chatKey}
+                                      onEarlier={moreTurns ? showEarlierTurns : undefined}
+                                    />
+                                  </RowButtons.Provider>
+                                </TranscriptShown.Provider>
                               </EventSequences.Provider>
                             </FindScope>
                           </FindingText.Provider>
@@ -2177,6 +2177,7 @@ export const AgentView = memo(function AgentView({
                             open={questionDockOpen}
                             onOpenChange={setQuestionDockOpen}
                             focus={questionFocus}
+                            place={`thread:${chatKey}`}
                             shown={visible}
                           />
                         )}

@@ -189,7 +189,7 @@ import {
   type TranscriptItem,
   type TranscriptToolApproval,
 } from '../runtime/types'
-import { useQuestionForm } from '../runtime/questionForm'
+import { answerInThread } from '../runtime/questionForm'
 import { useAppLanguage, useChat, useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
@@ -2892,6 +2892,21 @@ function useOpenQuestion() {
   )
 }
 
+/** How long a question whose row went keeps its sheet, for a list that is only being drawn again. */
+const ROW_AWAY_MS = 600
+let away: { key: string; timer: ReturnType<typeof setTimeout> } | null = null
+const rowIsBack = (key: string) => {
+  if (away?.key !== key) return
+  clearTimeout(away.timer)
+  away = null
+}
+
+/** The row in this thread's transcript whose answer sheet is open, which has to stay drawn however far it scrolls. */
+export function useAnsweringRow(chatId: string): string | undefined {
+  const open = useOpenQuestion()
+  return open?.startsWith(`${chatId}:`) ? open.slice(chatId.length + 1) : undefined
+}
+
 /** The asking thread's own question, answered from the row that shows it. */
 const threadQuestionForm = (item: ThreadQuestionItem, asking: Chat) => (
   <ThreadQuestionForm item={item} asking={asking} />
@@ -2974,7 +2989,7 @@ function ActionReason({ text, open, onToggle }: { text: string; open: boolean; o
 }
 
 /** The picks and typed answers for one request, kept as a draft until it is answered. */
-function useQuestionAnswer(item: QuestionItem, chatId: string) {
+function useQuestionAnswer(item: QuestionItem, chatId: string, onCard = false) {
   const store = useStore()
   const chat = store.chats.find((c) => c.id === chatId)
   const draftKey = `${chat?.computerId}:input:${chat?.sessionId}:${item.id}`
@@ -2989,6 +3004,9 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [draftKey, picked, other] by design; the values it reads beyond these are current as of that run
   }, [draftKey, picked, other])
   const key = (q: AgentQuestion) => q.id ?? q.question
+  const changing = () => {
+    if (!onCard) answerInThread(item.id, chatId)
+  }
   const answered = (q: AgentQuestion) => (picked[key(q)]?.length ?? 0) > 0 || Boolean(other[key(q)]?.trim())
   const value = (q: AgentQuestion) => [...(picked[key(q)] ?? []), other[key(q)]?.trim()].filter(Boolean).join(', ')
   return {
@@ -3005,6 +3023,7 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
     partial:
       item.grouping === 'independent' && !item.questions.every(answered) ? item.questions.filter(answered).length : 0,
     pick(q: AgentQuestion, label: string) {
+      changing()
       const selected = picked[key(q)]?.includes(label) ?? false
       setOther((old) => ({ ...old, [key(q)]: '' }))
       setPicked((old) => {
@@ -3020,6 +3039,7 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
       })
     },
     type(q: AgentQuestion, value: string) {
+      changing()
       setPicked((old) => ({ ...old, [key(q)]: [] }))
       setOther((old) => ({ ...old, [key(q)]: value }))
     },
@@ -3052,21 +3072,31 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
   const close = () => {
     if (openQuestion === autoKey) setOpenQuestion(null)
   }
-  // An answered or vanished question frees the sheet for the next one.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- releases only on unmount
-  useEffect(() => close, [autoKey])
+  // An answered or vanished question frees the sheet for the next one; one whose row is only drawn again keeps it.
+  useEffect(() => {
+    rowIsBack(autoKey)
+    return () => {
+      if (openQuestion !== autoKey) return
+      const timer = setTimeout(() => {
+        away = null
+        if (openQuestion === autoKey) setOpenQuestion(null)
+      }, ROW_AWAY_MS)
+      away = { key: autoKey, timer }
+    }
+  }, [autoKey])
   const [focused, setFocused] = useState(false)
   useFocusEffect(
     useCallback(() => {
       setFocused(true)
-      return () => {
-        setFocused(false)
-        // Leaving the thread takes its question sheet with it.
-        if (openQuestion === autoKey) setOpenQuestion(null)
-      }
-    }, [autoKey]),
+      return () => setFocused(false)
+    }, []),
   )
-  useQuestionForm(item.id, focused || open)
+  // Leaving the thread takes its question sheet with it. A row that only goes never gets here.
+  const wasFocused = useRef(false)
+  useEffect(() => {
+    if (wasFocused.current && !focused && openQuestion === autoKey) setOpenQuestion(null)
+    wasFocused.current = focused
+  }, [focused, autoKey])
   // The question can have been answered in part on its thread's card since this screen was last looked at.
   useEffect(() => {
     if (focused) state.reread()
@@ -3076,6 +3106,10 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
     // The message box may hold the keyboard; the sheet's field takes it instead.
     Keyboard.dismiss()
     setOpenQuestion(autoKey)
+  }
+  const ask = () => {
+    answerInThread(item.id, chatId)
+    show()
   }
   // Typing an answer brings Submit into view above the keyboard: the sheet keeps the field there, and Submit, below it,
   // stayed behind the keys.
@@ -3114,14 +3148,14 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
         line={
           rest.length ? { text: rest.map((q) => questionPreview(q.question)).join(' · '), tone: 'muted' } : undefined
         }
-        onPress={show}
+        onPress={ask}
         actions={
           <RowAction
             label={say(state.started ? 'Continue answering' : 'Answer')}
             spoken={`${say(state.started ? 'Continue answering' : 'Answer')}: ${asked}`}
             primary
             tone="need"
-            onPress={show}
+            onPress={ask}
           />
         }
       />
@@ -3148,7 +3182,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
 
 /** The whole form in place, where nothing else on screen takes typing: on a card of its own, or `framed` by another. */
 function QuestionInline({ item, chatId, framed = true }: { item: QuestionItem; chatId: string; framed?: boolean }) {
-  const state = useQuestionAnswer(item, chatId)
+  const state = useQuestionAnswer(item, chatId, !framed)
   const form = (
     <>
       <QuestionFiles chatId={chatId}>

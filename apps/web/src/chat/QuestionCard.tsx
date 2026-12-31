@@ -25,7 +25,15 @@ import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
 import { MarkdownText } from './MarkdownText'
 import { QuestionMarkdown } from './QuestionMarkdown'
-import { useQuestionDrafts, useQuestionForm } from './questionForms'
+import {
+  opensFor,
+  takesKeyboardFor,
+  useQuestionDrafts,
+  useQuestionForm,
+  useQuestionStep,
+  useShownQuestion,
+  type QuestionFocus,
+} from './questionForms'
 
 const EMPTY: QuestionState = { answers: {}, drafts: {}, waiting: false }
 
@@ -33,7 +41,8 @@ const EMPTY: QuestionState = { answers: {}, drafts: {}, waiting: false }
  * Questions waiting for the user are the first row of the tray the message box rests on, with goals and queued messages:
  * one question at a time, numbered options, and the transcript keeps a row where the agent asked. `inCard` leaves out
  * the tray's own line, for a card that already says who asks and has the width of its own. The question shown has one
- * open form in the window: opening it here folds the other, and `shown` says whether the person can see this one.
+ * open form in the window: opening it here, at the `place` this is, folds the other, and `shown` says whether the
+ * person can see this one. A card opens and closes its own form, so it names no place.
  */
 export function QuestionDock({
   sessionId,
@@ -43,6 +52,7 @@ export function QuestionDock({
   open,
   onOpenChange,
   focus,
+  place = null,
   inCard = false,
   shown = true,
 }: {
@@ -53,33 +63,36 @@ export function QuestionDock({
   states: Map<string, QuestionState>
   open: boolean
   onOpenChange: (open: boolean) => void
-  focus: { requestId: string; at: number } | null
+  /** The last time the person asked for a question here; it opens and takes the keyboard once. */
+  focus: QuestionFocus | null
+  /** Names this form among those of the same question, the same each time it is drawn. */
+  place?: string | null
   inCard?: boolean
   shown?: boolean
 }) {
   useLanguage()
-  const [currentId, setCurrentId] = useState<string | null>(null)
-  const index = Math.max(
-    0,
-    requests.findIndex((request) => request.requestId === currentId),
+  const [index, show] = useShownQuestion(
+    place,
+    requests.map((request) => request.requestId),
   )
   const request = requests[index]
-  const { elsewhere, take } = useQuestionForm(request?.requestId ?? null, open && shown, () => {
-    // A form on a card is closed by the card; the one above the message box waits folded.
-    if (inCard) onOpenChange(false)
-  })
+  const { elsewhere, take } = useQuestionForm(request?.requestId ?? null, place, open && shown)
+  const expanded = open && !elsewhere
   useEffect(() => {
-    if (focus) {
-      setCurrentId(focus.requestId)
-      onOpenChange(true)
-      take()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time it is asked for; a redraw must not take the form back
+    if (!focus || !opensFor(focus)) return
+    show(focus.requestId)
+    onOpenChange(true)
+    take(focus.requestId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time it is asked for
   }, [focus])
   if (!request) return null
   const status = states.get(request.requestId) ?? EMPTY
   const blocking = request.responseMode !== 'message' || status.waiting
   const remaining = request.questions.filter((q) => !questionAnswer(status.answers, questionKey(q)))
+  const turnTo = (id: string) => {
+    show(id)
+    if (expanded) take(id)
+  }
   const pager = requests.length > 1 && (
     <span className="question-dock-pager inline-flex items-center gap-0.5 tabular-nums">
       <Button
@@ -88,7 +101,7 @@ export function QuestionDock({
         className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Previous question')}
         disabled={index === 0}
-        onClick={() => setCurrentId(requests[index - 1]!.requestId)}
+        onClick={() => turnTo(requests[index - 1]!.requestId)}
       >
         <ChevronLeft size={13} />
       </Button>
@@ -101,7 +114,7 @@ export function QuestionDock({
         className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Next question')}
         disabled={index === requests.length - 1}
-        onClick={() => setCurrentId(requests[index + 1]!.requestId)}
+        onClick={() => turnTo(requests[index + 1]!.requestId)}
       >
         <ChevronRight size={13} />
       </Button>
@@ -118,7 +131,9 @@ export function QuestionDock({
       inCard={inCard}
       request={request}
       status={status}
-      focusAt={(open || inCard) && focus?.requestId === request.requestId ? focus.at : null}
+      focus={expanded && focus?.requestId === request.requestId ? focus : null}
+      // Working in it keeps it here, as opening it does.
+      onUse={expanded ? take : undefined}
     />
   )
   if (inCard)
@@ -133,7 +148,7 @@ export function QuestionDock({
       className={`question-dock${blocking ? ' blocking' : ''}`}
       role="region"
       aria-label={t('Questions from the agent')}
-      open={open && !elsewhere}
+      open={expanded}
       onOpenChange={(next) => {
         onOpenChange(next)
         if (next) take()
@@ -195,14 +210,16 @@ function QuestionForm({
   taskId,
   request,
   status,
-  focusAt,
+  focus,
+  onUse,
   inCard,
 }: {
   sessionId: string
   taskId?: string
   request: QuestionRequest
   status: QuestionState
-  focusAt: number | null
+  focus: QuestionFocus | null
+  onUse?: () => void
   inCard: boolean
 }) {
   useLanguage()
@@ -218,13 +235,13 @@ function QuestionForm({
     0,
     questions.findIndex((q) => !questionAnswer(status.answers, questionKey(q))),
   )
-  const [page, setPage] = useState(firstOpen)
+  const [page, setPage] = useQuestionStep(request.requestId, firstOpen)
   const root = useRef<HTMLDivElement>(null)
   const askedId = useId()
   // Opened from the transcript: keys 1–9 pick an option right away. A question that just arrived does not take the caret.
   useEffect(() => {
-    if (focusAt) root.current?.focus({ preventScroll: true })
-  }, [focusAt])
+    if (focus && takesKeyboardFor(focus)) root.current?.focus({ preventScroll: true })
+  }, [focus])
   // Options a question keeps under "More options" stay folded until the person opens them.
   const [showMore, setShowMore] = useState(false)
   const q = questions[Math.min(page, questions.length - 1)]!
@@ -328,6 +345,7 @@ function QuestionForm({
       className={cn('question-card question-dock-card', inCard && 'in-card')}
       data-question-request={request.requestId}
       tabIndex={-1}
+      onFocus={() => onUse?.()}
       onKeyDown={onKeyDown}
     >
       {questions.length > 1 && (
