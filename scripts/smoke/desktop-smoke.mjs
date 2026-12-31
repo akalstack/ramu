@@ -668,15 +668,32 @@ test('desktop shell starts without fatal errors', async () => {
       await inside.locator('body').evaluate((body) => (body.dataset.same = 'yes'))
       const place = () =>
         page.evaluate(() => {
-          const list = [...document.querySelectorAll('.main-chat *')].find(
-            (element) =>
-              element.scrollHeight > element.clientHeight + 20 &&
-              /auto|scroll/.test(getComputedStyle(element).overflowY),
-          )
-          return list ? Math.round(list.scrollTop) : 0
+          const card = document.querySelector('.main-chat section[aria-label="Deploy health"]')
+          let list = card.parentElement
+          while (!/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement
+          const box = card.getBoundingClientRect()
+          return {
+            top: Math.round(box.top),
+            height: Math.round(box.height),
+            fromEnd: Math.round(list.scrollHeight - list.scrollTop - list.clientHeight),
+            scrolled: Math.round(list.scrollTop),
+          }
         })
-      await page.waitForTimeout(500)
-      const before = await place()
+      // The card has a stand-in height until its document says how tall it is.
+      await page.waitForFunction(
+        () => document.querySelector('.main-chat section[aria-label="Deploy health"] iframe').offsetHeight !== 360,
+      )
+      const settled = async () => {
+        let was = ''
+        for (let same = 0, tries = 0; same < 5 && tries < 100; tries += 1) {
+          await delay(100)
+          const now = JSON.stringify(await place())
+          same = now === was ? same + 1 : 0
+          was = now
+        }
+        return JSON.parse(was)
+      }
+      const before = await settled()
       const whole = page.locator('[role="dialog"][aria-label="Deploy health"]')
       for (const close of ['Escape', 'Escape in the document', 'backdrop', 'Collapse']) {
         await expand.click()
@@ -704,9 +721,11 @@ test('desktop shell starts without fatal errors', async () => {
         } else if (close === 'backdrop') await page.mouse.click(6, 300)
         else await whole.locator('button[aria-label="Collapse"]').click()
         await whole.waitFor({ state: 'detached' })
-        await page.waitForTimeout(300)
         assert.equal(await expand.evaluate((button) => button === document.activeElement), true, `${close}: focus`)
-        assert.equal(await place(), before, `${close}: the conversation keeps its place`)
+        // The list may correct what it guessed of rows out of view, so its own number is no measure of what moved.
+        const after = await settled()
+        const both = `${close}: the conversation keeps its place: ${JSON.stringify({ before, after })}`
+        assert.ok(Math.abs(after.top - before.top) <= 1 && Math.abs(after.height - before.height) <= 1, both)
       }
       assert.equal(await inside.locator('body').getAttribute('data-same'), 'yes', 'the document was never loaded again')
       // Another page takes over: nothing stays over it.
