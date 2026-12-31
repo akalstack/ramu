@@ -9,6 +9,7 @@ import type { LimitRoute } from '../src/models/useLimitRoute'
 import { WaitingThreadsRow } from '../src/views/agent/components/WaitingThreads'
 
 const state = vi.hoisted(() => ({
+  logins: ['default'] as string[],
   invoke: vi.fn(),
   tasks: [] as unknown[],
   choice: null as unknown,
@@ -21,6 +22,20 @@ vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({ tasks: state.tasks }),
   useWorkspaceSelect: vi.fn(),
 }))
+vi.mock('../src/models/AccountPicker', () => ({
+  useLoginChoices: (_on: unknown, _pending: boolean, enabled: boolean) =>
+    enabled && state.logins.length > 1
+      ? {
+          order: state.logins,
+          current: 'default',
+          name: (id: string) => id,
+          badge: () => ({ letter: 'x', color: '#000000' }),
+          usage: () => null,
+          signedOut: (id: string) => id === 'out',
+        }
+      : null,
+}))
+vi.mock('../src/models/LoginBadge', () => ({ LoginBadge: () => null }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
 }))
@@ -60,6 +75,7 @@ const moved = () =>
   state.invoke.mock.calls.filter(([method]) => method === 'agent.configureBulk').map((call) => call[1])
 
 beforeEach(() => {
+  state.logins = ['default']
   state.tasks = [
     { id: 'chat', projectId: 'no-project', channel: { id: 'ramu-chat', inApp: true }, status: 'idle', createdAt: 0 },
     thread('new-1', { startLimit: { on, until: 1 } }),
@@ -175,6 +191,47 @@ describe('the line for threads a chat has waiting', () => {
     cleanup()
     line(true)
     expect(screen.getByRole('status').textContent).toContain('3 threads are waiting at a limit')
+    expect(screen.queryAllByRole('button')).toEqual([])
+  })
+
+  it('moves all of them to a login picked in the menu, each on its own model, and signs in one that is out', async () => {
+    state.logins = ['default', 'work', 'out']
+    // No place is suggested, so the button is the menu.
+    state.tasks = [
+      state.tasks[0],
+      thread('new-1', { startLimit: { on, until: RESET } }),
+      thread('new-2', { startLimit: { on: { ...on, model: 'opus' }, until: RESET } }),
+    ]
+    const opened = vi.fn()
+    window.addEventListener('ramu:settings', opened)
+    line()
+    fireEvent.click(screen.getByRole('button', { name: 'Switch login' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /out/ }))
+    expect(opened.mock.calls[0]![0].detail).toEqual({ section: 'providers', host: 'local' })
+    expect(moved()).toEqual([])
+    window.removeEventListener('ramu:settings', opened)
+    fireEvent.click(screen.getByRole('button', { name: 'Switch login' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Keep waiting/ }))
+    expect(moved()).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Switch login' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /work/ }))
+    await waitFor(() => expect(moved()).toHaveLength(1))
+    expect(moved()[0]).toEqual([
+      { taskId: 'new-1', choice: { ...on, accountId: 'work' } },
+      { taskId: 'new-2', choice: { ...on, model: 'opus', accountId: 'work' } },
+    ])
+  })
+
+  it('puts an arrow beside a suggested place, and none with one login or for a viewer', () => {
+    line()
+    expect(screen.queryByRole('button', { name: 'Choose another login' })).toBeNull()
+    cleanup()
+    state.logins = ['default', 'work']
+    line()
+    expect(screen.getByRole('button', { name: 'Move 2 threads to Work' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Choose another login' })).toBeTruthy()
+    cleanup()
+    line(true)
     expect(screen.queryAllByRole('button')).toEqual([])
   })
 

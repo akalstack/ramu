@@ -33,6 +33,7 @@ import { timeAgo } from '../Menu'
 import type { AutoResumeControl } from '../models/autoResumeMenu'
 import { LimitMoveButton, LimitMoveRow, openNearbyModels, useLimitMove } from '../models/LimitMove'
 import { LimitTrayRow } from '../models/ProviderWait'
+import { LoginMenu, useOtherLogins } from '../models/LoginMenu'
 import type { LimitRetry } from '../models/useLimitRetry'
 import type { LimitRoute } from '../models/useLimitRoute'
 import { useAccountLabel } from '../settings/accountNames'
@@ -397,6 +398,7 @@ function LimitLine({
   onPickModel: () => void
 }) {
   const loginLabel = useAccountLabel('mention')
+  const logins = useOtherLogins(move ? limit.settings : null)
   const wait = limit.retry.wait
   if (!wait) return null
   return (
@@ -410,6 +412,19 @@ function LimitLine({
       busy={limit.retry.busy}
       onTry={limit.retry.tryNow}
       move={move?.move && <LimitMoveButton move={move} />}
+      logins={
+        move && logins
+          ? (main) => (
+              <LoginMenu
+                logins={logins}
+                main={main}
+                disabled={move.busy}
+                onPick={move.pick}
+                onOtherModel={onPickModel}
+              />
+            )
+          : undefined
+      }
       choices={move && <LimitMoveRow move={move} onPickModel={onPickModel} />}
     />
   )

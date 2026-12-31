@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { threadsOnEarlierLogin } from '@ramu/shared/chat/bulkModelChange'
 import {
+  followChoice,
   limitMoveLabel,
   startLimitLine,
   startMoveLine,
+  type LimitChoice,
   type LimitMove,
   type StartLimit,
   type StartMove,
@@ -14,6 +16,7 @@ import { BulkModelDialog } from '../../../chat/LazyBulkModelDialog'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { t, useLanguage } from '../../../i18n'
 import { resumeTime } from '../../../models/limitCopy'
+import { LoginMenu, useOtherLogins } from '../../../models/LoginMenu'
 import { useMoveItems, useMoveName } from '../../../models/moveItems'
 import { windowLabel } from '../../../settings/Usage'
 import { useHost } from '../../../workspace/HostProvider'
@@ -38,7 +41,14 @@ export function startMoveWords(move: StartMove, login: string | null): string {
  * (another subscription login, or a model the person chose to wait on). Nothing shows on a device that may only view
  * the host.
  */
-export function LimitMoves({ moves }: { moves: LimitMove[] }) {
+export function LimitMoves({
+  moves,
+  beside,
+}: {
+  moves: LimitMove[]
+  /** Draws what stands with a move's button: the menu of the provider's other logins. */
+  beside?: (move: LimitMove, button: ReactNode) => ReactNode
+}) {
   useLanguage()
   const { canWrite, viewOnly } = useHostWriteAccess()
   const moveItems = useMoveItems()
@@ -48,9 +58,9 @@ export function LimitMoves({ moves }: { moves: LimitMove[] }) {
   return moves.map((move) => {
     const words = limitMoveLabel(move.items.length, nameOf(move))
     const label = t(words.text, words.values)
-    return (
+    const key = `${move.to.provider}:${move.to.model}:${move.to.accountId}:${move.items[0]?.taskId}`
+    const button = (
       <Button
-        key={`${move.to.provider}:${move.to.model}:${move.to.accountId}:${move.items[0]?.taskId}`}
         variant="secondary"
         size="xs"
         className="min-w-0 max-w-full"
@@ -65,30 +75,78 @@ export function LimitMoves({ moves }: { moves: LimitMove[] }) {
         <span className="truncate">{label}</span>
       </Button>
     )
+    return <Fragment key={key}>{beside ? beside(move, button) : button}</Fragment>
   })
+}
+
+/** Threads one login's limit holds, and what that login ran. */
+export interface HeldGroup {
+  on: LimitChoice
+  tasks: Task[]
+}
+
+/**
+ * The other logins of the provider these threads wait on, in the arrow of `main` or as a button of their own. Picking
+ * one moves them all there, each on its own model.
+ */
+export function HeldLogins({ group: { on, tasks }, main }: { group: HeldGroup; main?: ReactNode }) {
+  const { canWrite, viewOnly } = useHostWriteAccess()
+  const logins = useOtherLogins(viewOnly ? null : on)
+  const moveItems = useMoveItems()
+  const [busy, setBusy] = useState(false)
+  const models = useModelDialog(tasks)
+  if (!logins || viewOnly) return main
+  return (
+    <>
+      <LoginMenu
+        logins={logins}
+        main={main}
+        disabled={busy}
+        onPick={(accountId) => {
+          if (!canWrite()) return
+          setBusy(true)
+          const items = tasks.map((task) => ({
+            taskId: task.id,
+            choice: followChoice((task.startLimit ?? task.heldAt)!.on, { ...on, accountId }),
+          }))
+          void moveItems(items, t('Switch login')).finally(() => setBusy(false))
+        }}
+        onOtherModel={models.open}
+      />
+      {models.dialog}
+    </>
+  )
 }
 
 /** Any other model or login for threads a limit holds: the table that changes several threads at once. */
 export function ChooseAnother({ tasks }: { tasks: Task[] }) {
   useLanguage()
-  const { id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()
-  const [picked, setPicked] = useState<Task[] | null>(null)
-  if (viewOnly || (!tasks.length && !picked)) return null
+  const { open, dialog } = useModelDialog(tasks)
+  if (viewOnly || (!tasks.length && !dialog)) return null
   return (
     <>
-      <Button variant="ghost" size="xs" onClick={() => setPicked(tasks)}>
+      <Button variant="ghost" size="xs" onClick={open}>
         {t('Switch model…')}
       </Button>
-      {/* The threads it opened on stay, though they stop waiting once moved. */}
-      {picked && (
-        <BulkModelDialog
-          target={{ kind: 'selection', items: picked.map((task) => ({ hostId, task })) }}
-          onClose={() => setPicked(null)}
-        />
-      )}
+      {dialog}
     </>
   )
+}
+
+function useModelDialog(tasks: Task[]) {
+  const { id: hostId } = useHost()
+  // The threads it opened on stay, though they stop waiting once moved.
+  const [picked, setPicked] = useState<Task[] | null>(null)
+  return {
+    open: () => setPicked(tasks),
+    dialog: picked && (
+      <BulkModelDialog
+        target={{ kind: 'selection', items: picked.map((task) => ({ hostId, task })) }}
+        onClose={() => setPicked(null)}
+      />
+    ),
+  }
 }
 
 /**

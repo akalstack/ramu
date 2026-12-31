@@ -22284,6 +22284,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
     './ui': new Proxy({}, { get: (_, key) => String(key) }),
     './StateNotice': { StateNotice: 'StateNotice' },
     './Composer': { ModelChip: 'ModelChip' },
+    './LimitLogins': { LoginSheet: 'LoginSheet', useOtherLogins: () => logins },
     './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
     './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
     './LimitMoves': {
@@ -22325,6 +22326,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
       }),
     },
   })
+  let logins = null
   let follows = null
   // The strip holds the limit and the sheet draws it, so both see the same ticks.
   const render = () => {
@@ -22355,6 +22357,24 @@ test('a chat at its limit moves in one press, with the held threads that are tic
   assert.equal(picked.length, 1)
   follows({ provider: 'claude-code', model: 'opus', effort: 'low' })
   assert.equal(moved.length, 2, 'a change of effort alone moves nothing')
+  await new Promise((resolve) => setTimeout(resolve))
+
+  // The line's own button: the place with room as before, with an arrow only where there are other logins.
+  const move = () => outer.render(() => useLimit(chat, () => {})).move
+  const retry = { label: 'Try anyway', primary: false, disabled: false, onPress: () => {} }
+  assert.equal(move().lineAction(retry).label, 'Switch to GPT')
+  assert.equal(move().lineAction(retry).more, undefined)
+  logins = { list: [{ id: 'work', state: 'room', line: '42% weekly left' }] }
+  hooks = outer
+  assert.equal(move().lineAction(retry).more.label, 'Choose another login')
+  assert.equal(move().lineAction({ ...retry, label: 'Resume', primary: true }).label, 'Resume')
+  move().lineAction(retry).more.onPress()
+  assert.equal(move().choosing, true, 'the arrow opens the menu and moves nothing')
+  assert.equal(moved.length, 2)
+  move().pick('work')
+  assert.deepEqual([...last()], ['chat', 'worked'], 'the ticked threads go along')
+  assert.equal(moved.at(-1)[0].choice.accountId, 'work')
+  assert.equal(moved.at(-1)[0].choice.model, 'opus')
   outer.dispose()
   inner.dispose()
 })

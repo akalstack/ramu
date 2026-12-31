@@ -13572,4 +13572,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'this host cannot write down speech': 'host ini tidak bisa menuliskan ucapan',
   'writing down voice notes is off on this host': 'penulisan pesan suara dimatikan di host ini',
   'Ramu can write down voice notes on your own computer. Turn on Voice notes in Settings → Hosts and devices → Chat apps.': 'Ramu bisa menuliskan pesan suara di komputer Anda sendiri. Nyalakan Pesan suara di Pengaturan → Host dan perangkat → Aplikasi chat.',
+  'Room not known': 'Sisa kuota tidak diketahui',
+  'Choose another login': 'Pilih akun lain',
+  'Keep waiting': 'Tetap menunggu',
 }

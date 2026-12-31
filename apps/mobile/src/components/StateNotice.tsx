@@ -11,6 +11,8 @@ export interface StateNoticeAction {
   primary?: boolean
   disabled?: boolean
   onPress(): void
+  /** Another way to do the same, behind an arrow beside the button. */
+  more?: { label: string; onPress(): void }
 }
 
 /**
@@ -94,6 +96,15 @@ export function StateNotice({
             tap()
             action.onPress()
           }}
+        />
+      ) : null}
+      {action?.more ? (
+        <IconButton
+          icon={ChevronDown}
+          label={action.more.label}
+          size={28}
+          disabled={action.disabled}
+          onPress={action.more.onPress}
         />
       ) : null}
       {onDismiss ? <IconButton icon={X} label={say('Dismiss')} size={28} onPress={onDismiss} /> : null}
