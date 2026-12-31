@@ -244,6 +244,14 @@ function Settings({
                   key={group.id}
                   title={say('Group {0}', { 0: group.name })}
                   help={say(GROUP_RIGHTS)}
+                  onOpen={
+                    people?.repositories &&
+                    (() =>
+                      router.push({
+                        pathname: '/chat-group',
+                        params: { host, channel: channel.id, group: group.id, name: group.name },
+                      }))
+                  }
                   action={say('Remove')}
                   disabled={disabled}
                   onPress={() =>

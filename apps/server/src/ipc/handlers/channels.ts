@@ -13,6 +13,7 @@ import {
   type ChannelPersonUpdate,
   type ChannelUpdate,
 } from '@ramu/shared/types'
+import type { RepositoryReader } from '@ramu/shared/chatRepositories'
 import type { PersonServerChange } from '@ramu/shared/personTools'
 import { CALLED_MAX, NOTE_MAX, SAID_MAX } from '../../connectors/channels/people'
 import type { ChannelService } from '../../connectors/channels/service'
@@ -234,6 +235,18 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
           throw new Error('That server can’t be used in chat apps on this host.')
         return admin().changePersonServer(personId, serverId, change)
       },
+    },
+    'channels.repository': {
+      args: z.tuple([
+        z.union([
+          z.object({ person: z.uuid() }).strict(),
+          z.object({ channel: z.uuid(), group: z.string().min(1).max(100) }).strict(),
+        ]),
+        id,
+        z.boolean(),
+      ]),
+      run: (reader: RepositoryReader, repositoryId: string, on: boolean) =>
+        admin().changeRepository(reader, repositoryId, on),
     },
     'channels.person.add': {
       args: z.tuple([z.uuid(), accountId, z.string().trim().max(200)]),

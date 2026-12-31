@@ -42,6 +42,7 @@ export const SCREEN_KINDS: Record<string, string> = {
   'artifact/[computer]/[id]': 'Artifact',
   'chat-app': 'Chat app',
   'chat-context': 'Project context',
+  'chat-group': 'Group',
   'chat-person': 'Person',
   'chat/[id]': 'Thread',
   'chat/[id]/agent': 'Agent',

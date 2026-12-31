@@ -59,6 +59,7 @@ import { ServerService } from './background/servers'
 import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
 import {
   answersAsker,
+  askerPlaceOf,
   conversationPlace,
   isAskerThread,
   isConversationThread,
@@ -173,7 +174,7 @@ import {
 } from './connectors/mcp/duplicates'
 import { besideOwnCopy, mcpReplacements, recordSharedBefore } from './connectors/mcp/declared'
 // Independent Node process. Electron windows are clients, never owners of agent lifetimes.
-import { createServer, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import type { PullRequestRead } from '@ramu/shared/threadCleanup'
 import {
@@ -349,6 +350,8 @@ import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
 import { adoptSharedServers, askOwnerAboutCall } from './connectors/channels/ownerCalls'
 import { ASKER_PROVIDERS } from './agent/askerLimit'
+import { repositoryServer, type ReadableRepository } from './connectors/channels/repositoryTools'
+import { ACCESS_NOTICE } from '@ramu/shared/chatRepositories'
 import { chatClearedKey, ThreadClear } from './background/threadClear'
 import { workNote } from '@ramu/shared/chat/workNote'
 import { HistoryTrim } from './agent/historyTrim'
@@ -2033,7 +2036,8 @@ const notices = new NeedsYouNotices(
     mobilePush.settleNotices(ids)
     // A notice read or cleared is a result someone looked at, which keeps its routine from pausing as unread.
     for (const id of ids) {
-      if (id.startsWith('agent:')) routines.openedSession(id.slice('agent:'.length))
+      if (id === ACCESS_NOTICE) workspace.setAppState(ACCESS_NOTICE, 'read')
+      else if (id.startsWith('agent:')) routines.openedSession(id.slice('agent:'.length))
       else if (id.startsWith('reminder:')) routines.opened(id.slice('reminder:'.length))
     }
   },
@@ -3117,11 +3121,19 @@ const externalTools = new ExternalSessionTools(
       call,
     ),
 )
+/** The repositories the owner opened to the sender a read-only thread answers; none for any other thread. */
+const askerRepositories = (taskId: string): ReadableRepository[] => {
+  const place = answersAsker(db, taskId) ? askerPlaceOf(db, taskId) : null
+  return place ? channels.repositoriesFor(place) : []
+}
+/** Whether each session's process started with the tools that read them, which it gets or loses only at a start. */
+const readsRepositories = new Map<string, boolean>()
 agents.connectorCalls = (sessionId) => ({
   setReviewed: (reviewed) => externalTools.setReviewed(sessionId, reviewed),
   escalate: (tool, input) => externalTools.escalate(sessionId, tool, input),
   // An agent's own files that cannot be read must not keep it from starting or from its next message.
   launched: () => {
+    readsRepositories.set(sessionId, askerRepositories(agents.get(sessionId).taskId).length > 0)
     try {
       externalTools.launched(externalSource(agents.get(sessionId)))
     } catch (error) {
@@ -3130,6 +3142,8 @@ agents.connectorCalls = (sessionId) => ({
   },
   outdated: () => {
     try {
+      const { taskId } = agents.get(sessionId)
+      if ((readsRepositories.get(sessionId) ?? false) !== askerRepositories(taskId).length > 0) return true
       return externalTools.outdated(externalSource(agents.get(sessionId)))
     } catch {
       return false
@@ -3561,6 +3575,22 @@ const channels = new ChannelService(
   undefined,
   (name, bytes) => attachmentStore.save(name, bytes),
 )
+// People allowed before could have repositories read for them and now can't, so the owner hears it once, until it is read.
+if (workspace.getAppState<string | null>(ACCESS_NOTICE, null) === null)
+  workspace.setAppState(ACCESS_NOTICE, channels.answersOthers() ? 'due' : 'read')
+if (workspace.getAppState<string | null>(ACCESS_NOTICE, null) === 'due')
+  notices.raise({
+    id: ACCESS_NOTICE,
+    taskId: '',
+    sessionId: '',
+    kind: 'reminder',
+    title: translate(channelLanguage(), 'People who can ask in your chat apps no longer read your repositories'),
+    body: translate(
+      channelLanguage(),
+      'To let someone read one, open Settings → Hosts and devices → Chat apps and their entry in People.',
+    ),
+    at: Date.now(),
+  })
 setPersonServers((chatApp) => channels.serversFor(chatApp))
 adoptShared = () => adoptSharedServers(getMcpConnector(), channels)
 try {
@@ -4503,6 +4533,30 @@ const sessions = new Map<
   string,
   { session: AgentSessionInfo; toolSearch: boolean; browser?: import('@ramu/shared/browser').AgentBrowserPreferences }
 >()
+/** Answers one request of a session's tool server. */
+async function serveMcp(
+  server: McpServer,
+  source: Pick<AgentSessionInfo, 'provider'>,
+  req: IncomingMessage,
+  res: ServerResponse,
+) {
+  // Claude Code gives up on a call that sends nothing for five minutes, and Ramu never hears it did. Its calls are
+  // answered as a stream so a long wait (a question, a command) can send progress; other clients keep plain JSON.
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: source.provider !== 'claude-code',
+  })
+  res.on('close', () => {
+    void transport.close()
+    void server.close()
+  })
+  try {
+    await server.connect(transport)
+    await transport.handleRequest(req, res, await body(req))
+  } catch {
+    if (!res.headersSent) res.writeHead(500).end()
+  }
+}
 const mcpHttp = createServer(async (req, res) => {
   // A player on this computer (the desktop app) streams a video attachment by its single-file address.
   if (serveAttachmentStream(req, res, attachmentStore)) return
@@ -4510,7 +4564,7 @@ const mcpHttp = createServer(async (req, res) => {
   const connection = token ? sessions.get(token) : undefined
   const source = connection?.session
   const [mcpPath, mcpQuery] = (req.url ?? '').split('?')
-  if (!source || (mcpPath !== '/mcp' && mcpPath !== '/mcp/external') || stopping) {
+  if (!source || (mcpPath !== '/mcp' && mcpPath !== '/mcp/external' && mcpPath !== '/mcp/repositories') || stopping) {
     res.writeHead(401).end()
     return
   }
@@ -4527,11 +4581,20 @@ const mcpHttp = createServer(async (req, res) => {
     }
     return
   }
-  // Someone who may only ask gets none of Ramu's tools, whatever their thread was started with (see askerLimit.ts).
-  if (answersAsker(db, source.taskId)) {
+  // Someone who may only ask gets none of Ramu's tools, whatever their thread was started with (see askerLimit.ts):
+  // only the few that read the repositories the owner opened to them.
+  const asks = answersAsker(db, source.taskId)
+  if (asks !== (mcpPath === '/mcp/repositories')) {
     res.writeHead(403).end()
     return
   }
+  if (asks)
+    return serveMcp(
+      repositoryServer(() => askerRepositories(source.taskId)),
+      source,
+      req,
+      res,
+    )
   const target = new McpServer({ name: 'ramu', version: '0.1.0' })
   // OpenCode lists the always-loaded tools from one entry and reaches the rest through execute from another.
   const subset = new URLSearchParams(mcpQuery ?? '').get('tools')
@@ -4980,22 +5043,7 @@ const mcpHttp = createServer(async (req, res) => {
     },
   )
   registry.expose()
-  // Claude Code gives up on a call that sends nothing for five minutes, and Ramu never hears it did. Its calls are
-  // answered as a stream so a long wait (a question, a command) can send progress; other clients keep plain JSON.
-  const transport = new StreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: source.provider !== 'claude-code',
-  })
-  res.on('close', () => {
-    void transport.close()
-    void server.close()
-  })
-  try {
-    await server.connect(transport)
-    await transport.handleRequest(req, res, await body(req))
-  } catch {
-    if (!res.headersSent) res.writeHead(500).end()
-  }
+  await serveMcp(server, source, req, res)
 })
 await new Promise<void>((resolve, reject) => {
   mcpHttp.once('error', reject)
@@ -5044,6 +5092,9 @@ agents.toolConnection = (session) => {
     ...(mcpConfigDirs.length ? { mcpConfigDirs } : {}),
     ...(projectId && projectId !== NO_PROJECT ? { sharingProjectId: projectId } : {}),
     ...(skillsDir ? { skillsDir } : {}),
+    ...(askerRepositories(session.taskId).length
+      ? { repositoriesUrl: `http://127.0.0.1:${address.port}/mcp/repositories` }
+      : {}),
     ...(() => {
       try {
         mcpDuplicates(session, true)

@@ -220,6 +220,7 @@ export class SessionProcess {
         token: connection.token,
         asker: true,
         ...(connection.externalUrl ? { externalUrl: connection.externalUrl } : {}),
+        ...(connection.repositoriesUrl ? { repositoriesUrl: connection.repositoriesUrl } : {}),
       }
     if (!connection || !isHelperThread(this.db, s.taskId)) return connection
     return { url: connection.url, token: connection.token, helper: true }

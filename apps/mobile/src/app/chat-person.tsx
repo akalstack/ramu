@@ -15,7 +15,9 @@ import {
   type PersonToolUse,
 } from '@ramu/shared/personTools'
 import { CHANNEL_APP_NAMES, type ChannelPeople } from '@ramu/shared/types'
+import { REPOSITORIES_HELP } from '@ramu/shared/chatRepositories'
 import { LoadingLine } from '../components/LoadingLine'
+import { RepositoryPicks } from '../components/RepositoryPicks'
 import { ActionError, Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { ChoiceRow, Hint, ToggleRow } from '../components/SettingRows'
 import { Button, Card, Divider, SectionLabel } from '../components/ui'
@@ -144,6 +146,15 @@ export default function ChatPersonScreen() {
                   ) : null}
                 </>
               )
+            ) : null}
+            {person.repositories && people.repositories?.choices.length ? (
+              <RepositoryPicks
+                help={say(REPOSITORIES_HELP)}
+                picked={person.repositories}
+                choices={people.repositories.choices}
+                disabled={busy}
+                onChange={(id, on) => run(invoke(host, 'channels.repository', { person: person.id }, id, on))}
+              />
             ) : null}
           </>
         )}

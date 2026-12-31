@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
+import { ACCESS_NOTICE } from '@ramu/shared/chatRepositories'
 import { routineReminder } from '@ramu/shared/reminders'
 import { Button } from '@/components/desktop-button'
 import { BellRing, ChevronDown } from '@/icons'
@@ -50,6 +51,10 @@ export function Reminders({ only }: { only: string }) {
       .finally(() => setBusy(null))
   }
   const open = (host: string, notice: NeedsYouNotice) => {
+    if (notice.id === ACCESS_NOTICE) {
+      window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'chat-apps', host } }))
+      return act(host, notice, () => queryInvokerFor(host)('notices.dismiss', notice.id))
+    }
     if (notice.taskId) select(host, { kind: 'task', taskId: notice.taskId })
     else if (host === activeHost && notice.routineId) showRoutine(ws, notice.routineId)
     else select(host, { kind: 'host' })

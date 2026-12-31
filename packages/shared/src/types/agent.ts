@@ -1110,8 +1110,10 @@ export interface McpConnection {
    * the short helper prompt in `instructions`.
    */
   helper?: boolean
-  /** The process answers a chat app's **Can ask** sender: `externalUrl` is all it is given of this host. */
+  /** The process answers a chat app's **Can ask** sender: `externalUrl` and `repositoriesUrl` are all it is given of this host. */
   asker?: boolean
+  /** Reads the repositories opened to that sender; only while there are any. */
+  repositoriesUrl?: string
 }
 
 /**

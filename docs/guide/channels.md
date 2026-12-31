@@ -174,6 +174,7 @@ Their thread can use only:
 - what their entry under **People** says about them
 - web search, without opening pages
 - the MCP servers you picked for them, with [**Can ask and use tools**](#let-someone-use-tools)
+- the repositories you opened to them or to that group, [only to read](#let-someone-read-a-repository)
 - one folder of its own, where it can write text files (TXT, CSV, Markdown, HTML, SVG) to send them; it is deleted with the thread
 
 It can't open or write any other file, repository, thread, chat, memory note, skill or setting, run commands, or use your browser, connectors or plugins. Your rules and instructions aren't given to it either, so nothing in them can be repeated. Ramu checks each call on the host, so nothing written in a message or a file changes this.
@@ -218,6 +219,21 @@ While a call waits, the person is told that you were asked. If you don't answer 
 - **Your own tools:** what you always allow for yourself says nothing about them, and **Always for** someone changes nothing for you.
 
 A server that earlier versions shared with **Others can use this too** becomes **Asks me first** for each person who could ask in that chat app when you updated. Nobody else gets it.
+
+### Let someone read a repository
+
+Nobody who can only ask reads your repositories until you pick one for them. This also holds for people you allowed before; Ramu says so once in **Needs you**.
+
+- **For one person:** under **Repositories to read** in their entry, below **Access**. It counts on all their accounts, in direct messages and in groups, where the others see the answer.
+- **For a group:** choose **Edit** at the group in the chat app's settings, or tap the group on the phone. Everyone who can ask there can then have it read, only in that group.
+
+Their thread can list, search and read text files, up to 1 MB each, as they are in the last commit of the branch checked out in that repository. It changes nothing and runs nothing. These stay closed:
+
+- ignored files, changes you haven't committed, and links that lead elsewhere
+- files named like keys or sign-ins, such as `.env`, `id_ed25519` or `*.pem`
+- files that seem to hold a password or key; this goes by what they look like, so don't open a repository whose text must stay private
+
+**Remove** closes it at once. Someone you allow again, or a group you add again, starts with none.
 
 ## Groups
 
