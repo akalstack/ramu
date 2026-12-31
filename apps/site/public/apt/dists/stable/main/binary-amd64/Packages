@@ -1,19 +1,19 @@
 Package: ramu
 Architecture: amd64
-Version: 1.2.2
+Version: 1.3.0
 Priority: optional
 Section: utils
 Maintainer: Ramu contributors
-Installed-Size: 465390
+Installed-Size: 465490
 Depends: libgtk-3-0, libnotify4, libnss3, xdg-utils, libatspi2.0-0, libdrm2, libgbm1, libxcb-dri3-0, libsecret-1-0, kde-cli-tools | kde-runtime | trash-cli | libglib2.0-bin | gvfs
 Recommends: libasound2t64 | libasound2 | pulseaudio
 Suggests: gnome-keyring, lsb-release
-Filename: pool/v1.2.2/linux-x64-ramu_1.2.2_amd64.deb
-Size: 129372904
-MD5sum: 1906be5f4cbd3092c0a180910ab2ea26
-SHA1: f986f4fca92d2c983d7223ea5c95b881cc184c2b
-SHA256: beffb11d231029ec5a1b15a1538ded741541d821060185f6ffbecc6da30c0553
-SHA512: 3897e7bef8eae3bf57bb4d7d197204cf13111508ce92e98b81bff2c56b2d7f815f9a84688aaf3ccd58c5a8e308c10b6767c6ce623d88a3766641fb4ed63d8bf2
+Filename: pool/v1.3.0/linux-x64-ramu_1.3.0_amd64.deb
+Size: 129403060
+MD5sum: 7894d0be6d61cff903caa3433d3ddad7
+SHA1: 56b992a4fe165dc35f30782fc87ea7380c7b22b1
+SHA256: 86a40266a4a0685863c600892723022954a2de00491c7dfaa484ae8945e35efc
+SHA512: f7abb68d273deeaa4b5af0a6cf775e7ec601734055ca81b009e2290d2e50e91591f3632f6270463a1dc866d2abdbca2a5609309985737ff4303597dd8e78d898
 Homepage: https://getramu.dev
 Description: Ramu desktop app: one chat for every coding agent, on your own computers.
  Ramu desktop app: one chat for every coding agent, on your own computers.
