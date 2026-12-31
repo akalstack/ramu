@@ -1,0 +1,69 @@
+diff --git a/src/components/KeyboardChatScrollView/index.tsx b/src/components/KeyboardChatScrollView/index.tsx
+index 935bc71dabad6cd5c82bab77f64b5b6e1e5dc9b6..0c052c581c2477738fbeffc1698c68afec37d707 100644
+--- a/src/components/KeyboardChatScrollView/index.tsx
++++ b/src/components/KeyboardChatScrollView/index.tsx
+@@ -85,6 +85,7 @@ const KeyboardChatScrollView: React.ForwardRefExoticComponent<
+       freeze: freezeSV,
+       offset,
+       padding,
++      contentOffsetY,
+     });
+ 
+     useEndVisible({
+diff --git a/src/components/KeyboardChatScrollView/useFrozenPadding/index.ts b/src/components/KeyboardChatScrollView/useFrozenPadding/index.ts
+index 00b01bf2e8c8e948c15e1b89318bb82fef2c5f3f..aa2d57734f6adaee7aba618c02657d0ecee5bac2 100644
+--- a/src/components/KeyboardChatScrollView/useFrozenPadding/index.ts
++++ b/src/components/KeyboardChatScrollView/useFrozenPadding/index.ts
+@@ -13,6 +13,8 @@ type UseFrozenPaddingOptions = {
+   offset: number;
+   /** Keyboard-driven padding managed by `useChatKeyboard`. */
+   padding: SharedValue<number>;
++  /** IOS only: the scroll target `useChatKeyboard` set last. */
++  contentOffsetY?: SharedValue<number | null>;
+ };
+ 
+ /**
+@@ -38,6 +40,7 @@ function useFrozenPadding({
+   freeze,
+   offset,
+   padding,
++  contentOffsetY,
+ }: UseFrozenPaddingOptions): void {
+   const lastHeight = useSharedValue(0);
+   const targetKeyboardHeight = useSharedValue(0);
+@@ -75,6 +78,11 @@ function useFrozenPadding({
+           targetKeyboardHeight.value,
+           offset,
+         );
++        // The view has moved since its last target. Only a new target scrolls
++        // it, so a keyboard that opens to the same one would not lift it.
++        if (contentOffsetY) {
++          contentOffsetY.value = null;
++        }
+       }
+     },
+     [offset],
+diff --git a/src/components/ScrollViewWithBottomPadding/index.tsx b/src/components/ScrollViewWithBottomPadding/index.tsx
+index 6902a73cd39b165d6aa919d5058f032b4e316a93..ed7a205911fe3451454c229e1926370d56481e12 100644
+--- a/src/components/ScrollViewWithBottomPadding/index.tsx
++++ b/src/components/ScrollViewWithBottomPadding/index.tsx
+@@ -43,7 +43,7 @@ type ScrollViewWithBottomPaddingProps = {
+   /** Padding for scroll indicator insets (excludes blankSpace). Falls back to bottomPadding when not provided. */
+   scrollIndicatorPadding?: SharedValue<number>;
+   /** Absolute Y content offset (iOS only, for KeyboardChatScrollView). */
+-  contentOffsetY?: SharedValue<number>;
++  contentOffsetY?: SharedValue<number | null>;
+   applyWorkaroundForContentInsetHitTestBug?: boolean;
+   /**
+    * Fires whenever the effective content inset changes (combines the static `contentInset`
+@@ -159,7 +159,9 @@ const ScrollViewWithBottomPadding = forwardRef<
+         // Inset-only updates must not replay the previous scroll command.
+         if (y !== prevContentOffsetY.value) {
+           prevContentOffsetY.value = y;
+-          result.contentOffset = { x: contentOffset?.x ?? 0, y };
++          if (y !== null) {
++            result.contentOffset = { x: contentOffset?.x ?? 0, y };
++          }
+         }
+       }
+ 

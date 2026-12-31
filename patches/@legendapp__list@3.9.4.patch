@@ -1,8 +1,54 @@
+diff --git a/keyboard.d.ts b/keyboard.d.ts
+index 4e5274352dd64d3683f7bd3ecce8b58679202c66..32e5982ec664ad2655ce3987ea659f5da68fa084 100644
+--- a/keyboard.d.ts
++++ b/keyboard.d.ts
+@@ -322,7 +322,7 @@ type LegendListRef = Omit<LegendListRef$1, "getAnimatableRef" | "getNativeScroll
+ type KeyboardChatScrollViewPropsUnique = Omit<KeyboardChatScrollViewProps, keyof ScrollViewProps | "inverted" | "ScrollViewComponent" | "blankSpace" | "extraContentPadding" | "onContentInsetChange" | "offset">;
+ type ScrollMessageToEndOptions = {
+     animated: boolean;
+-    closeKeyboard: boolean;
++    closeKeyboard: boolean | 'with-keys';
+ };
+ type KeyboardScrollToEndListRef = {
+     current: {
 diff --git a/keyboard.js b/keyboard.js
-index d810cffa6b3ed42e485810eea16affec8df2d6e0..a53b7621ae0db7d3f1018e811f0cf01348b369f0 100644
+index d810cffa6b3ed42e485810eea16affec8df2d6e0..f2ac489258824d5d39efb56ae7a05c14309cd634 100644
 --- a/keyboard.js
 +++ b/keyboard.js
-@@ -271,6 +271,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -143,8 +143,11 @@ function useKeyboardScrollToEnd({ freeze: freezeProp, listRef }) {
+       var _a;
+       const list = listRef.current;
+       if (!list) return;
+-      if (closeKeyboard && ((_a = keyboardCloses.get(freeze)) == null ? void 0 : _a.prepare())) preparedClose.current = true;
+-      const scrollPromise = list.scrollToEnd({ animated });
++      if (closeKeyboard === true && ((_a = keyboardCloses.get(freeze)) == null ? void 0 : _a.prepare())) preparedClose.current = true;
++      // The list's own scroll starts with the next commit and counts the rows that come in it, over the open keys. The UI
++      // thread goes to the end as it stands, and from there down with the keys.
++      const close = closeKeyboard === "with-keys" ? keyboardCloses.get(freeze) : void 0;
++      const scrollPromise = close ? close.toEnd() : list.scrollToEnd({ animated });
+       const request = ++latestRequest.current;
+       const frozen = new Promise((resolve) => setFreeze(freeze, true, resolve, preparedClose.current));
+       if (closeKeyboard && !closing.current) {
+@@ -188,6 +191,9 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+   const combinedScrollRef = useCombinedRef(scrollRef, refScrollView);
+   const scrollOffset = Reanimated.useScrollViewOffset(scrollRef);
+   const dimensions = Reanimated.useSharedValue({ content: 0, viewport: 0 });
++  // JS reads a shared value as the UI thread has it, before what JS has just set: spread from there, the second of two
++  // sizes that come together would put the first one's zero back.
++  const measured = React.useRef({ content: 0, viewport: 0 });
+   const frozenClose = Reanimated.useSharedValue(false);
+   const closeOffset = Reanimated.useSharedValue(0);
+   const endScrollFreeze = typeof freeze === "object" ? getEndScrollFreeze(freeze) : void 0;
+@@ -255,7 +261,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+       "worklet";
+       var _a2;
+       const padding = keyboardInset + ((_a2 = contentInsetEndAdjustment == null ? void 0 : contentInsetEndAdjustment.value) != null ? _a2 : 0);
+-      return staticBottomInset + Math.min(dimensions.value.viewport, Math.max(blankSpace.value, padding));
++      return staticBottomInset + Math.min(dimensions.value.viewport || Infinity, Math.max(blankSpace.value, padding));
+     },
+     [blankSpace, contentInsetEndAdjustment, dimensions, staticBottomInset]
+   );
+@@ -271,6 +277,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
            top: Math.max(0, ((_g = insets.top) != null ? _g : 0) - ((_h = staticInset.top) != null ? _h : 0))
          };
        }
@@ -11,11 +57,86 @@ index d810cffa6b3ed42e485810eea16affec8df2d6e0..a53b7621ae0db7d3f1018e811f0cf013
        reportedInsets.current = insets;
        const list = refLegendList.current;
        if ((endScrollFreeze == null ? void 0 : endScrollFreeze.value) === "animated") {
+@@ -290,6 +298,15 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+   React.useLayoutEffect(() => {
+     if (typeof freeze !== "object") return;
+     keyboardCloses.set(freeze, {
++      toEnd: () => {
++        if (isHorizontal) return;
++        Reanimated.runOnUI(() => {
++          "worklet";
++          if (!dimensions.value.viewport) return;
++          const keyboardInset = Math.max(0, keyboard.value.height - (keyboardOffset != null ? keyboardOffset : 0) * keyboard.value.progress);
++          Reanimated.scrollTo(scrollRef, 0, Math.max(0, dimensions.value.content - dimensions.value.viewport + getEndInset(keyboardInset)), false);
++        })();
++      },
+       prepare: () => {
+         var _a2;
+         const report = (_a2 = refLegendList.current) == null ? void 0 : _a2.reportContentInsetForScrollInternal;
+@@ -307,7 +324,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+     return () => {
+       keyboardCloses.delete(freeze);
+     };
+-  }, [dimensions, freeze, getEndInset, isHorizontal, keyboard]);
++  }, [dimensions, freeze, getEndInset, isHorizontal, keyboard, keyboardOffset, scrollRef]);
+   Reanimated.useAnimatedReaction(
+     () => frozenClose.value && (endScrollFreeze == null ? void 0 : endScrollFreeze.value) === "immediate" && typeof freeze === "object" && freeze.value ? { height: keyboard.value.height, scroll: scrollOffset.value } : null,
+     (current, previous) => {
+@@ -342,12 +359,14 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+           onContentInsetChange,
+           onContentSizeChange: (width, height) => {
+             var _a2;
+-            dimensions.value = { ...dimensions.value, content: height };
++            measured.current = { ...measured.current, content: height };
++            dimensions.value = measured.current;
+             (_a2 = scrollProps.onContentSizeChange) == null ? void 0 : _a2.call(scrollProps, width, height);
+           },
+           onLayout: (event) => {
+             var _a2;
+-            dimensions.value = { ...dimensions.value, viewport: event.nativeEvent.layout.height };
++            measured.current = { ...measured.current, viewport: event.nativeEvent.layout.height };
++            dimensions.value = measured.current;
+             (_a2 = scrollProps.onLayout) == null ? void 0 : _a2.call(scrollProps, event);
+           }
+         }
 diff --git a/keyboard.mjs b/keyboard.mjs
-index c7d63f8ba5504839e0ada19ec4ceb268c7f4014e..e79619b9b845f01d80445823c7156a21e6bd7959 100644
+index c7d63f8ba5504839e0ada19ec4ceb268c7f4014e..4aa2db94daad707c433764333a63b9fde75cf756 100644
 --- a/keyboard.mjs
 +++ b/keyboard.mjs
-@@ -247,6 +247,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+@@ -119,8 +119,11 @@ function useKeyboardScrollToEnd({ freeze: freezeProp, listRef }) {
+       var _a;
+       const list = listRef.current;
+       if (!list) return;
+-      if (closeKeyboard && ((_a = keyboardCloses.get(freeze)) == null ? void 0 : _a.prepare())) preparedClose.current = true;
+-      const scrollPromise = list.scrollToEnd({ animated });
++      if (closeKeyboard === true && ((_a = keyboardCloses.get(freeze)) == null ? void 0 : _a.prepare())) preparedClose.current = true;
++      // The list's own scroll starts with the next commit and counts the rows that come in it, over the open keys. The UI
++      // thread goes to the end as it stands, and from there down with the keys.
++      const close = closeKeyboard === "with-keys" ? keyboardCloses.get(freeze) : void 0;
++      const scrollPromise = close ? close.toEnd() : list.scrollToEnd({ animated });
+       const request = ++latestRequest.current;
+       const frozen = new Promise((resolve) => setFreeze(freeze, true, resolve, preparedClose.current));
+       if (closeKeyboard && !closing.current) {
+@@ -164,6 +167,9 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+   const combinedScrollRef = useCombinedRef(scrollRef, refScrollView);
+   const scrollOffset = useScrollViewOffset(scrollRef);
+   const dimensions = useSharedValue({ content: 0, viewport: 0 });
++  // JS reads a shared value as the UI thread has it, before what JS has just set: spread from there, the second of two
++  // sizes that come together would put the first one's zero back.
++  const measured = useRef({ content: 0, viewport: 0 });
+   const frozenClose = useSharedValue(false);
+   const closeOffset = useSharedValue(0);
+   const endScrollFreeze = typeof freeze === "object" ? getEndScrollFreeze(freeze) : void 0;
+@@ -231,7 +237,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+       "worklet";
+       var _a2;
+       const padding = keyboardInset + ((_a2 = contentInsetEndAdjustment == null ? void 0 : contentInsetEndAdjustment.value) != null ? _a2 : 0);
+-      return staticBottomInset + Math.min(dimensions.value.viewport, Math.max(blankSpace.value, padding));
++      return staticBottomInset + Math.min(dimensions.value.viewport || Infinity, Math.max(blankSpace.value, padding));
+     },
+     [blankSpace, contentInsetEndAdjustment, dimensions, staticBottomInset]
+   );
+@@ -247,6 +253,8 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
            top: Math.max(0, ((_g = insets.top) != null ? _g : 0) - ((_h = staticInset.top) != null ? _h : 0))
          };
        }
@@ -24,11 +145,53 @@ index c7d63f8ba5504839e0ada19ec4ceb268c7f4014e..e79619b9b845f01d80445823c7156a21
        reportedInsets.current = insets;
        const list = refLegendList.current;
        if ((endScrollFreeze == null ? void 0 : endScrollFreeze.value) === "animated") {
+@@ -266,6 +274,15 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+   useLayoutEffect(() => {
+     if (typeof freeze !== "object") return;
+     keyboardCloses.set(freeze, {
++      toEnd: () => {
++        if (isHorizontal) return;
++        runOnUI(() => {
++          "worklet";
++          if (!dimensions.value.viewport) return;
++          const keyboardInset = Math.max(0, keyboard.value.height - (keyboardOffset != null ? keyboardOffset : 0) * keyboard.value.progress);
++          scrollTo(scrollRef, 0, Math.max(0, dimensions.value.content - dimensions.value.viewport + getEndInset(keyboardInset)), false);
++        })();
++      },
+       prepare: () => {
+         var _a2;
+         const report = (_a2 = refLegendList.current) == null ? void 0 : _a2.reportContentInsetForScrollInternal;
+@@ -283,7 +300,7 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+     return () => {
+       keyboardCloses.delete(freeze);
+     };
+-  }, [dimensions, freeze, getEndInset, isHorizontal, keyboard]);
++  }, [dimensions, freeze, getEndInset, isHorizontal, keyboard, keyboardOffset, scrollRef]);
+   useAnimatedReaction(
+     () => frozenClose.value && (endScrollFreeze == null ? void 0 : endScrollFreeze.value) === "immediate" && typeof freeze === "object" && freeze.value ? { height: keyboard.value.height, scroll: scrollOffset.value } : null,
+     (current, previous) => {
+@@ -318,12 +335,14 @@ var KeyboardAwareLegendList = typedForwardRef(function KeyboardAwareLegendList2(
+           onContentInsetChange,
+           onContentSizeChange: (width, height) => {
+             var _a2;
+-            dimensions.value = { ...dimensions.value, content: height };
++            measured.current = { ...measured.current, content: height };
++            dimensions.value = measured.current;
+             (_a2 = scrollProps.onContentSizeChange) == null ? void 0 : _a2.call(scrollProps, width, height);
+           },
+           onLayout: (event) => {
+             var _a2;
+-            dimensions.value = { ...dimensions.value, viewport: event.nativeEvent.layout.height };
++            measured.current = { ...measured.current, viewport: event.nativeEvent.layout.height };
++            dimensions.value = measured.current;
+             (_a2 = scrollProps.onLayout) == null ? void 0 : _a2.call(scrollProps, event);
+           }
+         }
 diff --git a/react-native.js b/react-native.js
-index af10db77da05c2d83874c90ab512332a165d2636..eb1c0c738bb73cd8d53ec57c410157c6d0d9dd2b 100644
+index af10db77da05c2d83874c90ab512332a165d2636..c9d37d2046f7f347d5225dcba3dda3f0bebbdc1e 100644
 --- a/react-native.js
 +++ b/react-native.js
-@@ -611,7 +611,12 @@ function getRawContentLength(ctx) {
+@@ -611,7 +611,14 @@ function getRawContentLength(ctx) {
  function getAlignItemsAtEndPadding(ctx) {
    const { state } = ctx;
    const shouldPad = !!state.props.alignItemsAtEndPaddingEnabled && !state.props.horizontal && state.props.data.length > 0 && state.scrollLength > 0;
@@ -38,15 +201,29 @@ index af10db77da05c2d83874c90ab512332a165d2636..eb1c0c738bb73cd8d53ec57c410157c6
 +  // by its height as it starts to open or close.
 +  const restBottom = state.contentInsetOverride == null ? void 0 : state.contentInsetOverride.restBottom;
 +  const insetEnd = restBottom != null ? restBottom : getContentInsetEnd(ctx);
-+  return Math.max(0, state.scrollLength - getRawContentLength(ctx) - getContentInsetTop(ctx) - insetEnd);
++  const padding = Math.max(0, state.scrollLength - getRawContentLength(ctx) - getContentInsetTop(ctx) - insetEnd);
++  // A list that follows nothing for now keeps the space above a short chat, so a row that comes does not push it up.
++  return state.props.maintainScrollAtEnd ? padding : Math.max(padding, peek$(ctx, "alignItemsAtEndPadding") || 0);
  }
  function updateContentMetricsState(ctx) {
    var _a4;
+@@ -9335,6 +9342,11 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+       true
+     );
+   }
++  // The space above a short chat, kept while the list followed nothing, is due again once it follows.
++  const followsEnd = !!maintainScrollAtEndConfig;
++  React2.useLayoutEffect(() => {
++    if (followsEnd) updateContentMetricsState(ctx);
++  }, [followsEnd]);
+   const initialContentOffset = React2.useMemo(() => {
+     var _a5, _b2;
+     const initialScroll = state.initialScroll;
 diff --git a/react-native.mjs b/react-native.mjs
-index f662b799069ad5c63efc3ffb6a1bdd04034b157a..f1c52d5f47c20b72ba11ba0f2181a2c282ae5934 100644
+index f662b799069ad5c63efc3ffb6a1bdd04034b157a..4d9c34ab2b8e831a615058aa150d5ff40689fd6d 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
-@@ -590,7 +590,12 @@ function getRawContentLength(ctx) {
+@@ -590,7 +590,14 @@ function getRawContentLength(ctx) {
  function getAlignItemsAtEndPadding(ctx) {
    const { state } = ctx;
    const shouldPad = !!state.props.alignItemsAtEndPaddingEnabled && !state.props.horizontal && state.props.data.length > 0 && state.scrollLength > 0;
@@ -56,10 +233,24 @@ index f662b799069ad5c63efc3ffb6a1bdd04034b157a..f1c52d5f47c20b72ba11ba0f2181a2c2
 +  // by its height as it starts to open or close.
 +  const restBottom = state.contentInsetOverride == null ? void 0 : state.contentInsetOverride.restBottom;
 +  const insetEnd = restBottom != null ? restBottom : getContentInsetEnd(ctx);
-+  return Math.max(0, state.scrollLength - getRawContentLength(ctx) - getContentInsetTop(ctx) - insetEnd);
++  const padding = Math.max(0, state.scrollLength - getRawContentLength(ctx) - getContentInsetTop(ctx) - insetEnd);
++  // A list that follows nothing for now keeps the space above a short chat, so a row that comes does not push it up.
++  return state.props.maintainScrollAtEnd ? padding : Math.max(padding, peek$(ctx, "alignItemsAtEndPadding") || 0);
  }
  function updateContentMetricsState(ctx) {
    var _a4;
+@@ -9314,6 +9321,11 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+       true
+     );
+   }
++  // The space above a short chat, kept while the list followed nothing, is due again once it follows.
++  const followsEnd = !!maintainScrollAtEndConfig;
++  useLayoutEffect(() => {
++    if (followsEnd) updateContentMetricsState(ctx);
++  }, [followsEnd]);
+   const initialContentOffset = useMemo(() => {
+     var _a5, _b2;
+     const initialScroll = state.initialScroll;
 diff --git a/react.js b/react.js
 index 4089a9c08b4acffb1093837fcecfa68e37b5e129..8dc27c3ddf95a854ecc767e30bd30387aa54dce4 100644
 --- a/react.js

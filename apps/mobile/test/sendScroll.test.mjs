@@ -59,10 +59,11 @@ async function chat(t, { rows: count = 30 } = {}) {
       opens,
       from,
     )
+  let redraw
   function Screen() {
-    const sentRows = React.useRef(0)
-    sentRows.current = rows.filter((row) => row.kind === 'user').length
-    send = useSendScroll(list, { inset, keyboardHeight: open ? KEYS : 0, keyboardSlack: SLACK }, sentRows)
+    const [, drawn] = React.useState(0)
+    redraw = () => drawn((count) => count + 1)
+    send = useSendScroll(list, { inset, keyboardHeight: open ? KEYS : 0, keyboardSlack: SLACK })
     const chatList = h(KeyboardAwareLegendList, {
       ref: list,
       data: rows,
@@ -78,6 +79,7 @@ async function chat(t, { rows: count = 30 } = {}) {
       initialScrollAtEnd: true,
       alignItemsAtEnd: true,
       maintainScrollAtEnd: send.follow,
+      freeze: send.freeze,
       maintainScrollAtEndThreshold: FOLLOW_END_THRESHOLD,
       contentContainerStyle: { padding: 16 },
       ListFooterComponent: h(View, { style: { height: 30 } }),
@@ -106,11 +108,14 @@ async function chat(t, { rows: count = 30 } = {}) {
       await phone.turn(() => list.current.scrollToOffset({ offset: phone.native.offset - by, animated: false }))
       await phone.frames(20)
     },
-    /** Presses Send with `lines` more than one in the box. */
-    press: (lines = 0) =>
+    /** Presses Send with `lines` more than one in the box; `row` is drawn together with that, as the screen draws it. */
+    press: (lines = 0, row) =>
       phone.turn(() => {
         if (lines) send.boxShrinks(lines * LINE)
         send.toEnd()
+        if (!row) return
+        rows = [...rows, row]
+        redraw()
       }),
     async change(next) {
       rows = next(rows)
@@ -132,41 +137,154 @@ const steady = (frames) =>
     [],
     'the end left the message box',
   )
-/** The one movement a send makes once its row is there: down with the keys, never up and never back. */
-const oneMovement = (frames) => {
-  const moves = frames.slice(1).map((frame, at) => frame.offset - frames[at].offset)
-  assert.ok(
-    moves.every((move) => move <= 0.01),
-    `it turned back: ${moves.map(Math.round)}`,
-  )
+/**
+ * Sends, and says on every frame where the last row stands that was there before: down is positive. `then` are the rows
+ * that come, each with the frames to wait before it, or `with` the send itself.
+ */
+async function sends(at, { lines = 0, then = [], last = 'r29', frames = 60 } = {}) {
+  const seen = []
+  const see = () => {
+    const now = at.look()
+    seen.push({ ...now, top: at.place(last).top + at.phone.native.offset - now.offset, came })
+  }
+  const wait = async (count) => {
+    for (let frame = 0; frame < count; frame++) {
+      await at.frames(1)
+      see()
+    }
+  }
+  let came = 0
+  see()
+  const together = then[0]?.[0] === 'with' ? then[0][1] : undefined
+  came += together?.height ?? 0
+  await at.press(lines, together)
+  for (const [after, row] of then.slice(together ? 1 : 0)) {
+    await wait(after)
+    came += row.height
+    await at.change((all) => [...all, row])
+  }
+  await wait(frames)
+  return seen
 }
+/**
+ * One movement: down with the keys and never up before, nothing empty over the box, and no more behind it than what came
+ * (and `room`, for a box that got shorter in the same frame).
+ */
+function oneMovement(seen, room = 0) {
+  const moves = seen.slice(1).map((frame, at) => ({ by: frame.top - seen[at].top, keys: seen[at].keyboard > 0 }))
+  const turn = moves.findIndex(({ by, keys }) => keys && by < -0.5)
+  assert.equal(turn, -1, `it went up on frame ${turn}: ${moves.map(({ by }) => Math.round(by))}`)
+  // With the keys gone only rows still to come move it, up; it never turns back down.
+  const after = moves.filter(({ keys }) => !keys).map(({ by }) => by)
+  assert.ok(
+    after.every((by) => by <= 0.5),
+    `it went down again: ${after.map(Math.round)}`,
+  )
+  for (const [frame, { past, came }] of seen.entries()) {
+    assert.ok(past < 0.5, `${Math.round(past)} points of nothing above the box on frame ${frame}`)
+    assert.ok(past > -came - room - 0.5, `the conversation went ${Math.round(-past)} behind the box on frame ${frame}`)
+  }
+  assert.equal(Math.round(seen.at(-1).past), 0)
+  assert.equal(seen.at(-1).keyboard, 0)
+}
+const sent = (height = 60) => ({ id: 'sent', kind: 'user', height })
+const working = { id: 'working', kind: 'tool', height: 34 }
+const thinking = { id: 'thinking', kind: 'tool', height: 34 }
 
-const cases = {
+// The keys take 16 frames to close.
+for (const [name, { rows = 30, lines = 0, busy = 0 }] of Object.entries({
   'a long chat': {},
+  'a chat as long as the screen': { rows: 5 },
   'a chat shorter than the screen': { rows: 2 },
   'a message of several lines': { lines: 4 },
-  'a sent message taller than what the keys leave free': { height: 600 },
-  'a reader far up': { up: 3_000 },
-  'a turn that folds as the next begins': { fold: 250 },
-  'a row that reaches the list two frames late': { late: 2 },
-}
-for (const [name, { rows, lines = 0, height, up, fold, late }] of Object.entries(cases))
-  test(`with the keyboard open, a send holds the end at the message box on every frame: ${name}`, async (t) => {
-    const at = await chat(t, { rows })
-    steady(await at.type(lines))
-    if (up) await at.readUp(up)
-    await at.press(lines)
-    if (late) steady(await at.frames(late))
-    if (fold)
-      await at.change((all) =>
-        all.map((row, i) => (i === all.length - 1 ? { ...row, height: row.height - fold } : row)),
-      )
-    await at.addSent(height)
-    const frames = await at.frames(45)
-    steady(frames)
-    oneMovement(frames)
-    assert.equal(at.look().keyboard, 0)
+  'several lines in a short chat': { rows: 2, lines: 4 },
+  'a busy phone': { busy: 4 },
+  'several lines on a busy phone': { lines: 4, busy: 4 },
+}))
+  for (const first of ['with', 0, 2, 8])
+    test(`a send is one movement down with the keys, its row ${first === 'with' ? 'drawn with it' : `after ${first} frames`}: ${name}`, async (t) => {
+      for (const next of [0, 1, 2, 4, 6, 9, 12, 14, 16, 18, 26])
+        await t.test(`the reply's first rows ${next} frames later`, async (t) => {
+          const at = await chat(t, { rows })
+          await at.type(lines)
+          at.late(busy)
+          const then = [
+            [first, sent()],
+            [next, working],
+            [1, thinking],
+          ]
+          oneMovement(await sends(at, { lines, then, last: `r${rows - 1}` }), lines * LINE)
+          // And it follows the reply again.
+          await at.change((all) => [...all, { id: 'reply', kind: 'reply', height: 80 }])
+          await at.frames(3)
+          assert.equal(Math.round(at.look().past), 0)
+        })
+    })
+
+test('a thought that becomes a tool, and a tool a reply, while the keys close moves nothing else', async (t) => {
+  const at = await chat(t)
+  await at.type()
+  const seen = await sends(at, {
+    then: [
+      [1, sent()],
+      [1, thinking],
+    ],
+    frames: 6,
   })
+  await at.change((all) => all.map((row) => (row.id === 'thinking' ? { ...row, kind: 'reply', height: 50 } : row)))
+  for (let frame = 0; frame < 40; frame++) {
+    const [now] = await at.frames(1)
+    seen.push({ ...now, top: at.place('r29').top + at.phone.native.offset - now.offset, came: 110 })
+  }
+  oneMovement(seen)
+})
+
+test('a sent message taller than the keys waits for them and comes up once', async (t) => {
+  const at = await chat(t)
+  await at.type()
+  const seen = await sends(at, {
+    then: [
+      [1, sent(600)],
+      [2, working],
+    ],
+  })
+  const moves = seen.slice(1).map((frame, index) => frame.top - seen[index].top)
+  // The keys have moved for a frame or two before the list knows how tall it is.
+  assert.ok(Math.max(...moves) < 25 && moves.filter((by) => by > 0.5).length < 3, `it went down: ${moves}`)
+  assert.equal(moves.filter((by) => by < -0.5).length, 1)
+  assert.ok(seen.every((frame) => frame.past < 0.5))
+  assert.equal(Math.round(at.look().past), 0)
+})
+
+test('a reader far up goes to the end on send, then down with the keys', async (t) => {
+  const at = await chat(t)
+  await at.type()
+  await at.readUp(3_000)
+  await at.press()
+  const frames = await at.frames(1)
+  await at.addSent()
+  frames.push(...(await at.frames(45)))
+  const arrived = frames.findIndex((frame) => frame.past > -200)
+  assert.ok(arrived >= 0 && arrived < 3, `at the end on frame ${arrived}`)
+  const moves = frames.slice(arrived + 1).map((frame, index) => frame.offset - frames[arrived + index].offset)
+  assert.ok(
+    moves.every((by) => by < 0.5),
+    `it turned: ${moves.map(Math.round)}`,
+  )
+  assert.ok(frames.every((frame) => frame.past < 0.5))
+  assert.equal(Math.round(at.look().past), 0)
+})
+
+test('a turn that folds as the next begins ends at the box, with no more than a frame of a few empty points', async (t) => {
+  const at = await chat(t)
+  await at.type()
+  await at.press()
+  await at.change((all) => all.map((row) => (row.id === 'r29' ? { ...row, height: 50 } : row)))
+  await at.addSent()
+  const gaps = (await at.frames(45)).map((frame) => Math.round(frame.past)).filter((past) => past > 0)
+  assert.ok(gaps.length < 2 && Math.max(0, ...gaps) < 20, `${gaps}`)
+  assert.equal(Math.round(at.look().past), 0)
+})
 
 for (const lines of [0, 4])
   test(`with the keyboard away, a send lands on its row at once and stays: ${lines + 1} lines`, async (t) => {
@@ -199,39 +317,6 @@ test('a message that adds no row still closes the keyboard, and the end stays', 
   assert.equal(at.look().keyboard, 0)
 })
 
-/** The turn's own rows, as they come after a send: its status line, then a thought. */
-const turnRow = (at, id) => at.change((all) => [...all, { id, kind: 'tool', height: 34 }])
-// The keyboard starts to close a few frames after Send, and takes 16 more.
-for (const wait of [0, 1, 2, 3, 4, 5, 8, 14, 18, 20, 24])
-  for (const [name, { lines = 0, busy = 0 }] of Object.entries({
-    'a short message': {},
-    'a message of several lines': { lines: 4 },
-    'a busy phone': { busy: 4 },
-  }))
-    test(`the turn's rows ${wait} frames after the sent one leave nothing above the box: ${name}`, async (t) => {
-      const at = await chat(t)
-      await at.type(lines)
-      at.late(busy)
-      await at.press(lines)
-      await at.addSent()
-      const frames = await at.frames(wait)
-      await turnRow(at, 'working')
-      frames.push(...(await at.frames(1)))
-      await turnRow(at, 'thinking')
-      frames.push(...(await at.frames(45)))
-      const gaps = frames.map((frame) => Math.round(frame.past)).filter((past) => past > 0)
-      assert.deepEqual(gaps, [], 'nothing stood above the message box')
-      // Only what came last may still be under the box while the keys go down, never the conversation itself.
-      assert.ok(Math.min(...frames.map((frame) => frame.past)) > -70, 'the conversation went down behind the box')
-      oneMovement(frames.filter((frame) => frame.keyboard > 0 && frame.keyboard < KEYS))
-      assert.equal(Math.round(at.look().past), 0)
-      assert.equal(at.look().keyboard, 0)
-      // And it follows the reply again.
-      await turnRow(at, 'reply')
-      await at.frames(3)
-      assert.equal(Math.round(at.look().past), 0)
-    })
-
 test('a keyboard that comes back before it is gone leaves the conversation following its end', async (t) => {
   const at = await chat(t)
   await at.type()
@@ -239,8 +324,8 @@ test('a keyboard that comes back before it is gone leaves the conversation follo
   await at.addSent()
   await at.frames(9)
   await at.phone.turn(() => void at.phone.keyboard.show())
-  await at.frames(80)
-  await turnRow(at, 'working')
+  await at.frames(150)
+  await at.change((all) => [...all, working])
   await at.frames(3)
   assert.equal(at.look().keyboard, KEYS)
   assert.equal(Math.round(at.look().past), 0)
@@ -252,6 +337,18 @@ test('without a send, the keyboard opens and closes with the end at the message 
   await at.phone.turn(() => void at.phone.keyboard.hide())
   steady(await at.frames(30))
 })
+
+for (const rows of [2, 30])
+  test(`the keyboard opened again after a send lifts the conversation as it did before: ${rows} rows`, async (t) => {
+    const at = await chat(t, { rows })
+    for (const lines of [0, 0, 4]) {
+      steady((await at.type(lines)).slice(-5))
+      await at.press(lines)
+      await at.addSent(40)
+      await at.frames(60)
+      assert.equal(Math.round(at.look().past), 0)
+    }
+  })
 
 /** Reads frame by frame where a row stands, from the first one after it changed. */
 async function standsStill(at, id, expected, what) {

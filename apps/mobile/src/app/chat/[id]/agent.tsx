@@ -77,12 +77,11 @@ export default function AgentScreen() {
   const task = chat && agent ? helperOf(chat, agent) : undefined
   // Sending goes to the end and follows from there, as in the thread (see `useSendScroll`).
   const list = useRef<LegendListRef>(null)
-  const sentRows = useRef(0)
   const [composerHeight, setComposerHeight] = useState(96)
   const endInset = useSharedValue(96 + space.s)
   const ios = Platform.OS === 'ios'
   const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
-  const sendScroll = useSendScroll(list, { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack }, sentRows)
+  const sendScroll = useSendScroll(list, { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack })
   // The thread's rows are rebuilt whenever its events change, so its own conversation is read again with them.
   const conversation = useMemo(
     () => (chat?.sessionId && task ? helperConversation(store.eventsOf(chat.computerId, chat.sessionId), task) : []),
@@ -146,7 +145,6 @@ export default function AgentScreen() {
         ) : null}
       </Screen>
     )
-  sentRows.current = rows.filter((row) => row.kind === 'user').length
   const online = store.isOnline(chat.computerId)
   const host = store.computers.find((entry) => entry.id === chat.computerId)
   const viewOnly = host?.access === 'viewer'
@@ -249,6 +247,7 @@ export default function AgentScreen() {
             estimatedItemSize={160}
             initialScrollAtEnd
             alignItemsAtEnd
+            freeze={sendScroll.freeze}
             maintainScrollAtEnd={sendScroll.follow}
             maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
             ItemSeparatorComponent={RowSeparator}
