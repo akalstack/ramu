@@ -1,0 +1,259 @@
+---
+/* Customize with All hosts: one list of tools, and one press that turns the chosen one on for every computer. The one that
+   is away is asked when it is back, as in the app. */
+import Logo from '@/components/logo.astro'
+import { brandMark } from '@/lib/brands'
+import { demo, when } from '@/lib/demo'
+import { PROVIDERS } from '@/lib/site'
+import Demo from './app/demo.astro'
+import Words from './app/words.astro'
+
+const d = demo(2)
+const TOOLS = [
+  { name: 'Sentry', kind: 'MCP server' },
+  { name: 'Release checklist', kind: 'Skill' },
+  { name: 'GitHub', kind: 'Plugin' },
+  { name: 'Linear', kind: 'Connector' },
+]
+const HOSTS = [
+  { name: 'Your laptop', state: '0:done', away: false },
+  { name: 'A server at home', state: '0:off 1:done', away: false },
+  { name: 'The office Mac', state: '0:off 1:ask 3:done', away: true },
+]
+const SAYS =
+  'It is on for your laptop only.|On for the server at home too. The office Mac is away, so the change waits.|The office Mac is back and asks before it changes anything.|On for all three computers.'
+---
+
+<Demo label="Turn a tool on for every computer" times="1000? 1800 0? 0?" still={2} says={SAYS}>
+  <div class="tools app">
+    <div class="list" role="group" aria-label="Tools on all your computers">
+      {TOOLS.map(({ name, kind }, index) => {
+        const mark = brandMark(name)
+        return (
+          <button type="button" data-set={`tool:${index}`} data-go="0" aria-pressed={index === 0 ? 'true' : 'false'}>
+            <span class="mark">
+              {mark ? <Logo provider={mark} size={22} /> : <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M3 2.5h10v11H3zM5.5 6h5M5.5 9h5"></path></svg>}
+            </span>
+            <b>{name}</b>
+            <span class="kind">{kind}</span>
+          </button>
+        )
+      })}
+    </div>
+    <div class="item">
+      <div class="head">
+        <b>{TOOLS.map(({ name }, index) => <span {...when('tool', index)}>{name}</span>)}</b>
+        <span class="agents">
+          <span>For every agent</span>
+          {PROVIDERS.map((provider) => <Logo {provider} size={18} />)}
+        </span>
+      </div>
+      <ul>
+        {HOSTS.map(({ name, state, away }) => (
+          <li>
+            <b>{name}</b>
+            {away && <span class="away" {...d.at('0-1')}>Away</span>}
+            <Words words={{ off: 'Off', ask: 'Waiting', done: 'On' }} states={d.states(state)} />
+            <span class="toggle" {...d.states(state)}><i></i></span>
+          </li>
+        ))}
+      </ul>
+      <div class="end">
+        <p>
+          <span {...d.at('0')}>On for one computer.</span>
+          <span {...d.at('1')}>The office Mac is away, so the change waits for it.</span>
+          <span {...d.at('2')}>The office Mac is back. It asks before it changes.</span>
+          <span {...d.at('3')}>On for every computer.</span>
+        </p>
+        <button type="button" data-go="1" {...d.at('0')}>Turn on everywhere</button>
+        <button type="button" data-go="3" {...d.at('2')}>Turn on there</button>
+      </div>
+    </div>
+  </div>
+</Demo>
+
+<style>
+  .tools {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--app-window);
+    box-shadow:
+      0 0 0 1px light-dark(rgb(23 19 46 / 0.14), rgb(255 255 255 / 0.13)),
+      0 40px 80px -36px rgb(10 4 50 / 0.5);
+    font-size: 15px;
+  }
+  .list {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding: 16px;
+  }
+  .list button {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    min-height: 60px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    text-align: left;
+  }
+  .list button:hover {
+    background: var(--app-fill);
+  }
+  .list button[aria-pressed='true'] {
+    background: var(--app-surface);
+    box-shadow: inset 0 0 0 1px var(--app-line);
+  }
+  .tools b {
+    font-weight: 600;
+  }
+  .mark {
+    display: grid;
+    place-items: center;
+  }
+  .mark svg {
+    fill: none;
+    stroke: var(--app-text-2);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .kind,
+  .away {
+    color: var(--app-text-3);
+    font-size: 13px;
+  }
+  .item {
+    background: var(--app-surface);
+    border-left: 1px solid var(--app-line);
+  }
+  .head,
+  .end {
+    display: flex;
+    gap: 10px 20px;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 72px;
+    padding: 12px 24px;
+  }
+  .head > b {
+    font-size: 18px;
+    letter-spacing: -0.01em;
+  }
+  .agents {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    color: var(--app-text-2);
+    font-size: 13px;
+  }
+  li {
+    display: grid;
+    grid-template-columns: auto 1fr auto 38px;
+    gap: 12px;
+    align-items: center;
+    height: 56px;
+    padding: 0 24px;
+    border-top: 1px solid var(--app-line);
+  }
+  li :global(.words) {
+    grid-column: 3;
+    font-size: 13px;
+  }
+  li :global([data-word='off']) {
+    color: var(--app-text-3);
+  }
+  li :global(.words[data-state='off'] [data-word='off']) {
+    visibility: visible;
+    opacity: 1;
+  }
+  .toggle {
+    grid-column: 4;
+    position: relative;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: var(--app-text-3);
+    transition: background-color var(--show) var(--settle);
+  }
+  .toggle[data-state='done'] {
+    background: var(--app-primary);
+  }
+  .toggle i {
+    position: absolute;
+    inset: 2px auto auto 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform var(--show) var(--settle);
+  }
+  .toggle[data-state='done'] i {
+    transform: translateX(16px);
+  }
+  .end {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-top: 1px solid var(--app-line);
+    color: var(--app-text-2);
+  }
+  .end p {
+    display: grid;
+  }
+  .end p > *,
+  .end button {
+    grid-area: 1 / 1;
+  }
+  .end button {
+    grid-column: 2;
+    justify-self: end;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--app-primary);
+    color: var(--app-ink, #fff);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  @media (max-width: 760px) {
+    .tools {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .list {
+      gap: 0;
+      padding: 8px;
+    }
+    .list button {
+      min-height: 46px;
+      padding: 0 10px;
+    }
+    .item {
+      border-top: 1px solid var(--app-line);
+      border-left: 0;
+    }
+    .head,
+    .end,
+    li {
+      padding-inline: 18px;
+    }
+    .head {
+      flex-wrap: wrap;
+    }
+    li {
+      height: 50px;
+    }
+    .end {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .end button {
+      grid-area: 2 / 1;
+      justify-self: start;
+    }
+  }
+</style>

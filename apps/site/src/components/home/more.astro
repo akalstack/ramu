@@ -5,10 +5,9 @@ import { demo } from '@/lib/demo'
 import Begin from './app/begin.astro'
 import Glyph from './app/glyph.astro'
 
-const HOURS = [38, 52, 44, 70, 61, 88, 100]
 /** A piece that plays: how long each step lasts, up to its last. */
 const play = (times: string) => ({ 'data-demo': true, 'data-times': times, 'data-still': times.split(' ').length - 1, 'data-go': 0 })
-const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
+const [week, goal, page] = [demo(5), demo(4), demo(2)]
 ---
 
 <div class="demo">
@@ -33,23 +32,6 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
         <Begin />
       </button>
     </article>
-    <article class="memory">
-      <h3><a href={`${GUIDE}/memory-and-learning.md`}>Memory</a></h3>
-      <p>Tell one agent. The others know.</p>
-      <div class="piece app">
-        <span class="told">Prices always show tax included.</span>
-        <span class="note">Saved 1 note</span>
-        <span class="note late">Used your note, two weeks later</span>
-      </div>
-    </article>
-    <article class="artifacts">
-      <h3><a href={`${GUIDE}/artifacts.md`}>Artifacts</a></h3>
-      <p>Ask for a report and get a page you can use.</p>
-      <div class="piece app">
-        <b>Bookings this week</b>
-        <span class="bars">{HOURS.map((height) => <i style={`--v:${height}%`}></i>)}</span>
-      </div>
-    </article>
     <article class="browser">
       <h3><a href={`${GUIDE}/browser-and-computer.md`}>Browser and devices</a></h3>
       <p>Agents open what they built and try it.</p>
@@ -61,14 +43,6 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
         <Begin />
       </button>
     </article>
-    <article class="plugins">
-      <h3><a href="/plugins">Plugins</a></h3>
-      <p>Add tools, skills and servers for every agent at once.</p>
-      <button type="button" class="piece app" aria-label="Show a plugin being installed" {...play('300 900 0')}>
-        <span class="get"><b>GitHub</b><span class="put"><em {...plugin.at('0')}>Install</em><em {...plugin.at('1')}>Installing</em><em {...plugin.at('2')}><Glyph data-state="done" />Installed</em></span></span>
-        <Begin />
-      </button>
-    </article>
   </div>
   <p class="demo-note">A demo</p>
 </div>
@@ -76,31 +50,12 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
 <style>
   .grid {
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 44px 28px;
   }
   article {
     display: flex;
     flex-direction: column;
-    grid-column: span 4;
-  }
-  .routines {
-    grid-column: span 7;
-  }
-  .goals {
-    grid-column: span 5;
-  }
-  .browser {
-    grid-column: span 7;
-  }
-  .plugins {
-    grid-column: span 5;
-  }
-  .memory {
-    grid-column: span 5;
-  }
-  .artifacts {
-    grid-column: span 7;
   }
   h3 {
     order: 1;
@@ -169,6 +124,7 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
   }
   .turns {
     display: flex;
+    white-space: nowrap;
     gap: 14px;
     align-items: baseline;
     margin-top: 12px;
@@ -187,37 +143,6 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
     gap: 8px;
     align-items: center;
     color: var(--app-ok);
-  }
-  .memory .piece {
-    align-items: flex-start;
-  }
-  .told {
-    padding: 11px 16px;
-    border-radius: 18px;
-    background: var(--app-raised);
-    font-size: 16px;
-  }
-  .note {
-    margin-top: 6px;
-    color: var(--app-text-2);
-    font-size: 14px;
-  }
-  .late {
-    align-self: flex-end;
-    color: var(--app-run);
-  }
-  .bars {
-    display: flex;
-    flex: 1;
-    gap: 10px;
-    align-items: flex-end;
-    margin-top: 12px;
-  }
-  .bars i {
-    flex: 1;
-    height: var(--v);
-    border-radius: 8px;
-    background: var(--app-primary);
   }
   .address {
     position: absolute;
@@ -269,8 +194,7 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
     font-size: 34px;
     letter-spacing: -0.03em;
   }
-  .price strong,
-  .put em {
+  .price strong {
     grid-area: 1 / 1;
   }
   .pointer {
@@ -285,19 +209,6 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
   .pointer[data-state='away'] {
     transform: translate(-150px, 90px);
   }
-  .get {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 14px 14px 20px;
-    border-radius: 18px;
-    background: var(--app-raised);
-  }
-  .put {
-    display: grid;
-    justify-items: end;
-    align-items: center;
-  }
   .put em {
     display: flex;
     gap: 8px;
@@ -305,19 +216,21 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
     min-height: 36px;
     color: var(--app-ok);
   }
-  .put em:first-child {
-    padding: 0 14px;
-    border-radius: 10px;
-    background: var(--app-primary);
-    color: var(--app-ink, #fff);
+  @media (max-width: 1000px) {
+    :global(.demo) .piece {
+      padding: 20px 16px;
+    }
+    .turns {
+      gap: 8px;
+    }
+    .turns i:last-child {
+      font-size: 28px;
+    }
   }
   @media (max-width: 760px) {
     .grid {
       grid-template-columns: minmax(0, 1fr);
       gap: 36px;
-    }
-    article {
-      grid-column: auto !important;
     }
     :global(.demo) .piece {
       height: 196px;

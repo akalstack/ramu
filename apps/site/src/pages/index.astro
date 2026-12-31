@@ -6,10 +6,12 @@ import Film from '@/components/home/film.astro'
 import Hero from '@/components/home/hero.astro'
 import Linked from '@/components/home/linked.astro'
 import Looks from '@/components/home/looks.astro'
+import Memory from '@/components/home/memory.astro'
 import More from '@/components/home/more.astro'
 import Places from '@/components/home/places.astro'
 import Plans from '@/components/home/plans.astro'
 import Screen from '@/components/home/screen.astro'
+import Tools from '@/components/home/tools.astro'
 import Watch from '@/components/home/watch.astro'
 import Logo from '@/components/logo.astro'
 import { LinkButton } from '@/components/site-button'
@@ -123,6 +125,40 @@ const HERO_PHONE = 'The same project in the phone app, with the same three threa
     <Plans />
   </section>
 
+  <section class="wrap part" id="providers">
+    <h2>All your computers, together.</h2>
+    <p class="lead">
+      Each is signed in with your own accounts. <a href={`${GUIDE}/remote-hosts.md`}>Connect a computer</a>
+    </p>
+    <Places />
+  </section>
+
+  <section class="wrap part" id="tools">
+    <h2>Set up a tool once. Every agent has it.</h2>
+    <p class="lead">
+      MCP servers (tools your agents can use), skills and plugins are in one list, for all your computers. Keys and sign-ins
+      stay on each computer. <a href={`${GUIDE}/connectors.md#all-hosts-at-once`}>How the list works</a>
+      <a href="/plugins">See the plugins</a>
+    </p>
+    <Tools />
+  </section>
+
+  <section class="wrap part beside" id="memory">
+    <div>
+      <h2>Tell one agent. The others know.</h2>
+      <p class="lead">
+        Agents share their notes across threads. When a job teaches them something, they save it as a skill and correct it
+        later. You can undo both.
+      </p>
+      <p class="lead">
+        Bring the notes you have in Claude Code, Codex and others. <a href={`${GUIDE}/memory-and-learning.md`}
+          >How memory works</a
+        >
+      </p>
+    </div>
+    <Memory />
+  </section>
+
   <section class="wrap part beside" id="review">
     <div id="safely">
       <h2>Pull requests, looked after.</h2>
@@ -135,35 +171,27 @@ const HERO_PHONE = 'The same project in the phone app, with the same three threa
     <Watch />
   </section>
 
-  <section class="wrap part" id="providers">
-    <h2>All your computers, together.</h2>
-    <p class="lead">
-      Each is signed in with your own accounts. <a href={`${GUIDE}/remote-hosts.md`}>Connect a computer</a>
-    </p>
-    <Places />
-  </section>
-
   <section class="wrap part" id="today">
     <h2 id="path">There’s more.</h2>
     <p class="lead">
       <a href={`${GUIDE}/background-work.md#reviews-and-undo`}>Review file by file</a>
+      <a href={`${GUIDE}/artifacts.md`}>Reports you can use</a>
       <a href={`${GUIDE}/identities.md`}>Work and personal, apart</a>
     </p>
     <More />
-  </section>
-
-  <section class="wrap part" id="themes">
-    <h2>Make it yours.</h2>
-    <p class="lead">
-      Pick one, and every demo on this page wears it. <a href={`${GUIDE}/themes.md#themes`}>Or have an agent design one</a>
-    </p>
-    <Looks />
+    <div class="themes" id="themes">
+      <div>
+        <h3>Make it yours</h3>
+        <p>Pick a theme, and every demo here wears it. <a href={`${GUIDE}/themes.md#themes`}>Or have an agent design one</a></p>
+      </div>
+      <Looks />
+    </div>
   </section>
 
   <section class="wrap part open" id="work">
     <h2>Free, open source and yours to run.</h2>
     <ul class="facts">
-      <li><b>No account needed.</b> One is there if you want to reach your computers from anywhere or back up settings.</li>
+      <li><b>No account needed.</b> An optional one finds your computers from your other devices, and backs up your settings, encrypted, to restore on a new one.</li>
       <li><b>Your plans, your price.</b> Ramu resells no model access. You use the accounts you have.</li>
       <li><b>MIT licensed.</b> Desktop, phone and server. <a href={REPO}>Read the source</a></li>
     </ul>
