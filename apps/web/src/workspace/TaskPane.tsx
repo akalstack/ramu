@@ -24,7 +24,7 @@ import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
 import { SummaryColumn, SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { useSummaryActions, useSummaryPlace, useSummaryWanted, type SummaryPlace } from './summaryPane'
+import { useSummaryActions, useSummaryOffer, useSummaryPlace, useSummaryWanted, type SummaryPlace } from './summaryPane'
 import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -536,6 +536,7 @@ export const TaskPane = memo(function TaskPane({
     chatAway || noCard ? 'none' : !side && !editorOpen && summaryFits && !isWorkspaceCtx(taskId) ? 'column' : 'over'
   const summaryColumn = summaryPlace === 'column' && summaryWanted.column
   useSummaryPlace(taskId, summaryPlace, visible)
+  useSummaryOffer(ws.tasks, visible && summaryPlace === 'column', hasThreads)
   // Beside a project the summary's button is on the conversation, so a popover goes away with it.
   const buttonAway = !!side && chatAway
   useEffect(() => {

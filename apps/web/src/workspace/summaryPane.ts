@@ -1,4 +1,7 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useSyncExternalStore, type UIEvent } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type UIEvent } from 'react'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import type { Task } from '@ramu/shared/types'
+import { parentThreadId } from '@ramu/shared/workThreads'
 import { deviceStorage } from '../deviceStorage'
 import { useHost } from './HostProvider'
 import type { ThreadPlace } from './besideThreads'
@@ -11,19 +14,24 @@ import type { ThreadPlace } from './besideThreads'
 export type SummaryPlace = 'column' | 'over' | 'none'
 
 /**
- * Whether a conversation's summary is open. The column is one choice for whatever fills the window, not saved, and
- * waits while there is no place for it: it never becomes a card over the messages by itself. A card or popover the
+ * Whether a conversation's summary is open. The column is one choice for whatever fills the window, saved on this
+ * device and closed at first, and waits while there is no place for it: it never becomes a card over the messages by itself. A card or popover the
  * person opened does become the column once that has a place.
  *
  * A project and the thread open beside it are both on screen, so what belongs to one of them is kept by its host and
  * id. The card of the thread beside a project is a choice of its own, saved on this device and closed at first.
  */
 const SIDE_KEY = 'ramu.beside-summary'
+const COLUMN_KEY = 'ramu.summary-column'
+/**
+ * Whether the column may still open once by itself, for a project's first threads: `waiting` until then, `done` once it
+ * did, once the person used the summary themselves, or where projects already had threads when this was first looked at.
+ */
+const OFFER_KEY = 'ramu.summary-offer'
 
 /** The project a thread stands beside, below that thread's pane; null for whatever fills the window. */
 export const BesideChat = createContext<ThreadPlace | null>(null)
 
-let column = false
 let card = false
 let popovers: ReadonlySet<string> = new Set()
 const places = new Map<string, SummaryPlace>()
@@ -31,7 +39,7 @@ const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((listener) => listener())
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
-  const stop = deviceStorage.subscribe((key) => key === SIDE_KEY && listener())
+  const stop = deviceStorage.subscribe((key) => (key === SIDE_KEY || key === COLUMN_KEY) && listener())
   return () => {
     listeners.delete(listener)
     stop()
@@ -48,7 +56,8 @@ function setPopover(key: string, open: boolean) {
 }
 
 const placeOf = (key: string): SummaryPlace => places.get(key) ?? 'over'
-const columnWanted = () => column || card
+const saveColumn = (open: boolean) => deviceStorage.setItem(COLUMN_KEY, open ? '1' : '0')
+const columnWanted = () => deviceStorage.getItem(COLUMN_KEY) === '1' || card
 const cardWanted = (side: boolean) => (side ? deviceStorage.getItem(SIDE_KEY) === '1' : card)
 const isOpen = (key: string, side: boolean) => {
   const place = placeOf(key)
@@ -57,11 +66,12 @@ const isOpen = (key: string, side: boolean) => {
 
 function setOpen(key: string, side: boolean, open: boolean) {
   if (isOpen(key, side) === open) return
+  deviceStorage.setItem(OFFER_KEY, 'done')
   const place = placeOf(key)
   if (place === 'none') return setPopover(key, open)
   if (side) deviceStorage.setItem(SIDE_KEY, open ? '1' : '0')
   else {
-    if (place === 'column') column = open
+    if (place === 'column') saveColumn(open)
     card = place === 'over' && open
   }
   changed()
@@ -128,7 +138,7 @@ export function useSummaryPlace(taskId: string, place: SummaryPlace, shown: bool
     // What the person opened over the messages or the panel goes along to the next place; the column only waits.
     if (!side && place !== 'none') {
       const open = card || popovers.has(key)
-      if (place === 'column') column ||= open
+      if (place === 'column' && open) saveColumn(true)
       card = place === 'over' && open
     }
     if (place !== 'none') setPopover(key, false)
@@ -142,6 +152,27 @@ export function useSummaryPlace(taskId: string, place: SummaryPlace, shown: bool
       changed()
     }
   }, [key, shown])
+}
+
+/** Whether a project among `tasks` has started a thread. */
+function projectsHaveThreads(tasks: readonly Task[]) {
+  const projects = new Set(tasks.filter(isConversation).map((task) => task.id))
+  return tasks.some((task) => projects.has(parentThreadId(task) ?? ''))
+}
+
+/**
+ * Opens the column once on a device, when a project on screen has its first threads and the column has a place there.
+ * `room` says it has one now and `started` that the project has threads; until both are true it waits.
+ */
+export function useSummaryOffer(tasks: readonly Task[], room: boolean, started: boolean) {
+  useEffect(() => {
+    // Someone who already works with projects has seen them without the summary, so it stays as they have it.
+    if (deviceStorage.getItem(OFFER_KEY) === null)
+      deviceStorage.setItem(OFFER_KEY, projectsHaveThreads(tasks) ? 'done' : 'waiting')
+    if (!room || !started || deviceStorage.getItem(OFFER_KEY) !== 'waiting') return
+    deviceStorage.setItem(OFFER_KEY, 'done')
+    saveColumn(true)
+  }, [tasks, room, started])
 }
 
 /** How far the summary of the conversation in the window, and of the thread beside it, was scrolled last. */
