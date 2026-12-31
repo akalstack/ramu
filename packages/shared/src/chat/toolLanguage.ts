@@ -1,7 +1,7 @@
 // Which language each part of a tool call is in, so both apps colour the same parts. Only what the tool, a field's name
 // or a file name says, or what parses as JSON, is ever coloured: a guess would paint plain words as code.
 
-import { ADDED_LANGUAGES } from '../workspace/codeLanguage'
+import { ADDED_LANGUAGES } from '@ramu/shared/workspace/codeLanguage'
 
 /** Text of one language, or of none, on whole lines. */
 export interface CodeSection {

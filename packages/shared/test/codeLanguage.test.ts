@@ -10,8 +10,9 @@ describe('thread code language', () => {
     expect(codeLanguage('', 'dockerfile')).toBe('dockerfile')
   })
   it('knows an added language by its name and its files, with a readable name', () => {
-    expect(ADDED_LANGUAGES.map(({ id, extensions }) => [codeLanguage('', id), extensions.includes(codeLanguage('', id))]))
-      .toEqual(ADDED_LANGUAGES.map(({ id }) => [codeLanguage('', id), true]))
+    expect(
+      ADDED_LANGUAGES.map(({ id, extensions }) => [codeLanguage('', id), extensions.includes(codeLanguage('', id))]),
+    ).toEqual(ADDED_LANGUAGES.map(({ id }) => [codeLanguage('', id), true]))
     expect(codeLanguage('', 'blood')).toBe('blood')
     expect(codeLanguage('', 'src/main.mbt')).toBe('mbt')
     expect(codeBlockLabel('x', 'blood')).toEqual({ label: 'Blood', icon: 'file.blood' })

@@ -13,7 +13,8 @@ const SEARCHES = new Set(['rg', 'grep', 'egrep', 'fgrep', 'ugrep', 'ag', 'fd', '
 /** Checks fail while the work they check is under way. */
 const CHECKS = /\b(?:tests?|spec|vitest|jest|pytest|rspec|playwright|tsc|typecheck|lint|eslint|prettier|check)\b/i
 /** The person or Ramu refused or stopped it, which is no lesson about the tool. */
-const REFUSED = /\b(?:denied|declined|rejected|refused|not allowed|permission|cancell?ed|interrupted|aborted|stopped)\b/i
+const REFUSED =
+  /\b(?:denied|declined|rejected|refused|not allowed|permission|cancell?ed|interrupted|aborted|stopped)\b/i
 /** Shell words that only prepare what follows them. */
 const PREPARES = new Set(['cd', 'export', 'set', 'source', '.', 'echo', 'printf', 'mkdir', 'sleep', 'true'])
 
@@ -103,7 +104,10 @@ export const reminderMessage = (reminder: string): string =>
   `<ramu-context>\nFrom Ramu, not from the person. ${reminder} Go on with your work.\n</ramu-context>`
 
 /** The same for the other providers: their events as they come, and a way into the running turn that shows no message. */
-export function watchForReminder(reminder: SkillReminder, tell: (message: string) => void): (event: AgentEvent) => void {
+export function watchForReminder(
+  reminder: SkillReminder,
+  tell: (message: string) => void,
+): (event: AgentEvent) => void {
   const calls = new Map<string, Call>()
   return (event) => {
     if (event.kind === 'result') {

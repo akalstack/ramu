@@ -13,7 +13,7 @@ export interface AddedLanguage {
 /**
  * To colour one more language, add it here: both apps take its name, files and comment marks from this list. The
  * desktop then needs a grammar of that id in Shiki, or a pinned copy named in `editor/shiki.ts`; the phone one in
- * highlight.js, or a few words in `runtime/smallGrammars.ts`. Without a grammar it reads as plain text.
+ * highlight.js, or a few words in `SMALL_GRAMMARS` in `runtime/highlight.ts`. Without a grammar it reads as plain text.
  */
 export const ADDED_LANGUAGES: readonly AddedLanguage[] = [
   { id: 'blood', name: 'Blood', extensions: ['blood'], line: '//' },
@@ -50,6 +50,9 @@ const addedNames = Object.fromEntries(
 )
 
 const extensions: Record<string, string> = {
+  ...Object.fromEntries(
+    ADDED_LANGUAGES.flatMap((added) => added.extensions.map((extension) => [extension, extension])),
+  ),
   ...addedFences,
   javascript: 'js',
   js: 'js',

@@ -41,11 +41,7 @@ describe('the reminder to save what was learned', () => {
 
   it('stays out of a turn that saved a skill itself, and starts again with the next', () => {
     const reminder = new SkillReminder(loads)
-    const learned: Step[] = [
-      ['shipit upload', 'failed'],
-      ['shipit upload', 'failed'],
-      ['shipit upload --channel beta'],
-    ]
+    const learned: Step[] = [['shipit upload', 'failed'], ['shipit upload', 'failed'], ['shipit upload --channel beta']]
     reminder.ended({ ...bash(''), name: 'mcp__ramu__skill_update' }, false, '')
     expect(count(learned, reminder)).toBe(0)
     reminder.turnEnded()
@@ -58,7 +54,11 @@ describe('the reminder to save what was learned', () => {
   })
 
   it('reaches Claude beside the tool result, and leaves its sub-agents alone', async () => {
-    const run = async (hook: 'PostToolUse' | 'PostToolUseFailure', hooks: ReturnType<typeof skillReminderHooks>, more = {}) =>
+    const run = async (
+      hook: 'PostToolUse' | 'PostToolUseFailure',
+      hooks: ReturnType<typeof skillReminderHooks>,
+      more = {},
+    ) =>
       hooks[hook]![0]!.hooks[0]!(
         {
           hook_event_name: hook,

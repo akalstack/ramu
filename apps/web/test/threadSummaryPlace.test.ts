@@ -31,7 +31,8 @@ vi.mock('../src/workspace/SummaryThreads', () => ({ SummaryThreadRows: () => nul
 
 const { ThreadSummary, SummaryColumn, SummaryPane } = await import('../src/workspace/ThreadSummary')
 const { InSummary } = await import('../src/workspace/summarySlot')
-const { useSummaryActions, useSummaryOffer, useSummaryOpen, useSummaryPlace } = await import('../src/workspace/summaryPane')
+const { useSummaryActions, useSummaryOffer, useSummaryOpen, useSummaryPlace } =
+  await import('../src/workspace/summaryPane')
 const { deviceStorage } = await import('../src/deviceStorage')
 const { glideColumn } = await import('../src/workspace/paneMotion')
 

@@ -445,7 +445,6 @@ export class AgentService {
       recordSent: (...a) => parts.dispatcher.recordSent(...a),
       nameSent: (...a) => parts.dispatcher.nameSent(...a),
       sentId: (...a) => parts.dispatcher.sentId(...a),
-      waitingNote: (...a) => parts.dispatcher.waitingNote(...a),
       refreshAccountUsage: () => this.refreshAccountUsage,
       apiKeyLogins: () => this.apiKeyLogins?.() ?? new Set<string>(),
       signedOutLogins: () => this.signedOutLogins?.() ?? new Set<string>(),

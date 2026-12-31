@@ -78,7 +78,8 @@ describe('what becomes of a message sent to a thread', () => {
       waiting?.told()
       return waiting?.note ?? null
     }
-    const waits = (...ids: string[]) => (messages = ids.map((id) => ({ id, text: `Secret words ${id}`, mode: 'queue' })))
+    const waits = (...ids: string[]) =>
+      (messages = ids.map((id) => ({ id, text: `Secret words ${id}`, mode: 'queue' })))
 
     it('says nothing to one request alone', () => {
       expect(next()).toBeNull()

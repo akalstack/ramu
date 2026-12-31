@@ -48,11 +48,13 @@ test('Blood is coloured by a fence and a file name, each part as what it is', as
 })
 
 test('every small grammar belongs to a language of the shared list', async () => {
-  const { SMALL_GRAMMARS } = await import('../src/runtime/smallGrammars.ts')
   const { ADDED_LANGUAGES } = await import('@ramu/shared/workspace/codeLanguage')
-  const { highlightLines } = await import('../src/runtime/highlight.ts')
+  const { SMALL_GRAMMARS, highlightLines } = await import('../src/runtime/highlight.ts')
   for (const id of Object.keys(SMALL_GRAMMARS)) {
-    assert.ok(ADDED_LANGUAGES.some((language) => language.id === id), id)
+    assert.ok(
+      ADDED_LANGUAGES.some((language) => language.id === id),
+      id,
+    )
     assert.ok(highlightLines('x', id), id)
   }
 })
