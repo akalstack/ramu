@@ -287,6 +287,11 @@ export function useTurnPaging({
   // The transcript keeps the reader where they were while earlier turns are added above.
   const showEarlierTurns = () => {
     stick.current = false
+    addEarlierTurns(() => notifyError(translate('Earlier turns could not be loaded.')))
+  }
+  /** The same because those there leave the view partly empty: the reader stays at the end and is told of no failure. */
+  const fillTurns = () => addEarlierTurns(() => {})
+  const addEarlierTurns = (failed: () => void) => {
     const shown = pageTurns.length + TURN_PAGE
     if (hiddenTurns) return showTurns(shown)
     if (!earlierLeft || readingEarlier) return
@@ -294,7 +299,7 @@ export function useTurnPaging({
     void readEarlier('page')
       .then(
         () => setPage((current) => (current.sessionId === view.sessionId ? { ...current, shown } : current)),
-        () => notifyError(translate('Earlier turns could not be loaded.')),
+        failed,
       )
       .finally(() => setReadingEarlier(false))
   }
@@ -304,6 +309,7 @@ export function useTurnPaging({
     hiddenTurns,
     pageTurns,
     showEarlierTurns,
+    fillTurns,
     readingEarlier,
     showAllTurns,
     showQuote,

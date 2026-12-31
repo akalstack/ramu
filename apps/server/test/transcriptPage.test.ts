@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AgentService } from '../src/agent'
 import { INSERT_EVENT_SQL, UPDATE_EVENT_SQL } from '../src/agent/eventRevision'
+import { readTranscript } from '../src/agent/transcriptQueries'
 import { openDb, type Db } from '../src/db'
 import { registerAgentHandlers } from '../src/ipc/handlers/agent'
 import type { HandlerContext } from '../src/ipc/types'
@@ -108,6 +109,57 @@ describe('agent.page', () => {
     const page = await readPage(read, undefined)
     expect(page.from).toBeLessThanOrEqual(start)
     expect(texts(page)).toContain('long')
+  })
+
+  /** A turn whose pictures take far more than a page where they are stored, and its answer. */
+  const heavyTurn = (steps: number) => {
+    turn('before', 40)
+    add({ kind: 'user', text: 'draw it' })
+    for (let step = 0; step < steps; step++) {
+      add({ kind: 'tool-use', toolUseId: `p${step}`, name: 'view', summary: 'look', input: {} })
+      add({
+        kind: 'tool-result',
+        toolUseId: `p${step}`,
+        isError: false,
+        content: [{ type: 'image', mimeType: 'image/png', data: 'A'.repeat(330_000) }],
+      })
+    }
+    add({ kind: 'text', text: 'Here is the icon' })
+    add({ kind: 'result', isError: false, text: 'Done' })
+  }
+  const compact = { kind: 'user', text: '/compact', from: { kind: 'ramu', title: 'Compacted', compaction: true } }
+
+  it.each([
+    ['Ramu’s own compaction', compact],
+    ['a short message', { kind: 'user', text: 'thanks' }],
+    ['a message steered into it', { kind: 'user', text: 'smaller', steered: true }],
+  ])('keeps the last answer on the page when a heavy turn is followed by %s', (_name, message) => {
+    heavyTurn(40)
+    add(message)
+    add({ kind: 'compaction', trigger: 'auto' })
+    add({ kind: 'result', isError: false, text: '' })
+    for (const later of [false, true]) {
+      const { events, page } = readTranscript(db, { kind: 'page', sessionId: 's', request: {}, later })
+      expect(texts({ events })).toContain('Here is the icon')
+      expect(events.filter(({ event }) => event.kind === 'tool-result').length).toBeGreaterThanOrEqual(later ? 20 : 1)
+      expect(page!.complete).toBe(false)
+    }
+    const { events } = readTranscript(db, { kind: 'tail', sessionId: 's', later: true })
+    expect(texts({ events })).toContain('Here is the icon')
+  })
+
+  it('counts pictures as the reference a client is given, within what reading them may cost', () => {
+    heavyTurn(10)
+    const page = (later: boolean) => readTranscript(db, { kind: 'page', sessionId: 's', request: {}, later })
+    expect(texts(page(true))).toContain('draw it')
+    expect(texts(page(false))).not.toContain('draw it')
+  })
+
+  it('still begins with a whole turn when that keeps most of the page', async () => {
+    turn('long', 900)
+    const start = turn('next', 100)
+    turn('last', 30)
+    expect((await reader()()).from).toBe(start)
   })
 
   it('starts over when turns were removed and written anew, though the numbers have caught up', async () => {

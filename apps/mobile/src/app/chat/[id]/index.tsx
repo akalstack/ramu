@@ -4,6 +4,7 @@ import { shownChat } from '../../../runtime/chatSettings'
 import { chosenLogin } from '@ramu/shared/chat/threadSettings'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { noteThreadHost } from '@ramu/shared/resources'
+import { leavesViewEmpty } from '@ramu/shared/chat/earlierFill'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import { summaryAliases, turnClockRow, turnTopRow } from '../../../runtime/turnTop'
 import { outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
@@ -1312,6 +1313,21 @@ function ChatView({
       .then(more, () => asked && showToast(tr('Earlier turns could not be loaded.')))
       .finally(() => setReadingEarlier(false))
   }
+  // Rows that do not fill the screen cannot be scrolled up, so the turns before them come by themselves.
+  const fills = useRef({ chat: id, asked: 0 })
+  const fillable = listReady && onScreen && earlierLeft && !readingEarlier
+  useEffect(() => {
+    if (!fillable) return
+    if (fills.current.chat !== id) fills.current = { chat: id, asked: 0 }
+    const frame = requestAnimationFrame(() => {
+      const list = scroll.current?.getState()
+      if (!list || !leavesViewEmpty(list.contentLength, list.scrollLength, fills.current.asked)) return
+      fills.current.asked++
+      showEarlier(false)
+    })
+    return () => cancelAnimationFrame(frame)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs as the list is ready and as its rows change; showEarlier reads the screen as it is then
+  }, [fillable, id, pageRows.length])
   // A quote in the composer leads back to the message it came from: that row scrolls to the top and the quoted words
   // light up in it, as a find's match does.
   const [found, setFound] = useState<{

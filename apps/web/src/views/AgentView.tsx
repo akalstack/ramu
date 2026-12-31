@@ -668,28 +668,37 @@ export const AgentView = memo(function AgentView({
   // Hidden, loading or behind its host: what gets drawn now was written while the reader was away.
   const settling = useSettling(!visible || !pageShown || hydrating || catchingUp || hostConnecting || hostOffline)
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, settling)
-  const { hiddenTurns, pageTurns, showEarlierTurns, readingEarlier, showAllTurns, showQuote, jumpNeedle, jumping } =
-    useTurnPaging({
-      view,
-      visible,
-      taskId: session?.taskId,
-      events,
-      eventSequences,
-      onOpenQuestion: (requestId) => {
-        setQuestionDockOpen(true)
-        openQuestion(requestId)
-      },
-      blocks,
-      turns,
-      scroller,
-      stick,
-      reach,
-      readHistory,
-      earlierLeft: earlierLeft && !hostOffline,
-      readEarlier,
-      openQuotedWork,
-      hostName,
-    })
+  const {
+    hiddenTurns,
+    pageTurns,
+    showEarlierTurns,
+    fillTurns,
+    readingEarlier,
+    showAllTurns,
+    showQuote,
+    jumpNeedle,
+    jumping,
+  } = useTurnPaging({
+    view,
+    visible,
+    taskId: session?.taskId,
+    events,
+    eventSequences,
+    onOpenQuestion: (requestId) => {
+      setQuestionDockOpen(true)
+      openQuestion(requestId)
+    },
+    blocks,
+    turns,
+    scroller,
+    stick,
+    reach,
+    readHistory,
+    earlierLeft: earlierLeft && !hostOffline,
+    readEarlier,
+    openQuotedWork,
+    hostName,
+  })
   const moreTurns = hiddenTurns > 0 || (earlierLeft && !hostOffline)
   // Next goes to a waiting thread's card here rather than away to the thread, and opens its form.
   useCardsOnPage(host.id, visible, (taskId, missing) => {
@@ -2070,6 +2079,8 @@ export const AgentView = memo(function AgentView({
                                       jumpSlot={scrollButtonSlot}
                                       conversation={chatKey}
                                       onEarlier={moreTurns ? showEarlierTurns : undefined}
+                                      onFill={moreTurns ? fillTurns : undefined}
+                                      filling={readingEarlier}
                                     />
                                   </ShownRows.Provider>
                                 </TranscriptShown.Provider>
