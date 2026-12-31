@@ -1,3 +1,4 @@
+import { INTRODUCED } from '@ramu/shared/chat/visibleReply'
 import { randomUUID } from 'node:crypto'
 import { clipText } from '@ramu/shared/text'
 import type { ChannelAccount, ChannelGroup, ChannelLearned } from '@ramu/shared/types'
@@ -298,8 +299,6 @@ export function introductionAsk(group: boolean): string {
     .filter(Boolean)
     .join(' ')
 }
-
-const INTRODUCED = /^[ \t]*INTRODUCED[ \t]+(\d{1,3})[ \t]*:[ \t]*(\{.*\})[ \t]*$/gim
 
 /** The introductions a reply ends with, by speaker number, and the reply without them. */
 export function readIntroductions(reply: string): { reply: string; found: { speaker: number; said: Introduction }[] } {

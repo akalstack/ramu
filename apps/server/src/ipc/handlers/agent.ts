@@ -84,6 +84,18 @@ const startedBy = z
         sender: z.string().max(300),
         conversation: z.string().max(300).optional(),
         detail: z.string().max(20_000),
+        quote: z
+          .object({
+            sender: z.string().max(300),
+            ramu: z.literal(true).optional(),
+            text: z.string().max(2000),
+            files: z
+              .array(z.enum(['image', 'file', 'audio', 'voice', 'video', 'sticker']))
+              .max(100)
+              .optional(),
+          })
+          .strict()
+          .optional(),
         personId: z.string().max(100).optional(),
         owner: z.literal(true).optional(),
       })

@@ -413,6 +413,9 @@ export interface ReportRequest {
   text: string
 }
 
+/** The kinds of files a message in a chat app can carry. */
+export type ChatAppFile = 'image' | 'file' | 'audio' | 'voice' | 'video' | 'sticker'
+
 /**
  * Who sent a message the person did not write. The agent reads the message as usual; the transcript shows it as a note
  * from that thread rather than as the person's own words. `taskId` is the other host's when `host` names one.
@@ -452,8 +455,19 @@ export type MessageOrigin =
       sender: string
       /** The group it was written in, absent for a direct message. */
       conversation?: string
-      /** What the sender wrote, without the framing the agent reads. */
+      /**
+       * What the sender wrote, without the framing the agent reads, and a line for what came with it that is no
+       * attachment here: a shared location, or a file that could not be read.
+       */
       detail: string
+      /** The message it answers in the app, shortened. Untrusted text, shown as plain words; absent from older hosts. */
+      quote?: {
+        sender: string
+        /** Ramu wrote it. */
+        ramu?: true
+        text: string
+        files?: ChatAppFile[]
+      }
       /** The sender's entry in the host's People, which their name on the card opens. */
       personId?: string
       /** The host's owner wrote it in a conversation of their own: their own words, shown as their message. */

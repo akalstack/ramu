@@ -16,6 +16,7 @@ import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { Composer } from '../composer/Composer'
+import { withChatAppQuote } from '@ramu/shared/chat/chatAppQuote'
 import { Attachments } from '../composer/Attachments'
 import { parkedDraftKey } from '../composer/parkedDraft'
 import { uploadsSettled } from '../composer/uploads'
@@ -286,7 +287,7 @@ function ParkedMessage({
       <UserMessage
         event={{
           kind: 'user',
-          text: via && sender.kind === 'person' && sender.text ? sender.text : text,
+          text: via && sender.kind === 'person' ? withChatAppQuote(from, sender.text ?? text, t) : text,
           at,
           attachments,
         }}

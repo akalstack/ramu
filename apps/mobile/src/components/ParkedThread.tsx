@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
+import { withChatAppQuote } from '@ramu/shared/chat/chatAppQuote'
 import { holdStatus, holdWaitText, limitedStartNote, roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { limitMoves } from '@ramu/shared/chat/startLimit'
 import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
@@ -16,7 +17,7 @@ import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
 import { ChooseAnother, LimitMoves, SetUpFallback } from './LimitMoves'
 import { useNearLimit } from './PlanUsage'
-import { AttachmentTile, IncomingRow, UserBubble } from './Transcript'
+import { AttachmentTile, IncomingRow, UserBubble, WithFiles } from './Transcript'
 import { messageSender } from '@ramu/shared/chat/messageSender'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, IconButton, T, TextField } from './ui'
@@ -142,7 +143,10 @@ export function ParkedConversation({
   const stopped = parked.waiting.kind === 'stopped'
   const failure = parked.waiting.kind === 'stopped' ? parked.waiting.reason : undefined
   const unfinished = parked.waiting.kind === 'stopped' ? parked.waiting.after : undefined
-  const firstText = sender.kind === 'person' && sender.text ? sender.text : parked.prompt
+  const firstText =
+    sender.kind === 'person' && sender.via
+      ? withChatAppQuote(parked.from, sender.text ?? parked.prompt, say)
+      : parked.prompt
   const own = sender.kind === 'person'
   const status = (
     <MessageStatus
@@ -287,21 +291,6 @@ function WaitingBubble({
     <View style={{ gap: space.xs }}>
       <View style={{ alignItems: 'flex-end' }}>
         <UserBubble text={text} attachments={files} chat={chat} />
-      </View>
-      {status}
-    </View>
-  )
-}
-
-/** An incoming message's row has no place for files of its own, so they sit with its status. */
-function WithFiles({ files, computerId, status }: { files?: Attachment[]; computerId: string; status: ReactNode }) {
-  if (!files?.length) return status
-  return (
-    <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {files.map((file) => (
-          <AttachmentTile key={file.id} file={file} computerId={computerId} />
-        ))}
       </View>
       {status}
     </View>

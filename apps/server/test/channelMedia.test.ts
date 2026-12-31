@@ -132,6 +132,38 @@ describe('Telegram media', () => {
     expect(message!.replyTo!.text).toBe('[image]')
   })
 
+  it('brings the picture of Ramu’s own message, and the part of a message that was picked', async () => {
+    const { events, done } = run([
+      update(1, {
+        text: 'crop this one',
+        reply_to_message: {
+          message_id: 0,
+          from: ME,
+          chat,
+          date: 1,
+          caption: 'The chart',
+          photo: [{ file_id: 'mine' }],
+        },
+      }),
+      update(2, {
+        text: 'why?',
+        reply_to_message: { message_id: 0, from: ME, chat, date: 1, text: 'Two tests are slow. One is flaky.' },
+        quote: { text: 'One is flaky.', position: 20, is_manual: true },
+      }),
+      update(3, {
+        text: 'and?',
+        reply_to_message: { message_id: 0, from: ME, chat, date: 1, text: 'Two tests are slow.' },
+        quote: { text: 'Two tests', position: 0 },
+      }),
+    ])
+    await done
+    const [picture, picked, whole] = messages(events)
+    expect(picture!.media).toMatchObject([{ kind: 'image', quoted: true }])
+    expect(picture!.replyTo).toMatchObject({ fromBot: true, text: 'The chart' })
+    expect(picked!.replyTo).toMatchObject({ text: 'Two tests are slow. One is flaky.', part: 'One is flaky.' })
+    expect(whole!.replyTo).not.toHaveProperty('part')
+  })
+
   it('explains a file past the 20 MB bots may fetch, without the token', async () => {
     const { events, done } = run([update(1, { document: { file_id: 'huge', file_name: 'movie.mp4' } })])
     await done
@@ -253,6 +285,29 @@ describe('Discord media', () => {
     expect(sticker!.notes).toEqual(['Sticker: Wave'])
     expect(forwarded!.notes).toEqual(['Forwarded message: the original words'])
     expect(forwarded!.media).toMatchObject([{ kind: 'file', name: 'plan.pdf' }])
+    stop.abort()
+  })
+
+  it('brings the picture of Ramu’s own message that a reply answers', async () => {
+    const { gateway, events, stop } = await listening()
+    const url = 'https://cdn.discordapp.com/attachments/1/2/chart.png'
+    gateway.frame(
+      create({
+        content: 'crop this one',
+        referenced_message: {
+          id: '0',
+          channel_id: '300',
+          author: ME,
+          content: '',
+          timestamp: '2026-12-17T00:00:00Z',
+          attachments: [{ id: 'a', filename: 'chart.png', content_type: 'image/png', url }],
+        },
+      }),
+    )
+    await tick(5)
+    const [message] = messages(events)
+    expect(message!.media).toMatchObject([{ kind: 'image', name: 'chart.png', quoted: true }])
+    expect(message!.replyTo).toMatchObject({ fromBot: true, text: '[image]' })
     stop.abort()
   })
 
@@ -561,6 +616,30 @@ describe('WhatsApp media', () => {
     expect(message!.media).toMatchObject([{ kind: 'image', quoted: true, name: 'image.png' }])
     expect(message!.replyTo!.text).toBe('[image]')
     expect(await bytes(message!)).toBe('file of OLD')
+    stop.abort()
+  })
+
+  it('says a location, contact or poll is in the message a reply quotes', async () => {
+    const { link, events, stop } = await listening()
+    const quoting = (id: string, quotedMessage: WhatsAppMessage['message']) =>
+      incoming(id, {
+        extendedTextMessage: {
+          text: 'this one?',
+          contextInfo: { stanzaId: `${id}-old`, participant: '6281300000000@s.whatsapp.net', quotedMessage },
+        },
+      })
+    link.receive(
+      quoting('M1', { locationMessage: { degreesLatitude: 1.5, degreesLongitude: 2.5, name: 'Cafe' } }),
+      quoting('M2', { contactMessage: { displayName: 'Budi' } }),
+      quoting('M3', {
+        pollCreationMessage: { name: 'Lunch?', options: [{ optionName: 'Yes' }, { optionName: 'No' }] },
+      }),
+    )
+    await tick(30)
+    const said = ['Shared location: 1.5, 2.5 (Cafe)', 'Shared contact: Budi', 'Poll: Lunch? (Yes / No)']
+    const found = messages(events)
+    expect(found.map((message) => message.replyTo!.text)).toEqual(said)
+    expect(found.map((message) => message.notes)).toEqual(said.map((line) => [`In the message it replies to: ${line}`]))
     stop.abort()
   })
 })

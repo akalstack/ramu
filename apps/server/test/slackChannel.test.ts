@@ -335,4 +335,20 @@ describe('Slack channel', () => {
     await transport.edit('D9', '1.1', '## Done\n\n**yes** <!here>')
     expect(calls[1]!.params.text).toBe('*Done*\n\n*yes* &lt;!here&gt;')
   })
+
+  it('reads one message with the files it holds', async () => {
+    const files = [{ id: 'F1', name: 'log.png', mimetype: 'image/png', size: 9 }]
+    const { request, calls } = fakeApi({
+      ...ANSWERS,
+      'conversations.history': { ok: true, messages: [{ ts: '5.1', user: 'U1', text: 'red &amp; broken', files }] },
+    })
+    const transport = new SlackTransport('xoxb-1', 'xapp-1', request)
+    expect(await transport.readMessage('C1', '5.1')).toMatchObject({
+      sender: 'Budi',
+      text: 'red & broken',
+      media: [{ kind: 'image', name: 'log.png' }],
+    })
+    expect(calls[0]!.params).toMatchObject({ channel: 'C1', latest: '5.1' })
+    expect(await transport.readMessage('C1', '9.9')).toBeNull()
+  })
 })

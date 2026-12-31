@@ -2,7 +2,7 @@ import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 // Project / task / binding model. Every surface (editor, diff, terminal, agent)
 // takes its working directory from a RepositoryBinding, never from the repo root.
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { hostDisks } from '../background/disks'
 import { StaleRead } from '../background/staleRead'
@@ -1200,7 +1200,7 @@ export class Workspace {
          ORDER BY e.seq DESC LIMIT 1`,
       )
       .get(taskId) as { text: string | null } | undefined
-    return row?.text == null ? null : stripMemoryMarks(row.text)
+    return row?.text == null ? null : visibleReply(row.text)
   }
 
   /** When each thread's last result came, from its main sessions' result events. */

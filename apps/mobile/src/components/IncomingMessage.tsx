@@ -3,15 +3,16 @@ import { Pressable, useWindowDimensions, View } from 'react-native'
 import { withoutSenderOpening } from '@ramu/shared/chat/eventMarks'
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
 import { useSay } from '../i18n'
+import { quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
 import { phoneProse } from '../runtime/prose'
 import { foldsText } from '../runtime/textClamp'
 import { markSource } from '../runtime/textMark'
 import { font, radius, slopFor, space, TEXT_SCALE, useTheme } from '../theme'
-import { Markdown } from './Markdown'
+import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
 import { useRememberedOpen } from './openRows'
 import { ShowMore } from './ShowMore'
 import { clearOf, gradientStyle } from './OverflowRow'
-import { TextMarkContext } from './NativeMarkdown'
+import { TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { RowTime } from './TranscriptRow'
 import { T, tap } from './ui'
 import { useRowResize } from './useRowResize'
@@ -33,6 +34,8 @@ export function IncomingMessage({
   follows = false,
   at,
   text,
+  quote,
+  onOpenQuote,
   read,
   status,
   onOpen,
@@ -50,6 +53,10 @@ export function IncomingMessage({
   follows?: boolean
   at?: number
   text: string
+  /** The message it answers, drawn as a chip before its words. */
+  quote?: string | null
+  /** Opens that message in full. */
+  onOpenQuote?: () => void
   /** What the agent read, where `text` only says to the person what it was about. */
   read?: string
   /** Where the message stands while it waits, with its actions. */
@@ -62,7 +69,11 @@ export function IncomingMessage({
   const { c, textSize } = useTheme()
   const { fontScale } = useWindowDimensions()
   const marks = useContext(TextMarkContext)
-  const words = withoutSenderOpening(text, name)
+  const said = withoutSenderOpening(text, name)
+  // The words after it sit beside it, as in the person's own bubble.
+  const words = quote && nativeMarkdown ? `${quoteLink(quote, 0)} ${said}` : said
+  const actions = useContext(ReferenceContext)
+  const quoteActions = useMemo(() => ({ ...actions, openQuote: () => onOpenQuote?.() }), [actions, onOpenQuote])
   const [asked, setAsked] = useRememberedOpen(at === undefined ? undefined : `message:${label}:${at}`)
   // Words a find or a quote led to show at once, or they would be highlighted out of sight.
   const reveal = useMemo(() => Boolean(marks?.length && markSource(words, marks) !== null), [marks, words])
@@ -123,14 +134,26 @@ export function IncomingMessage({
           </View>
         )}
         <View
-          accessible={follows}
-          accessibilityLabel={follows ? `${label}: ${words}` : undefined}
+          accessible={follows && !quote}
+          accessibilityLabel={follows ? `${label}: ${said}` : undefined}
           // Both clip; with `hidden` iOS would also hold the words' own measured height to the limit, so a long message
           // never looked long.
           style={folded ? { maxHeight: LINES * line, overflow: 'scroll' } : undefined}
         >
           <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
-            <Markdown text={shown} />
+            {quote ? (
+              <ReferenceContext.Provider value={quoteActions}>
+                {nativeMarkdown ? null : (
+                  <ReferenceBadge
+                    chip={{ kind: 'quote', label: shortQuote(quote), title: `${say('Quote')}: ${quote}` }}
+                    onPress={() => onOpenQuote?.()}
+                  />
+                )}
+                <Markdown text={shown} />
+              </ReferenceContext.Provider>
+            ) : (
+              <Markdown text={shown} />
+            )}
           </View>
           {folded ? (
             <View
