@@ -48,3 +48,18 @@ it('gives what a card asks its whole width, and leads its second line with the s
   expect(room(quiet)).toContain('pl-8')
   expect(quiet.indexOf('Needs you')).toBeLessThan(quiet.indexOf('data-row-meta'))
 })
+
+it('cuts what a card asks at two whole lines, with the room under it outside the cut', () => {
+  const html = renderToStaticMarkup(
+    createElement(TranscriptRow, {
+      label: 'Tidy up',
+      title: 'Tidy up',
+      asks: true,
+      line: { text: 'Which branch?', tone: 'warn' },
+    }),
+  )
+  const [, line, cut] = html.match(/<p class="([^"]*)"[^>]*><span class="([^"]*)" data-row-line="">/)!
+  expect(cut!.split(' ')).toContain('line-clamp-2')
+  expect(cut!.split(' ').filter((name) => /^p[xytrbl]?-/.test(name))).toEqual([])
+  expect(line).not.toContain('line-clamp')
+})

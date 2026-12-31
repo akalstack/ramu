@@ -3,7 +3,7 @@ import { repliedText } from '../pullRequestAnswers'
 import { PULL_REQUEST_STAGE_LABEL } from '../pullRequests'
 import type { TranslationValues } from '../i18n'
 import type { StatusKind } from '../tokens'
-import { asksPerson, lifecycleChip, type LifecycleWait, type ThreadLifecycle } from './threadLifecycle'
+import { asksPerson, lifecycleChip, threadUiState, type LifecycleWait, type ThreadLifecycle } from './threadLifecycle'
 
 type Report = ThreadReportOrigin
 type Say = (text: string, values?: TranslationValues) => string
@@ -173,6 +173,10 @@ export interface ReportLive {
   lifecycle: ThreadLifecycle
 }
 
+/** Archived, or stopped by the person, so nothing says that it went on. */
+export const endedEarly = (lifecycle: ThreadLifecycle): boolean =>
+  lifecycle.state === 'archived' || lifecycle.outcome === 'stopped'
+
 /** The card's state: the thread's live state where it is known, else how its report said it ended. */
 export function reportState(report: Report, live?: ReportLive | null): ReportState {
   const lifecycle = live?.lifecycle
@@ -181,8 +185,13 @@ export function reportState(report: Report, live?: ReportLive | null): ReportSta
     if (lifecycle.state === 'running' && !lifecycle.outcome) return 'working'
     if (lifecycle.state === 'waiting' || lifecycle.state === 'queued') return 'waiting'
   }
+  // A question it asked or a failure it reported is over once the thread itself went on and ended.
+  if (lifecycle && (report.outcome === 'failed' || report.outcome === 'needs-input')) {
+    const now = threadUiState(lifecycle)
+    if (now === 'failed' || (now === 'done' && !endedEarly(lifecycle))) return now
+  }
   if (report.outcome === 'failed') return 'failed'
-  if (report.outcome === 'needs-input') return 'needs-you'
+  if (report.outcome === 'needs-input') return lifecycle ? 'waiting' : 'needs-you'
   if (report.outcome === 'completed' && !report.midWork) return 'done'
   return 'waiting'
 }

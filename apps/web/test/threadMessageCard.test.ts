@@ -141,6 +141,8 @@ it('shows no check history, open or folded, even for a report that carries one',
 })
 
 it('says every state with the sidebar’s glyph and one state word in the same place', () => {
+  // With no live thread to read, the report speaks for it.
+  ui.tasks = []
   const states = [
     render({ ...finished, outcome: 'needs-input', detail: 'Which endpoint?' }),
     render({ ...finished, outcome: 'failed' }),
@@ -230,6 +232,14 @@ it('shows what it asks under the title with Answer, and its pictures only once o
   expect(html).toContain('data-ongoing')
   expect(html).not.toContain('<img')
   expect(opened(asks)).toContain('<img')
+})
+
+it('asks nothing once the thread went on, though its report still says it needs the person', () => {
+  const html = render({ ...finished, outcome: 'needs-input', detail: 'Which endpoint?' })
+  expect(html).toMatch(/data-row-state="">Finished</)
+  expect(html).not.toContain('Needs you')
+  expect(html).not.toContain('data-row-ask')
+  expect(html).not.toContain('data-asks')
 })
 
 it('shows a batch as one row per thread under one line, and only the reports still to draw here', () => {

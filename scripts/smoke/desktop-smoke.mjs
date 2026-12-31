@@ -57,6 +57,46 @@ function tableLayout({ width, rows }) {
 }
 
 /**
+ * What stands under the reply of the thread's last turn, as it is laid out: the row that belongs to it, then the reply's
+ * buttons. A card and a second line are drawn beside the real line from a copy of it, for the steps between them.
+ */
+function replyFoot() {
+  const turn = [...document.querySelectorAll('.main-chat .turn')].at(-1)
+  const foot = turn.querySelector('.turn-foot')
+  const line = foot.querySelector('[data-transcript-card]')
+  const buttons = foot.querySelector('.message-actions')
+  const words = turn.querySelector('.msg.assistant p')
+  const box = (element) => element.getBoundingClientRect()
+  const icons = (element) => [...element.querySelectorAll('svg')].map(box)
+  const middle = (element) => {
+    const [icon] = icons(element)
+    return icon.top + icon.height / 2
+  }
+  const left = box(words).left
+  const copy = line.cloneNode(true)
+  line.after(copy)
+  const read = () => ({
+    order: [words, line, copy, buttons].map((element) => box(element).top),
+    steps: [middle(copy) - middle(line), middle(buttons) - middle(copy)],
+    marks: [line, copy, buttons].map((element) => icons(element)[0].left - left),
+    words: [box(line.querySelector('[data-row-title]')).left - left, icons(buttons)[1].left - left],
+    caret: icons(line).at(-1).left - box(line.querySelector('[data-row-title]')).right,
+    under: box(turn.closest('[data-transcript-row]')).bottom - box(buttons).bottom,
+  })
+  const lines = read()
+  copy.dataset.card = ''
+  copy.style.border = '1px solid'
+  const space = [box(copy).top - box(line).bottom, box(buttons).top - box(copy).bottom]
+  const title = line.querySelector('[data-row-title]')
+  const said = title.textContent
+  title.textContent = 'A title far too long for its row '.repeat(20)
+  const cut = { ends: getComputedStyle(title).textOverflow, cut: title.scrollWidth > title.clientWidth }
+  title.textContent = said
+  copy.remove()
+  return { ...lines, space, cut }
+}
+
+/**
  * How the copy button of an opened call's command or output (`ToolPart`) sits over its text once `text` stands there
  * scrolled to its end, by the built styles in the running window.
  */
@@ -470,6 +510,37 @@ test('desktop shell starts without fatal errors', async () => {
     await page.waitForTimeout(500)
     const latest = page.locator('.main-chat button[aria-label="Scroll to latest"]:not([inert]):visible')
     if (await latest.count()) await latest.click()
+    // What belongs to a reply comes before its buttons, one step apart and on the reply's own edge, in a wide
+    // window and the narrowest one. Only the layout shows it, which no unit test draws.
+    await page.locator('[data-composer-input]:visible').first().fill('[remember]')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.main-chat .turn-foot [data-turn-memory] ~ .message-actions', { timeout: 15_000 })
+    const windowSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize())
+    const wide = await page.evaluate(() => innerWidth)
+    // Linux gives the page its new size only a while after the window took it.
+    const resize = async (size, inner) => {
+      await app.evaluate(({ BrowserWindow }, to) => BrowserWindow.getAllWindows()[0].setSize(...to), size)
+      await page.waitForFunction((width) => Math.abs(innerWidth - width) <= 1, inner)
+      await page.waitForTimeout(400)
+    }
+    for (const size of [windowSize, [900, windowSize[1]]]) {
+      await resize(size, wide - windowSize[0] + size[0])
+      const foot = await page.evaluate(replyFoot)
+      const at = `${size[0]} px: ${JSON.stringify(foot)}`
+      assert.deepEqual(
+        foot.order,
+        foot.order.toSorted((a, b) => a - b),
+        at,
+      )
+      assert.ok(Math.abs(foot.steps[0] - foot.steps[1]) <= 1, at)
+      assert.ok(Math.max(...foot.marks) - Math.min(...foot.marks) <= 1 && Math.abs(foot.marks[0]) <= 2, at)
+      assert.ok(Math.abs(foot.words[0] - foot.words[1]) <= 2, at)
+      assert.ok(foot.caret >= 0 && foot.caret <= 10, at)
+      assert.ok(foot.under <= 8, at)
+      assert.ok(Math.abs(foot.space[0] - foot.space[1]) <= 2, at)
+      assert.deepEqual(foot.cut, { ends: 'ellipsis', cut: true }, at)
+    }
+    await resize(windowSize, wide)
     // With the panel closed the summary stands beside the conversation, under buttons that keep their places. Its width
     // comes from the layout alone, which no unit test draws.
     const summaryButton = page.locator('[data-summary-button]:visible')

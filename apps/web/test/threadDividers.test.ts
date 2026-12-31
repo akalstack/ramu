@@ -40,6 +40,7 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
     createElement('details', {}, label, typeof children === 'function' ? children() : children),
   TurnRunning: () => null,
 }))
+vi.mock('../src/views/agent/components/ReplyActions', () => ({ ReplyActions: () => null }))
 vi.mock('../src/views/agent/components/EventRow', () => ({
   EventRow: ({ event }: { event: AgentEvent }) => createElement('p', {}, 'text' in event ? event.text : event.kind),
 }))
@@ -138,7 +139,7 @@ function draw(events: AgentEvent[], toolCalls: ToolCallDisplay = 'shown') {
     live: true,
     working: false,
     toolCalls,
-    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
+    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map(), older: new Map() },
     eventSequences: new Map(),
   } as unknown as TranscriptContext
   act(() =>

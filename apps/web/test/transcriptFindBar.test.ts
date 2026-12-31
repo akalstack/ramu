@@ -61,7 +61,7 @@ function Conversation({ texts, drawn }: { texts: string[]; drawn: number[] }) {
     return {
       blocks,
       sequences: order,
-      reports: { rows: new Map(), left: new Map(), asked: new Set<ChatBlock>(), later: new Map() },
+      reports: { rows: new Map(), left: new Map(), asked: new Set<ChatBlock>(), later: new Map(), older: new Map() },
       answers: () => undefined,
       callLine: () => '',
       groupLine: () => '',

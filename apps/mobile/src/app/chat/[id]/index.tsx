@@ -1505,7 +1505,8 @@ function ChatView({
       if (date) map.set(row.id, { date })
       if (at) previous = at
     }
-    for (const id of replyFooters(pageRows, rowsRunning)) map.set(id, { ...map.get(id), footer: true })
+    for (const [id, footer] of replyFooters(pageRows, chat?.items ?? [], rowsRunning))
+      map.set(id, { ...map.get(id), footer })
     for (const id of followingRows(pageRows, chat?.items ?? [])) map.set(id, { ...map.get(id), follows: true })
     return map
   }, [pageRows, shown.language, rowsRunning, chat?.items])
@@ -1528,7 +1529,7 @@ function ChatView({
         rowsRunning ? rows.at(-1)?.id : '',
         found ? `${found.id}:${found.at}:${findTarget?.tick ?? ''}` : '',
         [...itemMeta]
-          .map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}${meta.follows ? 1 : 0}`)
+          .map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer?.id ?? ''}${meta.follows ? 1 : 0}`)
           .join(','),
         sendAllOn ?? '',
         // Try again belongs to the newest error alone, so an older one is drawn again without it.

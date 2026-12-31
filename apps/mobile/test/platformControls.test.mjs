@@ -7694,9 +7694,10 @@ test('mobile footer tells when a message was sent on the open side of its button
   // The person's own row is held to the right and a reply's to the left, so a longer time never moves Copy or More.
   assert.equal(parts(user.props)[0].type?.name, 'MessageTime')
   const reply = parts({ at: 1, text: 'Done', copyLabel: 'Copy reply' })
-  assert.equal(reply.at(-1).type?.name, 'MessageTime')
-  assert.ok(!parts({ text: 'Done', copyLabel: 'Copy reply' }).some((part) => part.type?.name === 'MessageTime'))
-  const time = reply.at(-1)
+  // A reply's time stands in a box of its own, one step after the buttons.
+  assert.equal(find(reply.at(-1), 'View').props.children.type?.name, 'MessageTime')
+  assert.ok(!parts({ text: 'Done', copyLabel: 'Copy reply' }).some((part) => part.type === 'View'))
+  const time = reply.at(-1).props.children
   let shown = view.invoke(time)
   assert.equal(shown.props.children.props.children, '5m ago')
   // A screen reader always reads the whole date, and the changing words are never announced.
@@ -11249,7 +11250,13 @@ test("a started thread's question is answered on its card, with one open form, a
     '../runtime/questionForm': cardForm,
     '../runtime/startedThreads': appModule('runtime/startedThreads'),
     '../runtime/reportPlaces': {
-      reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set(), later: new Map() }),
+      reportPlacesOf: () => ({
+        rows: new Map(),
+        left: new Map(),
+        asked: new Set(),
+        later: new Map(),
+        older: new Map(),
+      }),
     },
     'expo-router': { useRouter: () => ({ push: (route) => pushed.push(route.params) }) },
     '../i18n': { useSay: () => (text) => text },
@@ -11351,7 +11358,13 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       react: hooks.react,
       '../runtime/startedThreads': startedThreads,
       '../runtime/reportPlaces': {
-        reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set(), later: new Map() }),
+        reportPlacesOf: () => ({
+          rows: new Map(),
+          left: new Map(),
+          asked: new Set(),
+          later: new Map(),
+          older: new Map(),
+        }),
       },
       'react-native': {
         View: 'View',
@@ -18023,7 +18036,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
     ],
   )
   const answer = list.data.find((row) => row.kind === 'text')
-  assert.equal(list.renderItem({ item: answer }).props.meta.footer, true)
+  assert.equal(list.renderItem({ item: answer }).props.meta.footer, answer)
   assert.ok(!texts(tree).some((text) => typeof text === 'string' && /tokens|tools/.test(text)))
   hooks.dispose()
 })

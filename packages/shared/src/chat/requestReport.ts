@@ -1,6 +1,10 @@
 import type { ThreadReportOrigin } from '../types'
 import { asksPerson, threadUiState, type ThreadLifecycle } from './threadLifecycle'
 
+/** How a report's thread stands now, where this host knows it. */
+type LiveOf = (report: ThreadReportOrigin) => ThreadLifecycle | undefined
+const unknown: LiveOf = () => undefined
+
 /**
  * The parts of one request's combined report, in the order the person reads them: what needs them (a question, an
  * approval, a failure or a stop mid-work), what was delivered (pushed, merged or in a pull request),
@@ -59,15 +63,26 @@ function countLine(done: number, total: number, needsYou: number): { text: strin
 }
 
 /** The combined report's headline, as a phrase to translate with its values. */
-export function requestHeadline(reports: readonly ThreadReportOrigin[]): {
+export function requestHeadline(
+  reports: readonly ThreadReportOrigin[],
+  liveOf: LiveOf = unknown,
+): {
   text: string
   values: Record<string, number>
 } {
-  const waiting = reports.filter((report) => requestSection(report) === 'needs-you').length
+  // One that went on since it reported counts as it stands now, so an answered question asks for nobody.
+  const groups = reports.map((report): RequestCount => {
+    if (requestSection(report) !== 'needs-you') return 'done'
+    const live = liveOf(report)
+    return live ? requestCount(live) : 'needs-you'
+  })
   const count = reports.length
-  return waiting
-    ? countLine(count - waiting, count, waiting)
-    : { text: 'All {0} threads finished', values: { '0': count } }
+  const done = groups.filter((group) => group === 'done').length
+  const waiting = groups.filter((group) => group === 'needs-you').length
+  if (waiting) return countLine(done, count, waiting)
+  return done === count
+    ? { text: 'All {0} threads finished', values: { '0': count } }
+    : { text: '{0} of {1} done', values: { '0': done, '1': count } }
 }
 
 /** One settled thread in the report the agent reads: its line. */

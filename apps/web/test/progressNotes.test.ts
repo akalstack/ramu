@@ -46,6 +46,9 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
 vi.mock('../src/views/agent/components/EarlierSteps', () => ({
   EarlierSteps: ({ steps }: { steps: number }) => row(`[${steps} earlier steps]`),
 }))
+vi.mock('../src/views/agent/components/ReplyActions', () => ({
+  ReplyActions: ({ event }: { event: { text: string } }) => createElement('footer', { 'data-actions': event.text }),
+}))
 vi.mock('../src/views/agent/components/EventRow', () => ({
   EventRow: ({ event, assistantActions }: { event: AgentEvent; assistantActions?: boolean }) =>
     event.kind === 'text' || event.kind === 'user'
@@ -108,7 +111,7 @@ function draw(
     restored: state === 'restored',
     helpersWorking: false,
     latestAssistant: model.latestAssistant,
-    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
+    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map(), older: new Map() },
     hasSourceSeq: false,
     eventSequences: sequencesOf(events),
     onBackground: undefined,
@@ -206,7 +209,7 @@ it('gives only an answer its action buttons, never the note a turn stopped on', 
   draw(events('stopped turn folds'), 'stopped')
   expect(box.querySelector('[data-actions]')).toBeNull()
   draw(events('finished turn'), 'idle')
-  expect(box.querySelector<HTMLElement>('[data-actions]')?.dataset.row).toBe('Done.')
+  expect(box.querySelector<HTMLElement>('[data-actions]')?.dataset.actions).toBe('Done.')
 })
 
 it('stands still while the turn waits, and leaves the wait out of the finished time', () => {

@@ -11,12 +11,9 @@ import remarkGfm from 'remark-gfm'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import type { AgentEvent } from '@ramu/shared/types'
 import { inlineCodeFileLink } from '@ramu/shared/workspace/fileLinks'
-import { MessageTime } from './MessageTime'
-import { CopyButton } from './CopyButton'
-import { MessageMore } from './MessageMore'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Message, MessageContent } from '@/components/ui/message'
-import { MessageActions } from './MessageActions'
+import { ReplyActions } from './ReplyActions'
 import { MSG_CLASS } from '../styles'
 
 const JUST_ARRIVED_MS = 5000
@@ -98,14 +95,7 @@ export const AssistantText = memo(function AssistantText({
             </MarkdownText>
           </BubbleContent>
         </Bubble>
-        {actions && !generating && (
-          <MessageActions latest={latest}>
-            {/* The time comes last, so its changing width never moves the buttons. */}
-            <CopyButton text={text} markdown />
-            <MessageMore text={text} chat={inChat} seq={forkSeq} />
-            <MessageTime at={e.at} />
-          </MessageActions>
-        )}
+        {actions && !generating && <ReplyActions event={e} latest={latest} forkSeq={forkSeq} inChat={inChat} />}
       </MessageContent>
     </Message>
   )

@@ -969,6 +969,39 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
         yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
         continue
       }
+      if (text.includes('[remember]')) {
+        // Saves a note, so its reply has a line of what belongs to it.
+        const id = `remember-${Date.now()}`
+        yield msg({
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: {
+            content: [
+              {
+                type: 'tool_use',
+                id,
+                name: 'mcp__ramu__memory_save',
+                input: { title: REMEMBERED.memory.title, content: 'x' },
+              },
+            ],
+          },
+        })
+        yield msg({
+          type: 'user',
+          parent_tool_use_id: null,
+          message: {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: id, content: JSON.stringify(REMEMBERED) }],
+          },
+        })
+        yield msg({
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: { content: [{ type: 'text', text: 'Noted.' }] },
+        })
+        yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+        continue
+      }
       if (text.includes('[ramu tools]')) {
         yield* ramuToolsTurn()
         continue
@@ -1188,6 +1221,9 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
   }) as unknown as Query
 }
 
+/** What saving a note answers, for a `[remember]` prompt. */
+const REMEMBERED = { action: 'added', memory: { id: 'note-pnpm', title: 'Use pnpm in every project' } }
+
 /** Test-only Codex adapter; no account or model usage. */
 export const fakeCodex: import('../agent/agentRunner').AgentRunnerFactory = (scope, settings, emit) => {
   let connection: McpConnection | undefined
@@ -1201,6 +1237,15 @@ export const fakeCodex: import('../agent/agentRunner').AgentRunnerFactory = (sco
     emit({ kind: 'state', state: 'running' })
     if (prompt.includes('[limit codex]')) {
       emit({ kind: 'result', isError: true, text: 'usageLimitExceeded', costUsd: null }, true)
+      return
+    }
+    if (prompt.includes('[remember]')) {
+      const toolUseId = `remember-${randomUUID()}`
+      const input = JSON.stringify({ title: REMEMBERED.memory.title, content: 'x' })
+      emit({ kind: 'tool-use', toolUseId, name: 'mcp__ramu__memory_save', summary: input, input })
+      emit({ kind: 'tool-result', toolUseId, isError: false, summary: JSON.stringify(REMEMBERED) })
+      emit({ kind: 'text', text: 'Noted.' })
+      emit({ kind: 'result', isError: false, text: 'done', costUsd: null })
       return
     }
     if (prompt.includes('[compaction]')) {

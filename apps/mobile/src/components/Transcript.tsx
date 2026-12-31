@@ -8,7 +8,7 @@ import { planDone } from '@ramu/shared/chat/planSteps'
 import { PlanSteps } from './PlanSteps'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
-import { itemMessageShown, rowGaps } from '../runtime/eventRows'
+import { itemMessageShown, rowGaps, rowShape } from '../runtime/eventRows'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin } from '@ramu/shared/chat/settingsChanges'
 import { DIFF_LINES, toolOutput } from '@ramu/shared/chat/toolLog'
@@ -165,7 +165,7 @@ import {
   useQuietRow,
 } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
-import { QuietText, TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
+import { QuietText, TEXT_SCALE, control, font, iconButtonGlyph, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
@@ -763,8 +763,8 @@ export function AttachmentTile({ file, computerId }: { file: Attachment; compute
 export interface ItemMeta {
   /** A centred "Today 6:13 PM" above this message: the first one, a new day, or after a pause (the desktop's rule). */
   date?: string
-  /** The last answer of its turn: shows its time and a copy button underneath. */
-  footer?: boolean
+  /** The last row of its turn: the turn's last reply, whose time and buttons stand underneath. */
+  footer?: Extract<TranscriptItem, { kind: 'text' }>
   /** The reply is still arriving, so its cut-off last line is completed for display and each new block fades in. */
   streaming?: boolean
   /** The reply began while this chat was open, so its first block fades in too. */
@@ -786,7 +786,7 @@ interface RowProps {
   item: TranscriptItem
   chat: Chat
   date?: string
-  footer?: boolean
+  footer?: ItemMeta['footer']
   streaming: boolean
   fresh: boolean
   waiting?: boolean
@@ -892,6 +892,14 @@ export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem;
           <TranscriptBlock item={item} chat={chat} meta={meta} />
         </FindStep>
       </GalleryItem.Provider>
+      {meta?.footer && !meta.streaming ? (
+        <ReplyFooter
+          at={meta.footer.at}
+          text={meta.footer.text}
+          seq={meta.footer.seq}
+          room={item === meta.footer ? undefined : footerRoom(rowShape(item))}
+        />
+      ) : null}
     </ChatReferences>
   )
 }
@@ -919,6 +927,14 @@ function MessageTime({ at }: { at: number }) {
   )
 }
 
+const FOOTER_BUTTON = 28
+/** The room around a button's icon. Under a reply the icons stand where the marks and the words of the rows above do. */
+const FOOTER_INSET = (FOOTER_BUTTON - iconButtonGlyph(FOOTER_BUTTON)) / 2
+const FOOTER_ROOM = space.s - 2
+/** The room above a reply's buttons under another row: from mark to mark it is the step the small rows keep. */
+const footerRoom = (above: ReturnType<typeof rowShape>) =>
+  above === 'line' ? (transcriptRow.quiet - FOOTER_BUTTON) / 2 : above === 'card' ? space.xs : FOOTER_ROOM
+
 /**
  * The row under a message: its time, Copy and More (⋯) (or Edit for outbox); one height in every state. The time stands
  * on the open side of the row, so its changing width never moves the buttons.
@@ -931,7 +947,10 @@ export const MessageFooter = memo(function MessageFooter({
   status,
   onEdit,
   onMore,
+  room = FOOTER_ROOM,
 }: {
+  /** The room above the row. */
+  room?: number
   /** When it was sent; without it the row has no time. */
   at?: number
   text: string
@@ -960,9 +979,9 @@ export const MessageFooter = memo(function MessageFooter({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: end ? 'flex-end' : 'flex-start',
-        gap: space.s,
-        marginTop: space.s - 2,
-        minHeight: 28,
+        gap: end ? space.s : 0,
+        marginTop: room,
+        minHeight: FOOTER_BUTTON,
       }}
     >
       {typeof status === 'string' ? (
@@ -978,7 +997,8 @@ export const MessageFooter = memo(function MessageFooter({
             icon={copied ? Check : Copy}
             tone={copied ? 'ok' : 'text2'}
             label={copied ? say('Copied') : copyLabel}
-            size={28}
+            size={FOOTER_BUTTON}
+            style={end ? undefined : { marginLeft: -FOOTER_INSET }}
             onPress={() => {
               void Clipboard.setStringAsync(text).then(() => setCopied(true))
             }}
@@ -994,17 +1014,24 @@ export const MessageFooter = memo(function MessageFooter({
             />
           ) : null}
           {onMore ? (
-            <IconButton icon={Ellipsis} tone="text2" label={say('More actions')} size={28} onPress={onMore} />
+            <IconButton
+              icon={Ellipsis}
+              tone="text2"
+              label={say('More actions')}
+              size={FOOTER_BUTTON}
+              style={end ? undefined : { marginLeft: transcriptRow.indent - FOOTER_BUTTON }}
+              onPress={onMore}
+            />
           ) : null}
-          {end ? null : time}
+          {end || !time ? null : <View style={{ marginLeft: space.xs, flexShrink: 1 }}>{time}</View>}
         </>
       )}
     </View>
   )
 })
 
-/** Under a turn's last answer: Copy, More (⋯) and its time. */
-function ReplyFooter({ at, text, seq }: { at?: number; text: string; seq?: number }) {
+/** Under a turn's last row: Copy, More (⋯) and the time of its last reply. */
+function ReplyFooter({ at, text, seq, room }: { at?: number; text: string; seq?: number; room?: number }) {
   const say = useSay()
   const menu = useContext(MessageMenu)
   const showMore = !!menu && hasMoreMessageActions({ text, from: 'assistant', seq }, menuActionContext(menu))
@@ -1013,6 +1040,7 @@ function ReplyFooter({ at, text, seq }: { at?: number; text: string; seq?: numbe
       at={at}
       text={text}
       copyLabel={say('Copy reply')}
+      room={room}
       onMore={showMore ? () => menu.openActions?.({ at, text, from: 'assistant', seq }) : undefined}
     />
   )
@@ -1255,7 +1283,6 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           <QuietText on={!!item.quiet}>
             <Markdown text={item.text} streaming={meta?.streaming} fresh={meta?.fresh} />
           </QuietText>
-          {meta?.footer && !meta.streaming ? <ReplyFooter at={item.at} text={item.text} seq={item.seq} /> : null}
         </MessageActions>
       )
     case 'thinking':

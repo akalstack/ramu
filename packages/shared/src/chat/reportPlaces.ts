@@ -39,6 +39,8 @@ export interface ReportPlaces<K> {
   asked: ReadonlySet<K>
   /** By entry, the threads whose card is further up: here they are one small line about what came since. */
   later: ReadonlyMap<K, ReadonlySet<string>>
+  /** By entry, the threads with a newer card further down, which speaks for the thread now. */
+  older: ReadonlyMap<K, ReadonlySet<string>>
 }
 
 /** A thread named on a card or a report: its id is the other host's when it runs there. */
@@ -55,6 +57,9 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
   const left = new Map<K, ThreadReportOrigin[]>()
   const asked = new Set<K>()
   const later = new Map<K, Set<string>>()
+  const older = new Map<K, Set<string>>()
+  /** The entry of each thread's newest card. */
+  const newest = new Map<string, K>()
   /** The entry whose row each thread has now, with the report it was drawn for. */
   let open = new Map<string, { entry: K; report?: ThreadReportOrigin }>()
   /** The thread the last entry was about, while nothing about another came after it. */
@@ -63,6 +68,9 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
   /** Gives a thread its row here: its card, or a line when it has one further up. */
   const place = (thread: string, entry: K, report?: ThreadReportOrigin) => {
     open.set(thread, { entry, ...(report ? { report } : {}) })
+    const before = newest.get(thread)
+    if (before !== undefined && before !== entry) older.set(before, (older.get(before) ?? new Set()).add(thread))
+    newest.set(thread, entry)
     if (!carded.has(thread)) carded.add(thread)
     else later.set(entry, (later.get(entry) ?? new Set()).add(thread))
   }
@@ -129,7 +137,19 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
       if (rest.length < entry.reports.length) left.set(entry.key, rest)
     }
   }
-  return { rows, left, asked, later }
+  return { rows, left, asked, later, older }
+}
+
+/** The threads of starts drawn as one group that have a newer card outside it. */
+export function olderInGroup<K>(
+  places: ReportPlaces<K>,
+  starts: readonly { key: K; threads: readonly { taskId: string; host?: string }[] }[],
+): Set<string> {
+  const isOlder = (key: K, thread: string) => !!places.older.get(key)?.has(thread)
+  const threads = new Set(starts.flatMap((start) => start.threads.map(threadKey)))
+  for (const start of starts)
+    for (const thread of start.threads) if (!isOlder(start.key, threadKey(thread))) threads.delete(threadKey(thread))
+  return threads
 }
 
 /** What an event means for started rows, or null when it means nothing to them. */

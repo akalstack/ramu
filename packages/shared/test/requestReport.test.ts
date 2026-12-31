@@ -66,6 +66,13 @@ describe('a request’s combined report', () => {
     })
   })
 
+  it('counts one that went on since it reported as it stands now', () => {
+    const reports = [report('a'), report('b', { outcome: 'needs-input' })]
+    const now = (status: 'running' | 'idle') => () => threadLifecycle({ status, executionState: status })
+    expect(requestHeadline(reports, now('running'))).toEqual({ text: '{0} of {1} done', values: { '0': 1, '1': 2 } })
+    expect(requestHeadline(reports, now('idle')).text).toBe('All {0} threads finished')
+  })
+
   it('writes the agent’s digest under the same headings', () => {
     const text = requestDigest('Add dark mode', [
       { from: report('web', { delivery: 'landed' }), brief: '"Web" (threadId web): finished · delivered' },

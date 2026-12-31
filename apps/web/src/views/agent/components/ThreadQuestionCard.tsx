@@ -17,18 +17,28 @@ export function ThreadQuestionCard({
   here,
   news,
   later,
+  older,
 }: {
   event: ThreadQuestionEvent
   here?: string
   /** What has come from the thread since, which changes this card. */
   news?: ThreadNews
   later?: ReadonlySet<string>
+  older?: ReadonlySet<string>
 }) {
   useLanguage()
   const ws = useWorkspace()
   if (event.open) {
     const key = threadKey(event)
-    return <ThreadRow question={event} news={news?.get(key)} here={here} later={!!later?.has(key)} />
+    return (
+      <ThreadRow
+        question={event}
+        news={news?.get(key)}
+        here={here}
+        later={!!later?.has(key)}
+        older={!!older?.has(key)}
+      />
+    )
   }
   return (
     <TranscriptRow

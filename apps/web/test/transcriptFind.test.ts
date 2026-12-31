@@ -24,7 +24,7 @@ function source(blocks: ChatBlock[]): FindSource {
   return {
     blocks,
     sequences: order,
-    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
+    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map(), older: new Map() },
     answers: (id) => (id === 'q' ? { Size: 'Typed pistachio' } : undefined),
     callLine: (call) => `ran ${call.summary}`,
     groupLine: (tools) => `ran ${tools.length} commands`,

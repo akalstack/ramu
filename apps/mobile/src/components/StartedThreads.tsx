@@ -3,7 +3,7 @@ import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { cardAgent, sharedRunsOn, switchedFrom, threadNote, threadRunsOn } from '@ramu/shared/chat/threadCard'
 import { askKey } from '@ramu/shared/asksOnScreen'
-import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
+import { olderInGroup, threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { questionPreview } from '@ramu/shared/chat/questions'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
@@ -131,6 +131,10 @@ export function StartedThreadsCard({
   const places = reportPlacesOf(items)
   const news = new Map(starts.flatMap((start) => [...(places.rows.get(start.id) ?? [])]))
   const later = new Set(starts.flatMap((start) => [...(places.later.get(start.id) ?? [])]))
+  const older = olderInGroup(
+    places,
+    starts.map((start) => ({ key: start.id, threads: start.threads })),
+  )
   const actions = <StartedActions threads={threads} chat={chat} />
   const alone = threads.length === 1 && !request
   const shared = alone
@@ -147,6 +151,7 @@ export function StartedThreadsCard({
       chat={chat}
       answerForm={answerForm}
       later={later.has(threadKey(thread))}
+      older={older.has(threadKey(thread))}
       runsAbove={!!shared}
       foot={alone ? actions : undefined}
     />
@@ -312,6 +317,7 @@ function ThreadRow({
   chat,
   answerForm,
   later = false,
+  older = false,
   runsAbove = false,
   foot,
 }: {
@@ -325,6 +331,8 @@ function ThreadRow({
   answerForm?: AnswerForm
   /** Its card is further up, so this one says only what came since, unless it needs the person. */
   later?: boolean
+  /** A newer card further down speaks for the thread, so this one asks for nothing. */
+  older?: boolean
   /** The line above its group already says what it runs on. */
   runsAbove?: boolean
   /** More actions, inside the opened row. */
@@ -353,18 +361,27 @@ function ThreadRow({
       : store.chats.find((other) => other.computerId === chat.computerId && other.taskId === named.taskId)
   const goal = live ? (live.goal ?? live.goalState) : undefined
   const lifecycle = live ? threadLifecycle(live, goal, live.lifecycle) : null
-  // A later card says what came then; how the thread stands now is on the first one.
-  const then = later && !!report && !question?.open
+  // One deleted or archived since is on no list this phone has read.
+  const gone =
+    !!named.taskId &&
+    !live &&
+    !host &&
+    !thread?.error &&
+    store.chats.some((other) => other.computerId === chat.computerId && other.id !== chat.id)
   const view = threadRowView(
     {
-      thread: then ? undefined : thread,
+      thread,
       report,
-      task: then ? undefined : live,
+      task: live,
       goal,
+      later,
+      older,
+      gone,
       ...(question
         ? {
             question: {
               open: question.open,
+              ...(question.outcome ? { outcome: question.outcome } : {}),
               request: {
                 requestId: question.requestId,
                 questions: question.questions,
@@ -721,6 +738,7 @@ export function ThreadReports({
         news={since}
         items={items}
         later={!!itemId && !!places.later.get(itemId)?.has(key)}
+        older={!!itemId && !!places.older.get(itemId)?.has(key)}
         chat={chat}
         at={since?.at ?? at}
       />
@@ -733,7 +751,13 @@ export function ThreadReports({
         {children}
       </>
     )
-  const headline = request ? requestHeadline(all) : reportsHeadline(all)
+  const liveOf = (report: ThreadReportOrigin) => {
+    const live = report.host
+      ? undefined
+      : chats.find((each) => each.computerId === chat.computerId && each.taskId === report.taskId)
+    return live && threadLifecycle(live, live.goal ?? live.goalState, live.lifecycle)
+  }
+  const headline = request ? requestHeadline(all, liveOf) : reportsHeadline(all)
   const words = say(headline.text, headline.values)
   return (
     <>
@@ -782,6 +806,7 @@ export function ThreadQuestionRow({
         chat={chat}
         answerForm={answerForm}
         later={!!places.later.get(item.id)?.has(key)}
+        older={!!places.older.get(item.id)?.has(key)}
       />
     )
   }

@@ -96,9 +96,9 @@ test('a note stays the same row when the next one begins, and as an opened step 
 
 test('only an answer offers its time and Copy, never the note a turn stopped on', () => {
   const stopped = rowsOf(events('stopped turn folds'), 'stopped')
-  assert.deepEqual(replyFooters(stopped, false), [])
+  assert.equal(replyFooters(stopped, stopped, false).size, 0)
   const done = rowsOf(events('finished turn'), 'idle')
-  assert.deepEqual(replyFooters(done, false), [done.at(-1).id])
+  assert.deepEqual([...replyFooters(done, done, false).keys()], [done.at(-1).id])
 })
 
 test('a finished turn is not spaced as one at work', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { placeReports, reportEntry, threadKey } from '../src/chat/reportPlaces'
+import { olderInGroup, placeReports, reportEntry, threadKey } from '../src/chat/reportPlaces'
 import type { AgentEvent, StartedThread, ThreadReportOrigin } from '../src/types'
 
 const started = (...ids: string[]): AgentEvent => ({
@@ -147,5 +147,36 @@ describe('the same thread twice in a row', () => {
     const places = place([started('a'), person, asks, back])
     expect(places.rows.get(asks)?.get(':a')?.report).toMatchObject({ taskId: 'a' })
     expect(places.left.get(back)).toEqual([])
+  })
+})
+
+describe('the card that speaks for a thread now', () => {
+  it('is its newest one, for each thread by itself', () => {
+    const start = started('a', 'b')
+    const asks = reported(report('a', { outcome: 'needs-input' }))
+    const last = reported(report('a'))
+    const places = place([start, person, asks, person, last])
+    expect(places.older.get(start)).toEqual(new Set([':a']))
+    expect(places.older.get(asks)).toEqual(new Set([':a']))
+    expect(places.older.has(last)).toBe(false)
+  })
+
+  it('leaves one of two cards for one need: the question, or the report that repeats it', () => {
+    const asks = question('a')
+    const repeats = reported(report('a', { outcome: 'needs-input' }))
+    const places = place([started('a'), person, asks, person, repeats])
+    expect(places.older.has(asks)).toBe(true)
+    expect(places.older.has(repeats)).toBe(false)
+  })
+
+  it('counts starts drawn as one group as one card', () => {
+    const first = started('a')
+    const second = started('a', 'b')
+    const group = [
+      { key: first, threads: [{ taskId: 'a' }] },
+      { key: second, threads: [{ taskId: 'a' }, { taskId: 'b' }] },
+    ]
+    expect(olderInGroup(place([first, person, second]), group)).toEqual(new Set())
+    expect(olderInGroup(place([first, person, second, person, reported(report('b'))]), group)).toEqual(new Set([':b']))
   })
 })

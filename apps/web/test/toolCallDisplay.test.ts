@@ -47,6 +47,7 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
     ),
   TurnRunning: ({ label }: { label: string }) => createElement('div', {}, `Running: ${label}`),
 }))
+vi.mock('../src/views/agent/components/ReplyActions', () => ({ ReplyActions: () => null }))
 vi.mock('../src/views/agent/components/EventRow', () => ({
   EventRow: ({ event }: { event: AgentEvent }) =>
     createElement('div', {}, event.kind === 'text' || event.kind === 'user' ? event.text : event.kind),
@@ -110,7 +111,7 @@ const render = ({
     stopped: false,
     helpersWorking: false,
     latestAssistant: answer,
-    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
+    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map(), older: new Map() },
     hasSourceSeq: false,
     eventSequences: new Map(),
     onBackground: undefined,

@@ -20,7 +20,7 @@ export function dividersOf(item: TranscriptItem): DividerEvent[] | null {
 }
 
 /** Another place in the conversation or the screen already says it, so the row is empty. */
-function drawsNothing(item: TranscriptItem, places: ReturnType<typeof reportPlacesOf>): boolean {
+export function drawsNothing(item: TranscriptItem, places: ReturnType<typeof reportPlacesOf>): boolean {
   if (places.asked.has(item.id)) return true
   const events = dividersOf(item)
   if (events) return !dividerShown(events)
