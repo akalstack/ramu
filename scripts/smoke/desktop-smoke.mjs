@@ -294,8 +294,8 @@ function uncovered(popup) {
       popup
         ? []
         : [
-            [innerWidth - 40, innerHeight / 2],
-            [40, innerHeight / 2],
+            [innerWidth - 40, window.innerHeight / 2],
+            [40, window.innerHeight / 2],
             [innerWidth / 2, 80],
             [4, 4],
           ],
