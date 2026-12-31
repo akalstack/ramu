@@ -19869,6 +19869,7 @@ test('a person on the phone gets a level and servers, and a tool that always ask
     access: 'can-ask',
     accounts: [{ kind: 'whatsapp', name: 'Dina' }],
     servers: [{ id: 'house', use: 'ask', careful: true, tools: {} }],
+    repositories: ['shop'],
   }
   const choices = [
     { id: 'house', name: 'House', tools: [{ name: 'light' }, { name: 'erase', always: true }] },
@@ -19884,6 +19885,8 @@ test('a person on the phone gets a level and servers, and a tool that always ask
     'expo-router': { useLocalSearchParams: () => ({ host: 'h', id: 'p1' }) },
     '@ramu/shared/personTools': sharedModule('personTools'),
     '@ramu/shared/types': { CHANNEL_APP_NAMES: { whatsapp: 'WhatsApp' } },
+    '@ramu/shared/chatRepositories': sharedModule('chatRepositories'),
+    '../components/RepositoryPicks': { RepositoryPicks: 'RepositoryPicks' },
     '../components/LoadingLine': { LoadingLine: 'LoadingLine' },
     '../components/Screen': {
       ActionError: 'ActionError',
@@ -19902,7 +19905,12 @@ test('a person on the phone gets a level and servers, and a tool that always ask
     },
     '../runtime/useHostChanges': { useHostChanges() {} },
     '../runtime/usePeople': {
-      usePeople: () => ({ people: { people: [person] }, error: null, online: true, put() {} }),
+      usePeople: () => ({
+        people: { people: [person], repositories: { choices: [{ id: 'shop', name: 'Shop' }], groups: {} } },
+        error: null,
+        online: true,
+        put() {},
+      }),
     },
   })
   const screen = () => nodes(hooks.render(() => ChatPerson()))
@@ -19925,9 +19933,14 @@ test('a person on the phone gets a level and servers, and a tool that always ask
   await settle()
   access.props.onChange('none')
   await settle()
+  const picks = shown.find((node) => node.type === 'RepositoryPicks')
+  assert.deepEqual(Array.from(picks.props.picked), ['shop'])
+  picks.props.onChange('shop', false)
+  await settle()
   assert.deepEqual(JSON.parse(JSON.stringify(calls.slice(1))), [
     ['channels.person.server', 'p1', 'music', { use: 'ask' }],
     ['channels.person.update', 'p1', { access: 'none' }],
+    ['channels.repository', { person: 'p1' }, 'shop', false],
   ])
   // The server's own card keeps whether its tools are open, so it is drawn with state of its own.
   const server = shown.find((node) => node.props.server && node.props.choice)

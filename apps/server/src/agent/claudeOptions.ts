@@ -1,7 +1,7 @@
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY, type CanUseTool, type Options } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionInfo, AppPreferences, McpConnection } from '@ramu/shared/types'
 import { ACCOUNT_PRIVACY_PREAMBLE } from './agentInstructions'
-import { askerGuidance, ASKER_TOOLS } from './askerLimit'
+import { askerGuidance, ASKER_TOOLS, REPOSITORY_SERVER } from './askerLimit'
 import { HELPER_PROMPT, helperPromptTail } from './guidance'
 import { claudeMcpServers, claudeMcpEnvironment } from '../providers/claudeMcp'
 import { providerAdapter } from '../providers/adapters'
@@ -110,8 +110,8 @@ export interface ClaudeLaunch {
 }
 
 /**
- * The SDK options for a thread that answers a **Can ask** sender: the tools of `askerLimit.ts` and the MCP servers the
- * owner lets others use, and nothing of the owner's setup (settings, instruction files, plugins, skills, connectors).
+ * The SDK options for a thread that answers a **Can ask** sender: the tools of `askerLimit.ts` and the MCP servers and
+ * repositories the owner picked for them, and nothing of the owner's setup (settings, instruction files, plugins, skills, connectors).
  */
 export function claudeAskerOptions({
   session: s,
@@ -134,19 +134,18 @@ export function claudeAskerOptions({
   )
   return {
     cwd: s.cwd,
-    systemPrompt: askerGuidance(folder),
+    systemPrompt: askerGuidance(folder, !!connection?.repositoriesUrl),
     tools: folder ? ASKER_TOOLS : ASKER_TOOLS.filter((tool) => tool !== 'Write'),
     settingSources: [],
     strictMcpConfig: true,
-    mcpServers: connection?.externalUrl
-      ? {
-          [EXTERNAL_MCP_SERVER]: {
-            type: 'http' as const,
-            url: connection.externalUrl,
-            headers: { Authorization: `Bearer ${connection.token}` },
-          },
-        }
-      : {},
+    mcpServers: Object.fromEntries(
+      [
+        [EXTERNAL_MCP_SERVER, connection?.externalUrl] as const,
+        [REPOSITORY_SERVER, connection?.repositoriesUrl] as const,
+      ].flatMap(([name, url]) =>
+        url ? [[name, { type: 'http' as const, url, headers: { Authorization: `Bearer ${connection!.token}` } }]] : [],
+      ),
+    ),
     settings: {
       showThinkingSummaries: true,
       fastMode: s.settings.serviceTier === 'fast',

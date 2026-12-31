@@ -1,3 +1,4 @@
+import type { PeopleRepositories } from '../chatRepositories'
 import type { AdministerBlock } from '../devicePermissions'
 import type { PersonLevel, PersonServer } from '../personTools'
 /** Chat apps a host can link as a channel to its Ramu chat. */
@@ -105,6 +106,8 @@ export interface ChannelPerson {
   access: ChannelAccess
   /** The MCP servers a person who can ask may use, on all their accounts; absent while they may only ask. */
   servers?: PersonServer[]
+  /** Ids of the repositories a person who can ask may read, on all their accounts; absent for anyone else. */
+  repositories?: string[]
   updatedAt: number
 }
 
@@ -138,6 +141,8 @@ export interface ChannelPeople {
   learned: ChannelLearned[]
   /** Set by a host that keeps MCP servers per person. */
   personTools?: true
+  /** Set by a host that lets people read chosen repositories. */
+  repositories?: PeopleRepositories
 }
 
 /** Messages a channel ignored from one sender or group in the last week, so the person can allow them. */

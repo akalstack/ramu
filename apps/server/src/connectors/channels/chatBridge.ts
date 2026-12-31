@@ -24,6 +24,7 @@ import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import { questionKey } from '@ramu/shared/chat/questions'
 import { readInputSummaries } from '../../agent/inputSummaries'
 import { readOutgoing, type OutgoingFile } from './outgoingFiles'
+import type { ReadableRepository } from './repositoryTools'
 import type { ChannelFile } from './transport'
 import {
   answersAsker,
@@ -98,6 +99,8 @@ export type CallAnswer = 'once' | 'always' | 'no'
 
 /** What a channel needs from the rest of the host: conversation threads, read-only threads, costs and Needs you. */
 export interface ChannelHost {
+  /** Every repository on this host, for the owner to open to people who can ask. */
+  repositories?(): ReadableRepository[]
   /**
    * Sends the owner's message to the conversation's own thread, made the first time; its answer is that thread's latest
    * reply after `after`.
@@ -647,6 +650,18 @@ export class ChatBridge implements ChannelHost {
 
   answerCall(sessionId: string, requestId: string, answer: CallAnswer) {
     this.agents.replyPermission(sessionId, requestId, answer !== 'no', undefined, answer === 'always' ? 'user' : 'once')
+  }
+
+  /** Every repository on this host: a project's name, with the repository's own where the project has several. */
+  repositories(): ReadableRepository[] {
+    return this.workspace.listProjects().flatMap((project) => {
+      const all = this.workspace.listRepositories(project.id)
+      return all.map(({ id, name, root }) => ({
+        id,
+        name: all.length > 1 ? `${project.name} / ${name}` : project.name,
+        root,
+      }))
+    })
   }
 
   /** Who a Can ask sender's thread last heard from and what they wrote: the message its calls are made for. */

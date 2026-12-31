@@ -2371,6 +2371,12 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.person.servers'(): PersonServerChoice[]
   /** Picks a server for a person who may use tools, changes how it works for them, or takes it away. */
   'channels.person.server'(personId: string, serverId: string, change: PersonServerChange): ChannelPeople
+  /** Opens a repository to a person who can ask, or to a group's people, for reading only; `on` false closes it. */
+  'channels.repository'(
+    reader: import('./chatRepositories').RepositoryReader,
+    repositoryId: string,
+    on: boolean,
+  ): ChannelPeople
   /** Adds someone by their id in a channel's app, with Can ask access. */
   'channels.person.add'(channelId: string, id: string, name: string): ChannelPeople
   /** Puts the second entry's accounts into the first, as one person. */

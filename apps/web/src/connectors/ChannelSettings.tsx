@@ -41,7 +41,7 @@ import { t } from '../i18n'
 import { errorText } from '../lib/errors'
 import { SettingsScopeContext, useSettingsInvoke } from '../settings/SettingsScope'
 import type { DraftProps } from '../settings/ToggleRow'
-import { AddPerson, GroupProfile, openChannelPerson, peopleKey } from './ChannelPeople'
+import { AddPerson, GroupProfile, GroupRepositories, openChannelPerson, peopleKey } from './ChannelPeople'
 import { SignInAgain, TestMessage } from './ChannelSetup'
 import { ChannelTools } from './ChannelTools'
 
@@ -437,6 +437,7 @@ function GroupEditor({
           }}
         />
       </div>
+      <GroupRepositories channelId={channel.id} group={group} disabled={disabled} />
     </SettingsRow>
   )
 }

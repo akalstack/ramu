@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
+import { ACCESS_NOTICE } from '@ramu/shared/chatRepositories'
 import { routineReminder, snoozeUntil, type SnoozeChoice } from '@ramu/shared/reminders'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
+import { settingsHref } from '../runtime/settingsModel'
 import { snoozeChoices } from '../runtime/reminders'
 import { space } from '../theme'
 import { useOpenThread } from './paneContext'
@@ -46,10 +48,13 @@ export function ReminderActions({
   }
   const snooze = (choice: SnoozeChoice) =>
     act((routineId) => store.invoke(host, 'routines.snooze', routineId, snoozeUntil(choice, Date.now())))
+  const toAccess = notice.id === ACCESS_NOTICE
   const open = () => {
     acted()
+    if (toAccess) store.dismissNotice(host, notice.id)
     afterDismissals(() => {
-      if (notice.taskId) openThread(store.resolveChat(host, notice.taskId))
+      if (toAccess) router.push(settingsHref('chat-apps'))
+      else if (notice.taskId) openThread(store.resolveChat(host, notice.taskId))
       else if (notice.routineId)
         router.push({ pathname: '/routines/[id]', params: { id: notice.routineId, computer: host } })
     })
@@ -76,7 +81,7 @@ export function ReminderActions({
           ))}
         </View>
       ) : null}
-      {!inThread && (notice.taskId || notice.routineId) ? (
+      {!inThread && (notice.taskId || notice.routineId || toAccess) ? (
         <Button kind="ghost" title={say('Open')} onPress={open} />
       ) : null}
     </View>

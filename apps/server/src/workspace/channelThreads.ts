@@ -82,6 +82,13 @@ export function markAskerThread(
   put(db, askerKey(place), taskId)
 }
 
+/** Whose lasting read-only thread this is and where they write, from the host's own record. */
+export function askerPlaceOf(db: Db, taskId: string): AskerPlace | null {
+  const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(askerThreadKey(taskId)) as
+    { value: string } | undefined
+  return row ? (JSON.parse(row.value) as AskerPlace) : null
+}
+
 /** The sender's thread in that conversation, when it still exists. */
 export function askerThread(db: Db, place: AskerPlace): string | null {
   return existingThread(db, askerKey(place))
@@ -179,9 +186,7 @@ export function threadChatApp(db: Db, taskId: string): ThreadChatApp | null {
   const channel = JSON.parse(row.value) as { id?: unknown }
   if (typeof channel.id !== 'string') return null
   if (!isReadOnlyThread(db, taskId)) return { id: channel.id, owner: true }
-  const asker = db.prepare('SELECT value FROM app_state WHERE key = ?').get(askerThreadKey(taskId)) as
-    { value: string } | undefined
-  const place = asker ? (JSON.parse(asker.value) as AskerPlace) : null
+  const place = askerPlaceOf(db, taskId)
   return { id: channel.id, owner: false, ...(place?.channelId === channel.id ? { sender: place.senderId } : {}) }
 }
 

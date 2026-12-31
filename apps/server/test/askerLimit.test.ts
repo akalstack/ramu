@@ -271,6 +271,29 @@ describe('what a Can ask sender’s thread can reach', () => {
     svc.stopAll()
   })
 
+  it('gets the tools that read repositories only while the owner opened one, and no others of that name', async () => {
+    const { svc, launches } = service()
+    start(svc, 'asker')
+    await until(() => launches.length === 1)
+    expect(JSON.stringify(launches[0]!.systemPrompt)).not.toContain('repository_list')
+    const connection = svc.toolConnection!
+    svc.toolConnection = (session) => ({
+      ...connection(session)!,
+      repositoriesUrl: 'http://127.0.0.1:9/mcp/repositories',
+    })
+    start(svc, 'asker')
+    await until(() => launches.length === 2)
+    expect(Object.keys(launches[1]!.mcpServers!)).toEqual(['shared_mcp', 'repositories'])
+    expect(JSON.stringify(launches[1]!.systemPrompt)).toContain('repository_list')
+    for (const [tool, decision] of [
+      ['mcp__repositories__repository_read', 'allow'],
+      ['mcp__repositories__repository_write', 'deny'],
+      ['mcp__ramu__repository_list', 'deny'],
+    ] as const)
+      expect((await judged(launches[1]!, tool, { repository: 'shop' })).decision, tool).toBe(decision)
+    svc.stopAll()
+  })
+
   it('does not start on a provider that cannot hold the limit', async () => {
     const started: string[] = []
     const { svc } = service(() => ({

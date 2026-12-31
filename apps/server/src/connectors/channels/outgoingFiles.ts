@@ -53,6 +53,8 @@ const SECRET_FOLDERS = [
 ]
 const SECRET_NAME =
   /^(\.env(\..*)?|.*\.env|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.*\.(pem|p8|p12|pfx|jks|keystore|kdbx|ppk)|\.netrc|_netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|\.dockercfg|credentials(\.(json|ya?ml|toml|ini|csv))?|\.credentials\.json|auth\.json|(client_)?secrets?\.(json|ya?ml|toml|txt)|service[-_]?account.*\.json)$/i
+/** Whether a file is named as one that holds passwords or keys. */
+export const secretName = (name: string): boolean => SECRET_NAME.test(name)
 /** How much of a text file is read for passwords and keys. */
 const SCANNED_BYTES = 5 * 1024 * 1024
 
@@ -105,7 +107,7 @@ export async function readOutgoing(written: string, rules: FileRules): Promise<O
   const name = held?.name ?? basename(path)
   const home = real(homedir())
   if (
-    [name, basename(asked), basename(path)].some((part) => SECRET_NAME.test(part)) ||
+    [name, basename(asked), basename(path)].some(secretName) ||
     SECRET_FOLDERS.some((folder) => inside(join(home, folder), path))
   )
     return 'secret'
@@ -130,8 +132,9 @@ export async function readOutgoing(written: string, rules: FileRules): Promise<O
   return { path, file: { name, mime: mimeOf(name, data), data } }
 }
 
-function holdsSecret(name: string, data: Buffer): boolean {
-  if (data.length > 4 && data.readUInt16BE(0) === 0x504b) return zipNames(data).some((entry) => SECRET_NAME.test(entry))
+/** Whether a file's content, or what a compressed one lists, holds passwords or keys. */
+export function holdsSecret(name: string, data: Buffer): boolean {
+  if (data.length > 4 && data.readUInt16BE(0) === 0x504b) return zipNames(data).some(secretName)
   if (data.subarray(0, 8000).includes(0)) return false
   if (extname(name).toLowerCase() === '.key') return true
   const text = data.toString('utf8')

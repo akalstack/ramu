@@ -3,6 +3,12 @@ import { LoadingLine } from '@/components/loading-line'
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CHAT_APPS } from '@ramu/shared/chatAppSetup'
+import {
+  GROUP_REPOSITORIES_HELP,
+  groupReaderKey,
+  REPOSITORIES_HELP,
+  type RepositoryChoice,
+} from '@ramu/shared/chatRepositories'
 import { levelOf, PERSON_LEVELS, type PersonLevel, type PersonServerChange } from '@ramu/shared/personTools'
 import {
   CHANNEL_APP_NAMES,
@@ -22,6 +28,7 @@ import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from '../s
 import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../settings/cards'
 import { Quiet, SectionTitle } from './parts'
 import { PersonTools } from './PersonTools'
+import { RepositoryPicks } from './RepositoryPicks'
 import { scrollMotion } from '../workspace/panelMotion'
 
 /** The entry to open once Chat apps shows, asked for from a message card or Needs you before Settings opened. */
@@ -104,6 +111,7 @@ export function PeopleSection({ channels, canAdminister }: { channels: ChannelIn
               person={person}
               others={list.filter((other) => other.id !== person.id)}
               tools={people.data.personTools === true}
+              repositories={people.data.repositories?.choices ?? []}
               open={open === person.id}
               onOpen={(value) => setOpen(value ? person.id : null)}
               onChange={put}
@@ -128,6 +136,7 @@ function PersonCard({
   person,
   others,
   tools,
+  repositories,
   open,
   onOpen,
   onChange,
@@ -136,6 +145,8 @@ function PersonCard({
   others: ChannelPerson[]
   /** The host keeps MCP servers per person; an older one does not. */
   tools: boolean
+  /** The host's repositories, which someone who can ask can be allowed to read. */
+  repositories: RepositoryChoice[]
   open: boolean
   onOpen: (open: boolean) => void
   onChange: (next: ChannelPeople) => void
@@ -175,6 +186,8 @@ function PersonCard({
           busy={busy}
           onSave={update}
           onServer={(serverId, change) => run(() => invoke('channels.person.server', person.id, serverId, change))}
+          repositories={repositories}
+          onRepository={(id, on) => run(() => invoke('channels.repository', { person: person.id }, id, on))}
           onLink={(fromId) => run(() => invoke('channels.person.link', person.id, fromId))}
           onUnlink={(channelId, id) => run(() => invoke('channels.person.unlink', person.id, channelId, id))}
           onRemove={() => run(() => invoke('channels.person.remove', person.id))}
@@ -193,9 +206,11 @@ function PersonEditor({
   person,
   others,
   tools,
+  repositories,
   busy,
   onSave,
   onServer,
+  onRepository,
   onLink,
   onUnlink,
   onRemove,
@@ -203,9 +218,11 @@ function PersonEditor({
   person: ChannelPerson
   others: ChannelPerson[]
   tools: boolean
+  repositories: RepositoryChoice[]
   busy: boolean
   onSave: (change: ChannelPersonUpdate) => void
   onServer: (serverId: string, change: PersonServerChange) => void
+  onRepository: (repositoryId: string, on: boolean) => void
   onLink: (fromId: string) => void
   onUnlink: (channelId: string, id: string) => void
   onRemove: () => void
@@ -341,6 +358,16 @@ function PersonEditor({
         />
       </div>
       {person.servers && <PersonTools person={person} busy={busy} onChange={onServer} />}
+      {person.repositories && repositories.length > 0 && (
+        <RepositoryPicks
+          name={person.called}
+          help={t(REPOSITORIES_HELP)}
+          picked={person.repositories}
+          choices={repositories}
+          disabled={busy}
+          onChange={onRepository}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {person.access === 'owner' ? (
           <span />
@@ -431,6 +458,53 @@ export function AddPerson({ channels }: { channels: ChannelInfo[] }) {
         </p>
       )}
     </form>
+  )
+}
+
+/** The repositories a group's people may read there. */
+export function GroupRepositories({
+  channelId,
+  group,
+  disabled,
+}: {
+  channelId: string
+  group: ChannelGroup
+  disabled: boolean
+}) {
+  const invoke = useSettingsInvoke()
+  const host = useContext(SettingsScopeContext)?.primaryId ?? ''
+  const queries = useQueryClient()
+  const people = useQuery({ queryKey: peopleKey(host), queryFn: () => invoke('channels.people') })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const repositories = people.data?.repositories
+  if (!repositories?.choices.length) return null
+  const change = (id: string, on: boolean) => {
+    setBusy(true)
+    setError(null)
+    invoke('channels.repository', { channel: channelId, group: group.id }, id, on)
+      .then(
+        (next) => queries.setQueryData(peopleKey(host), next),
+        (reason: unknown) => setError(errorText(reason)),
+      )
+      .finally(() => setBusy(false))
+  }
+  return (
+    <>
+      <RepositoryPicks
+        name={group.name}
+        help={t(GROUP_REPOSITORIES_HELP)}
+        picked={repositories.groups[groupReaderKey(channelId, group.id)] ?? []}
+        choices={repositories.choices}
+        disabled={disabled || busy}
+        onChange={change}
+      />
+      {error && (
+        <p role="alert" className="m-0 text-destructive">
+          {error}
+        </p>
+      )}
+    </>
   )
 }
 

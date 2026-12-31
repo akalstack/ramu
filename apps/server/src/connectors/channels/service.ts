@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { translate } from '@ramu/shared/i18n'
 import type { ThreadChatApp } from '@ramu/shared/mcp'
+import { groupReaderKey, type RepositoryReader } from '@ramu/shared/chatRepositories'
 import type { PersonServer, PersonServerChange } from '@ramu/shared/personTools'
 import { clipText } from '@ramu/shared/text'
 import type { InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
@@ -43,7 +44,7 @@ import {
   type FinishedTurn,
   type SentFile,
 } from './chatBridge'
-import type { ConversationPlace } from '../../workspace/channelThreads'
+import type { AskerPlace, ConversationPlace } from '../../workspace/channelThreads'
 import type { RoutineAnswer } from '../../background/routines'
 import { DISCORD_PERMISSIONS } from './discord'
 import {
@@ -56,6 +57,8 @@ import {
   type SavedPerson,
 } from './people'
 import { PersonToolsStore } from './personTools'
+import { ReadableRepositories } from './readableRepositories'
+import type { ReadableRepository } from './repositoryTools'
 import { splitEmbeddedFiles, type EmbeddedFile } from '@ramu/shared/chat/fileEmbeds'
 import { isPhoto, type FileRefusal } from './outgoingFiles'
 import { MediaError, isQuotedNote, kindLabel, mediaLabel, quotedFiles, quotedNote } from './media'
@@ -426,6 +429,7 @@ export class ChannelService {
   private readonly typed = new Map<string, { channelId: string; conversationId: string; at: number }>()
   private readonly people: ChannelPeopleStore
   private readonly tools: PersonToolsStore
+  private readonly readable: ReadableRepositories
   private stopped = false
   private ticking: Promise<void> | null = null
   /** Threads whose agent wrote something since it last used a tool. */
@@ -448,6 +452,7 @@ export class ChannelService {
   ) {
     this.people = new ChannelPeopleStore(getState, setState)
     this.tools = new PersonToolsStore(getState, setState)
+    this.readable = new ReadableRepositories(getState, setState)
   }
 
   private say(text: string, values?: Record<string, string>) {
@@ -460,12 +465,17 @@ export class ChannelService {
 
   private save(channels: SavedChannel[]) {
     this.setState(CHANNELS, channels)
-    // Whoever may no longer ask loses their tools with it.
+    // Whoever may no longer ask loses their tools and repositories with it.
     const people = this.people.all()
-    this.tools.keep((id) => {
+    const canAsk = (id: string) => {
       const person = people.find((entry) => entry.id === id)
       return !!person && accessOf(person, channels) === 'can-ask'
-    })
+    }
+    this.tools.keep(canAsk)
+    const groups = new Set(
+      channels.flatMap((channel) => channel.groups.map((group) => groupReaderKey(channel.id, group.id))),
+    )
+    this.readable.keep(canAsk, (key) => groups.has(key))
     this.changed()
   }
 
@@ -636,13 +646,27 @@ export class ChannelService {
   /** People on every linked app, with each one's access read from their accounts' channels. */
   peopleList(now = Date.now()): ChannelPeople {
     const channels = this.saved()
+    const repositories = this.host.repositories?.()
     return {
       people: this.people
         .all()
-        .map((person) => personInfo(person, channels, this.tools.of(person.id)))
+        .map((person) => ({
+          ...personInfo(person, channels, this.tools.of(person.id)),
+          ...(repositories && accessOf(person, channels) === 'can-ask'
+            ? { repositories: this.readable.ofPerson(person.id) }
+            : {}),
+        }))
         .sort((a, b) => accessRank(a.access) - accessRank(b.access) || a.called.localeCompare(b.called)),
       learned: this.people.learned(now),
       personTools: true,
+      ...(repositories
+        ? {
+            repositories: {
+              choices: repositories.map(({ id, name }) => ({ id, name })),
+              groups: this.readable.groups(),
+            },
+          }
+        : {}),
     }
   }
 
@@ -675,6 +699,45 @@ export class ChannelService {
     this.tools.change(personId, serverId, change)
     this.changed()
     return this.peopleList()
+  }
+
+  /** Opens a repository to a person or to a group's people, for reading only, or closes it again. */
+  changeRepository(reader: RepositoryReader, repositoryId: string, on: boolean): ChannelPeople {
+    if (on && !this.host.repositories?.().some(({ id }) => id === repositoryId))
+      throw new Error('That repository is not on this host any more.')
+    if ('person' in reader) {
+      if (on && accessOf(this.people.get(reader.person), this.saved()) !== 'can-ask')
+        throw new Error('Let this person ask first.')
+      this.readable.change('people', reader.person, repositoryId, on)
+    } else {
+      if (on && !this.channel(reader.channel).groups.some(({ id }) => id === reader.group))
+        throw new Error('Allow this group first.')
+      this.readable.change('groups', groupReaderKey(reader.channel, reader.group), repositoryId, on)
+    }
+    this.changed()
+    return this.peopleList()
+  }
+
+  /**
+   * The repositories the writer of a thread may read: those opened to the person the account belongs to, and in a group
+   * those opened to that group, while that very account may ask there.
+   */
+  repositoriesFor(place: AskerPlace): ReadableRepository[] {
+    const channel = this.saved().find((entry) => entry.id === place.channelId)
+    if (!channel || roleOf(channel, place.senderId) !== 'can-ask') return []
+    const person = this.people.find(place.channelId, place.senderId)
+    const open = new Set([
+      ...(person ? this.readable.ofPerson(person.id) : []),
+      ...(channel.groups.some(({ id }) => id === place.conversationId)
+        ? this.readable.ofGroup(place.channelId, place.conversationId)
+        : []),
+    ])
+    return open.size ? (this.host.repositories?.() ?? []).filter(({ id }) => open.has(id)) : []
+  }
+
+  /** Whether anyone but the owner can ask on a linked app. */
+  answersOthers(): boolean {
+    return this.saved().some((channel) => channel.canAsk.length > 0)
   }
 
   /**
@@ -828,6 +891,7 @@ export class ChannelService {
   linkPeople(intoId: string, fromId: string): ChannelPeople {
     this.people.link(intoId, fromId)
     this.tools.merge(intoId, fromId)
+    this.readable.merge(intoId, fromId)
     this.save(this.saved())
     return this.peopleList()
   }

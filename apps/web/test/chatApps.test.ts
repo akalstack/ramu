@@ -42,6 +42,7 @@ vi.mock('../src/ipc', () => ({ copyText: async () => {}, invoke: async () => {} 
 
 const { ChannelsSection } = await import('../src/connectors/ChannelsSection')
 const { ChannelSettings } = await import('../src/connectors/ChannelSettings')
+const { RepositoryPicks } = await import('../src/connectors/RepositoryPicks')
 const { PersonTools } = await import('../src/connectors/PersonTools')
 const { ChannelSetup } = await import('../src/connectors/ChannelSetup')
 
@@ -205,4 +206,23 @@ it('shows the servers a person may use, says when one is off, and offers only th
   // Only where a server works without asking is there something to be careful about.
   expect(tools([{ id: 'house', use: 'free', careful: true, tools: {} }])).toContain(CAREFUL_HELP.slice(0, 40))
   expect(tools([{ id: 'music', use: 'ask', careful: true, tools: {} }])).toContain('Off in Customize')
+})
+
+it('shows the repositories someone may read and offers the others', () => {
+  const picks = (picked: string[]) =>
+    renderToStaticMarkup(
+      createElement(RepositoryPicks, {
+        name: 'Dina',
+        help: '',
+        picked,
+        choices: [{ id: 'shop', name: 'Shop' }],
+        disabled: false,
+        onChange: () => {},
+      }),
+    )
+  expect(picks([])).toContain('Add a repository')
+  expect(picks([])).not.toContain('Remove Shop')
+  expect(picks(['shop'])).toContain('aria-label="Remove Shop"')
+  // With every repository opened there is none left to add.
+  expect(picks(['shop'])).not.toContain('Add a repository')
 })
