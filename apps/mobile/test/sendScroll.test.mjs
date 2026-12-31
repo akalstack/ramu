@@ -59,7 +59,10 @@ async function chat(t, { rows: count = 30 } = {}) {
       opens,
       from,
     )
+  let redraw
   function Screen() {
+    const [, drawn] = React.useState(0)
+    redraw = () => drawn((count) => count + 1)
     send = useSendScroll(list, { inset, keyboardHeight: open ? KEYS : 0, keyboardSlack: SLACK })
     const chatList = h(KeyboardAwareLegendList, {
       ref: list,
@@ -105,11 +108,14 @@ async function chat(t, { rows: count = 30 } = {}) {
       await phone.turn(() => list.current.scrollToOffset({ offset: phone.native.offset - by, animated: false }))
       await phone.frames(20)
     },
-    /** Presses Send with `lines` more than one in the box. */
-    press: (lines = 0) =>
+    /** Presses Send with `lines` more than one in the box; `row` is drawn together with that, as the screen draws it. */
+    press: (lines = 0, row) =>
       phone.turn(() => {
         if (lines) send.boxShrinks(lines * LINE)
         send.toEnd()
+        if (!row) return
+        rows = [...rows, row]
+        redraw()
       }),
     async change(next) {
       rows = next(rows)
@@ -133,7 +139,7 @@ const steady = (frames) =>
   )
 /**
  * Sends, and says on every frame where the last row stands that was there before: down is positive. `then` are the rows
- * that come, each with the frames to wait before it.
+ * that come, each with the frames to wait before it, or `with` the send itself.
  */
 async function sends(at, { lines = 0, then = [], last = 'r29', frames = 60 } = {}) {
   const seen = []
@@ -149,8 +155,10 @@ async function sends(at, { lines = 0, then = [], last = 'r29', frames = 60 } = {
   }
   let came = 0
   see()
-  await at.press(lines)
-  for (const [after, row] of then) {
+  const together = then[0]?.[0] === 'with' ? then[0][1] : undefined
+  came += together?.height ?? 0
+  await at.press(lines, together)
+  for (const [after, row] of then.slice(together ? 1 : 0)) {
     await wait(after)
     came += row.height
     await at.change((all) => [...all, row])
@@ -193,8 +201,8 @@ for (const [name, { rows = 30, lines = 0, busy = 0 }] of Object.entries({
   'a busy phone': { busy: 4 },
   'several lines on a busy phone': { lines: 4, busy: 4 },
 }))
-  for (const first of [0, 2, 8])
-    test(`a send is one movement down with the keys, its row after ${first} frames: ${name}`, async (t) => {
+  for (const first of ['with', 0, 2, 8])
+    test(`a send is one movement down with the keys, its row ${first === 'with' ? 'drawn with it' : `after ${first} frames`}: ${name}`, async (t) => {
       for (const next of [0, 1, 2, 4, 6, 9, 12, 14, 16, 18, 26])
         await t.test(`the reply's first rows ${next} frames later`, async (t) => {
           const at = await chat(t, { rows })
@@ -329,6 +337,18 @@ test('without a send, the keyboard opens and closes with the end at the message 
   await at.phone.turn(() => void at.phone.keyboard.hide())
   steady(await at.frames(30))
 })
+
+for (const rows of [2, 30])
+  test(`the keyboard opened again after a send lifts the conversation as it did before: ${rows} rows`, async (t) => {
+    const at = await chat(t, { rows })
+    for (const lines of [0, 0, 4]) {
+      steady((await at.type(lines)).slice(-5))
+      await at.press(lines)
+      await at.addSent(40)
+      await at.frames(60)
+      assert.equal(Math.round(at.look().past), 0)
+    }
+  })
 
 /** Reads frame by frame where a row stands, from the first one after it changed. */
 async function standsStill(at, id, expected, what) {

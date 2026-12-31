@@ -51,11 +51,8 @@ export function useSendScroll(
   const sends = useRef(0)
   const held = useRef(false)
   useLayoutEffect(() => {
-    // The list scrolled in this same commit, to its end over the open keys. Left open, that scroll would be aimed again
-    // at every row that comes.
-    if (closing) list.current?.cancelScroll()
     // The list has its `follow` back: what came last, or is taller than the keys were, comes into view.
-    else if (held.current) void list.current?.scrollToEnd({ animated: false })
+    if (!closing && held.current) void list.current?.scrollToEnd({ animated: false })
     held.current = closing
   }, [closing, list])
   const toEnd = () => {
@@ -65,7 +62,10 @@ export function useSendScroll(
       if (send === sends.current) setClosing(false)
     }
     setClosing(true)
-    // `with-keys` is our patch's: the list goes down with the keys instead of ahead of them.
+    // The shorter box may have the list on its way to its end already, with the next commit. That one brings the sent row
+    // too, and the list would go up to it over the open keys.
+    list.current?.cancelScroll()
+    // `with-keys` is our patch's: the list goes to its end as it stands, then down with the keys instead of ahead of them.
     void scrollMessageToEnd({ animated: false, closeKeyboard: 'with-keys' }).then(() => afterUI(closed))
   }
   /**
