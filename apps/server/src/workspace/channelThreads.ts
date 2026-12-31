@@ -130,6 +130,11 @@ export function threadChatApp(db: Db, taskId: string): { id: string; owner: bool
   return { id: channel.id, owner: !isReadOnlyThread(db, taskId) }
 }
 
+/** Whether the thread answers someone who may only ask, so it reaches no more than `agent/askerLimit.ts` allows. */
+export function answersAsker(db: Db, taskId: string): boolean {
+  return threadChatApp(db, taskId)?.owner === false
+}
+
 /** Whether the thread is a chat app conversation's own thread, which keeps track of the threads it starts. */
 export function isConversationThread(db: Db, taskId: string): boolean {
   return !!db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(conversationThreadKey(taskId))

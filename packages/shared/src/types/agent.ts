@@ -1103,6 +1103,8 @@ export interface McpConnection {
    * the short helper prompt in `instructions`.
    */
   helper?: boolean
+  /** The process answers a chat app's **Can ask** sender: `externalUrl` is all it is given of this host. */
+  asker?: boolean
 }
 
 /**

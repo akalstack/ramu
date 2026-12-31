@@ -1225,6 +1225,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Done.': 'Selesai.',
   'I asked the owner about the change.': 'Aku sudah menanyakan perubahannya ke pemilik.',
   '{0} asked for a change on {1}': '{0} meminta perubahan di {1}',
+  '{0} wrote:': '{0} menulis:',
+  'What it would change:': 'Yang akan diubah:',
+  'I can’t help with that here right now.': 'Aku belum bisa membantu itu di sini sekarang.',
+  '{0} on {1} got no answer. People who can only ask are answered by Claude Code, which can’t run here now.':
+    '{0} di {1} tidak mendapat jawaban. Orang yang hanya boleh bertanya dijawab oleh Claude Code, yang tidak bisa berjalan di sini sekarang.',
   'Run it': 'Jalankan',
   Ignore: 'Abaikan',
   'That request was already handled.': 'Permintaan itu sudah ditangani.',

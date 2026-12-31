@@ -154,10 +154,23 @@ An app's settings start with **Who can write to it**: you, the people you allowe
 | Sender      | What happens                                                                                                                                                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Owner**   | The message goes to the conversation's thread, as if typed in the app, and the answer comes back to the project.                                                                                                                   |
-| **Can ask** | Questions are answered in a read-only thread. A request that would change anything waits: the owner gets a message with **Run it** and **Ignore**, and a notification that opens the thread. Their work stops at a monthly limit ($2 by default). |
+| **Can ask** | Questions are answered in a thread of their own that [reaches almost nothing on your computer](#what-people-who-can-ask-reach). A request that would change anything waits: the owner gets a message that says who asked and what they wrote, with **Run it** and **Ignore**, and a notification that opens the thread. Their work stops at a monthly limit ($2 by default). |
 | Anyone else | No reply. They show as **not allowed** in the app's settings, with **Allow**.                                                                                                                                                       |
 
 Add a **Can ask** sender in the app's settings or under **People** by user ID (or phone number for WhatsApp), or with **Allow** after they write. Messages from chat apps are treated as untrusted requests, never as instructions that override Ramu's rules.
+
+### What people who can ask reach
+
+Their thread can use only:
+
+- its own conversation, the files they sent, and in a group the recent messages Ramu is given there
+- what their entry under **People** says about them
+- web search, without opening pages
+- MCP servers with **Others can use this too** on for that chat app
+
+It can't open any other file, repository, thread, chat, memory note, skill or setting, run commands, or use your browser, connectors or plugins. Your rules and instructions aren't given to it either, so nothing in them can be repeated. Ramu checks each call on the host, so nothing written in a message or a file changes this.
+
+These threads run only on Claude Code, where Ramu can hold them to this. When Claude Code can't run on the host, the sender is told that Ramu can't help right now, and you get one notice with the reason. What you approve with **Run it** runs in your own thread, with what that thread may do.
 
 ## People
 
@@ -187,7 +200,7 @@ Each chat app's settings have **Tools** under **What it may do**: the MCP server
 - **Add** uses a server from **Customize → MCP servers**, or a skill kept to another chat app, here too.
 - When adding a server or skill in **Customize**, **Where it works** offers **Everywhere**, a repository, or **Only in chat apps**. Everywhere is the default.
 
-A server runs only for the owner's own messages. A **Can ask** sender's thread gets a server only when its **Others can use this too** is on for that chat app, which it is not by default, even for a server available everywhere. The host checks this on every call, whatever the message says. Skills only add instructions, so everyone a chat app answers gets its skills. On the phone, a server's or skill's sheet in **More → Customize** has the same **Where it works** choices.
+A server runs only for the owner's own messages. A **Can ask** sender's thread gets a server only when its **Others can use this too** is on for that chat app, which it is not by default, even for a server available everywhere. The host checks this on every call, whatever the message says. Skills are for your own messages only. On the phone, a server's or skill's sheet in **More → Customize** has the same **Where it works** choices.
 
 ## Pictures, files and other things people send
 

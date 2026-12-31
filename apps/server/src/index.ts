@@ -57,7 +57,13 @@ import {
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
 import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
-import { conversationPlace, isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
+import {
+  answersAsker,
+  conversationPlace,
+  isConversationThread,
+  isInAppChat,
+  threadChatApp,
+} from './workspace/channelThreads'
 import { ChatContextService } from './workspace/chatContext'
 import { ProjectWork } from './workspace/projectWork'
 import { ChatInstructionsService } from './workspace/chatInstructions'
@@ -3127,7 +3133,11 @@ const mcpDuplicates = (session: AgentSessionInfo, launching = false) => {
   let own = ownServers.get(session.id)
   if (!own || own.login !== login || launching) {
     const dirs = [...new Set([session.cwd, ...session.additionalDirs, ...session.covers, ...mcpConfigDirsOf(session)])]
-    own = { login, servers: nativeServers(session.provider, dirs, accountEnvironment(session.provider, accountId)) }
+    // A thread that answers someone who may only ask loads none of the agent's own servers.
+    const servers = answersAsker(db, session.taskId)
+      ? []
+      : nativeServers(session.provider, dirs, accountEnvironment(session.provider, accountId))
+    own = { login, servers }
     ownServers.set(session.id, own)
   }
   const duplicates = duplicateConnectionIds(getMcpConnector().policy.snapshot().connections, own.servers)
@@ -4458,6 +4468,11 @@ const mcpHttp = createServer(async (req, res) => {
     } catch {
       if (!res.headersSent) res.writeHead(500).end()
     }
+    return
+  }
+  // Someone who may only ask gets none of Ramu's tools, whatever their thread was started with (see askerLimit.ts).
+  if (answersAsker(db, source.taskId)) {
+    res.writeHead(403).end()
     return
   }
   const target = new McpServer({ name: 'ramu', version: '0.1.0' })

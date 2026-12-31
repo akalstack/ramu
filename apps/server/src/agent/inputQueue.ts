@@ -133,12 +133,16 @@ export function userEvent(
 type UserContent = SDKUserMessage['message']['content']
 
 /** A message's content with its attachments read in; one that can no longer be read is named rather than lost. */
-async function withAttachments(text: string, attachments: Attachment[]): Promise<UserContent> {
+async function withAttachments(
+  text: string,
+  attachments: Attachment[],
+  plain: (text: string) => string,
+): Promise<UserContent> {
   try {
     const [prompt, blocks] = await Promise.all([attachmentPrompt(text, attachments), nativeBlocks(attachments)])
-    return [{ type: 'text', text: prompt }, ...blocks]
+    return [{ type: 'text', text: plain(prompt) }, ...blocks]
   } catch (error) {
-    return `${text}\n\n(The attached files could not be read: ${error instanceof Error ? error.message : String(error)})`
+    return `${plain(text)}\n\n(The attached files could not be read: ${error instanceof Error ? error.message : String(error)})`
   }
 }
 
@@ -150,9 +154,14 @@ export class InputQueue implements AsyncIterable<SDKUserMessage> {
   /** Messages whose attachments are still being read; later pushes and `close` wait for them, so order holds. */
   private reading: Promise<void> | null = null
 
+  /** `plain` rewrites each message's words, its files' text included, just before the agent gets them. */
+  constructor(private readonly plain: (text: string) => string = (text) => text) {}
+
   push(text: string, attachments: Attachment[] = []): void {
-    if (!attachments.length && !this.reading) return this.deliver(text)
-    const content = attachments.length ? withAttachments(text, attachments) : Promise.resolve(text)
+    if (!attachments.length && !this.reading) return this.deliver(this.plain(text))
+    const content = attachments.length
+      ? withAttachments(text, attachments, this.plain)
+      : Promise.resolve(this.plain(text))
     const tail = (this.reading ?? Promise.resolve()).then(async () => this.deliver(await content))
     this.reading = tail
     void tail.then(() => {

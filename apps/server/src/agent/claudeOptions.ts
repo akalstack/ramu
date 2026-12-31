@@ -1,6 +1,7 @@
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY, type CanUseTool, type Options } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionInfo, AppPreferences, McpConnection } from '@ramu/shared/types'
 import { ACCOUNT_PRIVACY_PREAMBLE } from './agentInstructions'
+import { ASKER_GUIDANCE, ASKER_TOOLS } from './askerLimit'
 import { HELPER_PROMPT, helperPromptTail } from './guidance'
 import { claudeMcpServers, claudeMcpEnvironment } from '../providers/claudeMcp'
 import { providerAdapter } from '../providers/adapters'
@@ -106,6 +107,75 @@ export interface ClaudeLaunch {
    * whose next turn comes when their reports arrive, long after a five-minute cache has gone and must be written again.
    */
   longCache?: boolean
+}
+
+/**
+ * The SDK options for a thread that answers a **Can ask** sender: the tools of `askerLimit.ts` and the MCP servers the
+ * owner lets others use, and nothing of the owner's setup (settings, instruction files, plugins, skills, connectors).
+ */
+export function claudeAskerOptions({
+  session: s,
+  connection,
+  abort,
+  canUseTool,
+  resume,
+  preferences,
+  hooks,
+}: Pick<
+  ClaudeLaunch,
+  'session' | 'connection' | 'abort' | 'canUseTool' | 'resume' | 'preferences' | 'hooks'
+>): Options {
+  const env = providerEnvironment(
+    'claude-code',
+    preferences?.().providerBinaries,
+    s.settings.accountId ?? 'default',
+    s.cwd,
+  )
+  return {
+    cwd: s.cwd,
+    systemPrompt: ASKER_GUIDANCE,
+    tools: ASKER_TOOLS,
+    settingSources: [],
+    strictMcpConfig: true,
+    mcpServers: connection?.externalUrl
+      ? {
+          [EXTERNAL_MCP_SERVER]: {
+            type: 'http' as const,
+            url: connection.externalUrl,
+            headers: { Authorization: `Bearer ${connection.token}` },
+          },
+        }
+      : {},
+    settings: {
+      showThinkingSummaries: true,
+      fastMode: s.settings.serviceTier === 'fast',
+      advisorModel: '',
+      disableClaudeAiConnectors: true,
+      autoMemoryEnabled: false,
+    },
+    abortController: abort,
+    canUseTool,
+    permissionMode: 'default',
+    ...(s.settings.model ? { model: s.settings.model } : {}),
+    ...(s.settings.effort
+      ? {
+          effort: s.settings.effort as Options['effort'],
+          thinking: { type: 'adaptive' as const, display: 'summarized' as const },
+        }
+      : {}),
+    ...(resume ? { resume } : {}),
+    env: {
+      ...claudeMcpEnvironment(env),
+      // Its few tools are listed at once, since the tool that finds the others is not among them.
+      ENABLE_TOOL_SEARCH: 'false',
+      ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+      CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+      // Claude Code reads a file named with @ in a message before any tool call; here it stays text.
+      CLAUDE_CODE_DISABLE_ATTACHMENTS: '1',
+    },
+    ...(hooks ? { hooks } : {}),
+    includePartialMessages: true,
+  }
 }
 
 /** The SDK options for a chat's long-lived Claude query, always rooted in the session's binding cwd. */

@@ -35,7 +35,16 @@ import { isHelperThread, isReadOnlyThread } from './readOnlyThreads'
 import { claudeHooks, createCanUseTool, readOnlyBashHooks, toolOutputHooks } from './permissions'
 import { toolOutputFiles } from './toolOutputCap'
 import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
-import { isConversationThread, isInAppChat } from '../workspace/channelThreads'
+import { answersAsker, isConversationThread, isInAppChat } from '../workspace/channelThreads'
+import {
+  ASKER_PROVIDER_REFUSED,
+  ASKER_PROVIDERS,
+  askerCanUseTool,
+  askerHooks,
+  askerJudge,
+  readable,
+  withoutMentions,
+} from './askerLimit'
 import { instructionsBlock, noteInstructions } from '../workspace/chatInstructions'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
@@ -45,7 +54,7 @@ import { ciWaitHooks } from './ciWaitHooks'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { SUBAGENT_TOOLS, subagentHooks } from './subagentHooks'
 import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
-import { claudeLaunchOptions } from './claudeOptions'
+import { claudeAskerOptions, claudeLaunchOptions } from './claudeOptions'
 import {
   guidanceBlock,
   helperGuidance,
@@ -204,6 +213,13 @@ export class SessionProcess {
    */
   private connectionFor(s: AgentSessionInfo): McpConnection | undefined {
     const connection = this.host.toolConnection()?.(s)
+    if (connection && answersAsker(this.db, s.taskId))
+      return {
+        url: connection.url,
+        token: connection.token,
+        asker: true,
+        ...(connection.externalUrl ? { externalUrl: connection.externalUrl } : {}),
+      }
     if (!connection || !isHelperThread(this.db, s.taskId)) return connection
     return { url: connection.url, token: connection.token, helper: true }
   }
@@ -678,6 +694,13 @@ export class SessionProcess {
       this.fail(id, new FolderGone(s.cwd))
       return
     }
+    // It answers someone who may only ask: the host gives it nothing of the owner's (see askerLimit.ts).
+    const asker = answersAsker(this.db, s.taskId)
+    if (asker && !ASKER_PROVIDERS.has(s.provider)) {
+      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
+      this.fail(id, new Error(ASKER_PROVIDER_REFUSED))
+      return
+    }
     const connection = this.connectionFor(s)
     // The thread's own scratch folder, told to its agent and writable in every access mode. Helpers and read-only
     // threads write nothing of their own.
@@ -687,7 +710,7 @@ export class SessionProcess {
     // Enabled Always rules are required: a launch that cannot hand them over stops with the reason, never drops them.
     let rulesText: string | undefined
     try {
-      rulesText = this.host.rulesInstructions()?.(s)
+      rulesText = asker ? undefined : this.host.rulesInstructions()?.(s)
       if (rulesText && !connection)
         throw new Error(
           'Your enabled rules cannot be delivered to this runtime. Turn them off in Settings → Permissions to continue without them.',
@@ -717,7 +740,7 @@ export class SessionProcess {
     const pins = this.currentSettings(id)
     if (connection) this.launchPins.set(id, pins)
     const goalPolicy =
-      this.host.offersGoals(id) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
+      !asker && this.host.offersGoals(id) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
         ? goalInstructions({ ...this.host.goalPreferences(), mode: pins.goalMode }, this.host.getGoal(id), s.provider)
         : null
     if (connection && goalPolicy) this.goalPolicySent.add(id)
@@ -734,7 +757,7 @@ export class SessionProcess {
       connection.instructions = helperGuidance({ rules: own(rulesText), noCredits })
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
         this.firstMessageGuidance.set(id, (_goal, rules) => helperGuidance({ rules: own(rules), noCredits }))
-    } else if (connection) {
+    } else if (connection && !asker) {
       const sectionsNow = (pins: LaunchSettings, goal: string | null, rules: string | undefined): GuidanceSections => ({
         questions: !usesRamuQuestionTools(pins.asyncQuestions, s)
           ? 'native'
@@ -787,7 +810,7 @@ export class SessionProcess {
       connection.replaceQuestions = true
     const asked = explicitGoal ? prompt.replace(/^\s*\/goal\s+/, 'Work toward this Ramu goal: ') : prompt
     // A slash command keeps its message to itself, so the note waits for the next one.
-    const note = !s.parentId && !asked.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
+    const note = !asker && !s.parentId && !asked.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
     const request = note ? `${asked}\n\n${note}` : asked
     const actualPrompt = `${instructionsUpdate}${rulesUpdate ?? ''}${carried ? `${carried.built.prompt}\n\nNext request: ${request}` : request}`
     const deltaResume = carried?.built.info.mode === 'delta' && !!carried.resume
@@ -943,7 +966,7 @@ export class SessionProcess {
       }
       return
     }
-    const input = new InputQueue()
+    const input = new InputQueue(asker ? withoutMentions : undefined)
     const abort = new AbortController()
     const pending = new Map<string, PendingRequest>()
     // Claude's classifier judges every call in Auto, these included, before it would ask here.
@@ -963,9 +986,27 @@ export class SessionProcess {
       ...(scratchpad ? { scratchpad } : {}),
       ...(connectorCalls ? { escalate: connectorCalls.escalate } : {}),
     })
+    const saved = toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text))
+    const judge = askerJudge((path) =>
+      readable(path, this.sentFiles(id), (output) => toolOutputFiles().holds(s.taskId, output)),
+    )
     const subagents = this.host.subagentGate()
     const subagentsOff = !connection?.helper && this.host.preferences()?.subagents === 'off'
-    const options: Options = {
+    const askerOptions: Options | null = asker
+      ? {
+          ...claudeAskerOptions({
+            session: s,
+            connection,
+            abort,
+            canUseTool: askerCanUseTool(judge),
+            resume,
+            preferences: this.host.preferencesSource(),
+            hooks: claudeHooks(saved, askerHooks(judge)),
+          }),
+          spawnClaudeCodeProcess: claudeSpawn(id),
+        }
+      : null
+    const options: Options = askerOptions ?? {
       ...claudeLaunchOptions({
         session: scope,
         connection,
@@ -977,7 +1018,7 @@ export class SessionProcess {
         preferences: this.host.preferencesSource(),
         longCache: !connection?.helper && this.host.waitsOnOthers(s.taskId),
         hooks: claudeHooks(
-          toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text)),
+          saved,
           readOnly ? readOnlyBashHooks() : undefined,
           ciWaitHooks(() => this.host.deliversWatchedChecks(id)),
           ramuFileHooks(s),
@@ -1040,6 +1081,13 @@ export class SessionProcess {
     this.host.refreshContext(id, query)
     this.host.usageReader.refresh(query, s.settings.accountId ?? 'default')
     if (helper) this.warmHelper(options)
+  }
+
+  /** Where the files that came with a thread's messages are kept. */
+  private sentFiles(id: string): string[] {
+    return this.host
+      .eventsOfKinds(id, ['user'])
+      .flatMap((event) => (event.kind === 'user' ? (event.attachments ?? []).map((file) => file.path) : []))
   }
 
   /** Parked Claude Code processes for helpers: at most one, bounded by idle time, memory and the person's setting. */
