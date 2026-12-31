@@ -874,6 +874,11 @@ type AgentEventBody =
       /** The MCP server's name, when Always allow can cover all its tools too. */
       approvalAlwaysServer?: string
       /**
+       * A call by someone who can ask in a chat app: their name, their own message, and the call in plain words. Always
+       * allow then covers this person alone.
+       */
+      asker?: { name: string; wrote: string; server: string; tool: string; values: string }
+      /**
        * A production deploy: the card offers Allow once and Allow production deploys in this thread, never a saved rule.
        */
       productionDeploy?: true

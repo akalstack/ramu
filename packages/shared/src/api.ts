@@ -14,6 +14,7 @@ import type { BranchChoice, BranchNamingIntent, BranchNamingStrategy } from './w
 import type { AntigravitySignIn, ProviderEnvironmentStatus, ProviderEnvironmentValues } from './providers/environment'
 import type { WorkModel } from './providers/workModel'
 import type { HostOverview, HostDestination, HostTaskMethod } from './hostOverview'
+import type { PersonServerChange, PersonServerChoice } from './personTools'
 import type { BulkModelChangeResult, BulkModelItemRequest } from './chat/bulkModelChange'
 import type { ThreadDoneImpact } from './chat/threadDone'
 import type { RepositoryUse } from './workspace/repositoryRemoval'
@@ -2366,6 +2367,10 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.people'(): ChannelPeople
   /** Changes what Ramu calls a person, its note on them, how to talk to them, or their access. */
   'channels.person.update'(id: string, update: ChannelPersonUpdate): ChannelPeople
+  /** The MCP servers a person who can ask can be given, with their tools; empty where people can't be changed. */
+  'channels.person.servers'(): PersonServerChoice[]
+  /** Picks a server for a person who may use tools, changes how it works for them, or takes it away. */
+  'channels.person.server'(personId: string, serverId: string, change: PersonServerChange): ChannelPeople
   /** Adds someone by their id in a channel's app, with Can ask access. */
   'channels.person.add'(channelId: string, id: string, name: string): ChannelPeople
   /** Puts the second entry's accounts into the first, as one person. */

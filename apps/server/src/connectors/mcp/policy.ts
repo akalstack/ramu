@@ -14,8 +14,10 @@ import {
   type McpScope,
   type McpServerChoice,
   type McpToolChanges,
+  type ThreadChatApp,
   type ToolPlace,
 } from '@ramu/shared/mcp'
+import { guardsHome, type PersonServer, type PersonToolChoice } from '@ramu/shared/personTools'
 import { needsPerson } from './asks'
 import { forLogin, leftWithoutLogin, tidyLogins, type McpLoginChoice, type McpUse } from '@ramu/shared/mcpUse'
 
@@ -122,8 +124,8 @@ export interface ExternalMcpSession {
   accountId: string
   projectId: string | null
   role: 'interactive' | 'restricted' | 'background'
-  /** The chat app the thread answers, from the host's own record of the thread; owner is false for a Can ask sender. */
-  chatApp?: { id: string; owner: boolean }
+  /** The chat app the thread answers and who writes to it, from the host's own record of the thread. */
+  chatApp?: ThreadChatApp
   /** An explicit role policy may permit a particular background session. */
   externalToolsAllowed: boolean
   /** undefined inherits project policy; [] denies all connections. */
@@ -192,13 +194,29 @@ export function setConnectionIdentityScope(allow: typeof identityAllows) {
   identityAllows = allow
 }
 
-/** Whether a connection reaches a thread: its own scope, and the identity it was put in. */
-export const connectionApplies = (connection: Pick<McpConnectorConnection, 'id' | 'scope'>, place: ToolPlace) =>
-  scopeReaches(connection.scope, place) && identityAllows(connection.id, place.projectId)
+let serversOf: (chatApp: ThreadChatApp) => readonly PersonServer[] = () => []
 
-/** A grant only says where it may be used; who may use it in a chat app is the connection's choice, checked first. */
-const applies = (value: McpScope, place: ToolPlace) =>
-  scopeReaches(value, place.chatApp ? { ...place, chatApp: { id: place.chatApp.id, owner: true } } : place)
+/** Where the servers of people who can ask are kept; read again at every list and call, so a change counts at once. */
+export function setPersonServers(read: typeof serversOf) {
+  serversOf = read
+}
+
+/** The server as the owner lets the thread's sender use it; undefined when they may not. */
+export const personServer = (chatApp: ThreadChatApp, connectionId: string) =>
+  chatApp.owner ? undefined : serversOf(chatApp).find((server) => server.id === connectionId)
+
+/** Whether an identity's own server is one a thread without a project may use, as every chat app thread is. */
+export const outsideProjects = (connectionId: string) => identityAllows(connectionId, null)
+
+const ofPerson = (place: ToolPlace) => !!place.chatApp && !place.chatApp.owner
+
+/** Whether a connection reaches a thread: its own scope or the sender's own servers, and the identity it was put in. */
+export const connectionApplies = (connection: Pick<McpConnectorConnection, 'id' | 'scope'>, place: ToolPlace) =>
+  (ofPerson(place) ? !!personServer(place.chatApp!, connection.id) : scopeReaches(connection.scope, place)) &&
+  identityAllows(connection.id, place.projectId)
+
+/** A grant only says where the owner's threads may use it; a person's servers are chosen for them, and checked first. */
+const applies = (value: McpScope, place: ToolPlace) => ofPerson(place) || scopeReaches(value, place)
 const subset = (narrow: McpScope, wide: McpScope) =>
   wide.hostWide ||
   (!narrow.hostWide &&
@@ -334,6 +352,21 @@ export class McpConnectorPolicy {
   /** Its address or command changed, which ended its approvals, and it has not been turned on since. */
   mustTurnOnAgain(connectionId: string) {
     return this.reviews.again.includes(connectionId)
+  }
+
+  /** The tools turned on for a provider's agents, as an owner picking them for a person sees them. */
+  toolsFor(connectionId: string, provider: McpConnectorProviderAccount['provider']): PersonToolChoice[] {
+    const connection = this.connection(connectionId)
+    const grants = this.grantsOf(connection).filter((entry) => entry.provider === provider)
+    const pins = this.lastSeen(connectionId)?.pins ?? this.reviews.tools[connectionId]
+    return [...new Set(grants.flatMap((entry) => entry.tools.map((tool) => tool.name)))].sort().map((name) => {
+      const pin = pinned(pins, name)
+      return {
+        name,
+        ...(pin?.destructive || pin?.person ? { always: true as const } : {}),
+        ...(guardsHome(name) ? { guarded: true as const } : {}),
+      }
+    })
   }
 
   /** Whether a tool is still what the person accepted, by an approval of this exact catalog or of the tool itself. */
@@ -802,6 +835,7 @@ export class McpConnectorPolicy {
     const access = this.access(session, connectionId, catalogRevision)
     if (access.status !== 'approved') throw new Error(access.reason)
     const connection = this.connection(connectionId)
+    const unchanged = this.unchanged(connection, catalogRevision, tool)
     const permissions = this.matchingGrants(session, connection).flatMap((entry) =>
       entry.tools.filter((granted) => granted.name === tool.name),
     )
@@ -809,9 +843,9 @@ export class McpConnectorPolicy {
     // Always allowed only where every grant says so.
     return {
       action: permissions.some((granted) => granted.action === 'write') ? ('write' as const) : ('read' as const),
-      alwaysAllowed:
-        permissions.every((granted) => granted.approval === 'connection') &&
-        this.unchanged(connection, catalogRevision, tool),
+      alwaysAllowed: permissions.every((granted) => granted.approval === 'connection') && unchanged,
+      /** False for a tool that is no longer what the person turned on. */
+      unchanged,
       revision: access.revision,
       catalogRevision,
     }

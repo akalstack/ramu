@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { McpConnectorConnection, McpConnectorPolicyState } from '@ramu/shared/mcp'
 import type { McpLoginChoice } from '@ramu/shared/mcpUse'
-import { McpConnectorPolicy, mcpConnectorCatalogRevision, type ExternalMcpSession } from '../src/connectors/mcp/policy'
+import {
+  McpConnectorPolicy,
+  mcpConnectorCatalogRevision,
+  setPersonServers,
+  type ExternalMcpSession,
+} from '../src/connectors/mcp/policy'
 
 const input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'> = {
   name: 'Issue tracker',
@@ -376,6 +381,7 @@ describe('MCP connector revision and persistence safety', () => {
 })
 
 describe('MCP connector chat app scope', () => {
+  afterEach(() => setPersonServers(() => []))
   const WHATSAPP = 'whatsapp-1'
   const chatThread = (owner: boolean, id = WHATSAPP): Partial<ExternalMcpSession> => ({
     projectId: null,
@@ -407,20 +413,20 @@ describe('MCP connector chat app scope', () => {
     expect(access('account-a', chatThread(true, 'telegram-1'))).toBe('disabled')
   })
 
-  it('refuses a Can ask sender’s thread unless others may use it, and enforces it at dispatch', () => {
+  it('refuses a Can ask sender’s thread unless the owner picked the server for them, and enforces it at dispatch', () => {
     const { policy, connection, access } = chatOnly()
     expect(access('account-a', chatThread(false))).toBe('disabled')
     expect(() =>
       policy.authorize({ ...session, ...chatThread(false) }, connection.id, catalog, tool('turn_on_light')),
     ).toThrow('outside this session scope')
-    policy.setScope(connection.id, { projectIds: [], hostWide: false, channels: [{ id: WHATSAPP, others: true }] })
+    setPersonServers(() => [{ id: connection.id, use: 'ask', careful: true, tools: {} }])
     expect(access('account-a', chatThread(false))).toBe('approved')
     expect(
       policy.authorize({ ...session, ...chatThread(false) }, connection.id, catalog, tool('turn_on_light')),
     ).toMatchObject({ action: 'write' })
   })
 
-  it('keeps a host-wide server from someone other than the owner until the chat app lets others use it', () => {
+  it('keeps a host-wide server from someone other than the owner, whatever the chat app was set to', () => {
     const { policy, connection, addAccount, access } = setup()
     addAccount('account-a')
     policy.setScope(connection.id, { projectIds: [], hostWide: true })
@@ -436,7 +442,7 @@ describe('MCP connector chat app scope', () => {
     expect(access('account-a', chatThread(true))).toBe('approved')
     expect(access('account-a', chatThread(false))).toBe('disabled')
     policy.setScope(connection.id, { projectIds: [], hostWide: true, channels: [{ id: WHATSAPP, others: true }] })
-    expect(access('account-a', chatThread(false))).toBe('approved')
+    expect(access('account-a', chatThread(false))).toBe('disabled')
   })
 
   it('changes where a server is used without a new revision, carrying the approvals for its whole scope', () => {

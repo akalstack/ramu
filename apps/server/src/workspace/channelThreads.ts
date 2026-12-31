@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
+import type { ThreadChatApp } from '@ramu/shared/mcp'
 import type { TaskChannel } from '@ramu/shared/types'
 import type { Db } from '../db'
 import { isReadOnlyThread } from '../agent/readOnlyThreads'
@@ -168,15 +169,20 @@ export function releaseConversationThreads(db: Db, channelId: string): void {
 
 /**
  * The chat app a thread answers, from the host's own record, and whether it answers the app's owner: a conversation's own
- * thread takes only the owner's messages, and a Can ask sender's requests run in a read-only thread of their own.
+ * thread takes only the owner's messages, and a Can ask sender's requests run in a read-only thread of their own, which
+ * names that sender.
  */
-export function threadChatApp(db: Db, taskId: string): { id: string; owner: boolean } | null {
+export function threadChatApp(db: Db, taskId: string): ThreadChatApp | null {
   const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(channelThreadKey(taskId)) as
     { value: string } | undefined
   if (!row) return null
   const channel = JSON.parse(row.value) as { id?: unknown }
   if (typeof channel.id !== 'string') return null
-  return { id: channel.id, owner: !isReadOnlyThread(db, taskId) }
+  if (!isReadOnlyThread(db, taskId)) return { id: channel.id, owner: true }
+  const asker = db.prepare('SELECT value FROM app_state WHERE key = ?').get(askerThreadKey(taskId)) as
+    { value: string } | undefined
+  const place = asker ? (JSON.parse(asker.value) as AskerPlace) : null
+  return { id: channel.id, owner: false, ...(place?.channelId === channel.id ? { sender: place.senderId } : {}) }
 }
 
 /** Whether the thread answers someone who may only ask, so it reaches no more than `agent/askerLimit.ts` allows. */

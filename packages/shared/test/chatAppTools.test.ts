@@ -9,7 +9,6 @@ import {
   serverReach,
   skillReach,
   withChatApp,
-  withOthers,
 } from '../src/chatAppTools'
 import { scopeReaches, type McpScope } from '../src/mcp'
 
@@ -37,31 +36,19 @@ describe('scopeReaches', () => {
     expect(scopeReaches(project, owner(WHATSAPP))).toBe(false)
   })
 
-  it('gives someone other than the owner only what the chat app lets others use, even host-wide', () => {
+  it('never reaches someone other than the owner, whose servers are chosen for them', () => {
     expect(scopeReaches(homeAssistant, other(WHATSAPP))).toBe(false)
     expect(scopeReaches({ hostWide: true, projectIds: [] }, other(WHATSAPP))).toBe(false)
-    const shared = withOthers(homeAssistant, WHATSAPP, true)
-    expect(scopeReaches(shared, other(WHATSAPP))).toBe(true)
-    expect(scopeReaches(shared, other(TELEGRAM))).toBe(false)
-    expect(scopeReaches(withOthers({ hostWide: true, projectIds: [] }, WHATSAPP, true), other(WHATSAPP))).toBe(true)
+    expect(scopeReaches({ ...homeAssistant, channels: [{ id: WHATSAPP, others: true }] }, other(WHATSAPP))).toBe(false)
   })
 })
 
 describe('chat app scope changes', () => {
-  it('adds and removes a chat app, keeping what others may do in the apps that stay', () => {
-    const both = withChatApp(withOthers(homeAssistant, WHATSAPP, true), TELEGRAM, true)
-    expect(both.channels).toEqual([
-      { id: WHATSAPP, others: true },
-      { id: TELEGRAM, others: false },
-    ])
-    expect(withChatApp(both, TELEGRAM, false).channels).toEqual([{ id: WHATSAPP, others: true }])
+  it('adds and removes a chat app', () => {
+    const both = withChatApp(homeAssistant, TELEGRAM, true)
+    expect(both.channels!.map((use) => use.id)).toEqual([WHATSAPP, TELEGRAM])
+    expect(withChatApp(both, TELEGRAM, false)).toEqual(homeAssistant)
     expect(withChatApp(homeAssistant, WHATSAPP, false)).toEqual({ hostWide: false, projectIds: [] })
-  })
-
-  it('drops a host-wide entry once others are turned off, since the owner has it anyway', () => {
-    const everywhere = withOthers({ hostWide: true, projectIds: [] }, WHATSAPP, true)
-    expect(withOthers(everywhere, WHATSAPP, false)).toEqual({ hostWide: true, projectIds: [] })
-    expect(withOthers(homeAssistant, WHATSAPP, false).channels).toEqual([{ id: WHATSAPP, others: false }])
   })
 
   it('reads and writes the Where choice', () => {
@@ -71,16 +58,10 @@ describe('chat app scope changes', () => {
       channels: [WHATSAPP],
     })
     expect(placeOfScope(homeAssistant)).toEqual({ place: CHAT_APPS_PLACE, channels: [WHATSAPP] })
-    const shared = withOthers(homeAssistant, WHATSAPP, true)
-    expect(scopeForPlace(shared, CHAT_APPS_PLACE, [WHATSAPP, TELEGRAM]).channels).toEqual([
-      { id: WHATSAPP, others: true },
-      { id: TELEGRAM, others: false },
+    expect(scopeForPlace(homeAssistant, CHAT_APPS_PLACE, [WHATSAPP, TELEGRAM]).channels!.map((use) => use.id)).toEqual([
+      WHATSAPP,
+      TELEGRAM,
     ])
-    expect(scopeForPlace(shared, '', [])).toEqual({
-      hostWide: true,
-      projectIds: [],
-      channels: [{ id: WHATSAPP, others: true }],
-    })
     expect(scopeForPlace(homeAssistant, '', [])).toEqual({ hostWide: true, projectIds: [] })
     expect(scopeForPlace(homeAssistant, 'p1', [])).toEqual({
       hostWide: false,
@@ -135,7 +116,7 @@ describe('chatAppTools', () => {
       WHATSAPP,
       [
         server('search', { hostWide: true, projectIds: [] }),
-        server('home-assistant', withOthers(homeAssistant, WHATSAPP, true)),
+        server('home-assistant', homeAssistant),
         server('github', { hostWide: false, projectIds: ['p1'], channels: [{ id: WHATSAPP, others: false }] }),
         server('linear', { hostWide: false, projectIds: ['p1'] }),
         server('off-everywhere', { hostWide: true, projectIds: [] }, false),
@@ -150,12 +131,12 @@ describe('chatAppTools', () => {
         skill('old', { status: 'archived' }),
       ],
     )
-    expect(state.tools.map((tool) => [tool.name, tool.reach, tool.on, tool.others])).toEqual([
-      ['github', 'here-and-elsewhere', true, false],
-      ['home-assistant', 'only-here', true, true],
-      ['paused', 'only-here', false, undefined],
-      ['scenes', 'only-here', true, undefined],
-      ['search', 'everywhere', true, false],
+    expect(state.tools.map((tool) => [tool.name, tool.reach, tool.on])).toEqual([
+      ['github', 'here-and-elsewhere', true],
+      ['home-assistant', 'only-here', true],
+      ['paused', 'only-here', false],
+      ['scenes', 'only-here', true],
+      ['search', 'everywhere', true],
     ])
     expect(state.everywhereSkills.map((tool) => tool.name)).toEqual(['review'])
     expect(state.addable).toEqual([

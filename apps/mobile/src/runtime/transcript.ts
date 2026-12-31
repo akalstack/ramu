@@ -584,6 +584,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
               ? { saved: 'destination' as const }
               : {}),
         ...(e.outward ? { outward: e.outward } : {}),
+        ...(e.asker ? { asker: e.asker } : {}),
         ...(e.approvalKey && !e.approvalOnceOnly ? { rememberable: { project: !!e.approvalProjectId } } : {}),
         ...(e.approvalPatterns?.length ? { patterns: e.approvalPatterns } : {}),
         ...(e.approvalReviewRule ? { reviewRule: e.approvalReviewRule } : {}),

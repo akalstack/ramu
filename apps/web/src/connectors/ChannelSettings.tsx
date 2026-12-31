@@ -283,7 +283,10 @@ function WhoCanWrite({
         const person = personOf(entry.id)
         return (
           <SettingsRow key={entry.id}>
-            <SettingsLabel title={person?.called ?? entry.name} help={t(CAN_ASK_RIGHTS)} />
+            <SettingsLabel
+              title={person?.called ?? entry.name}
+              help={t(person?.servers ? 'Can ask and use tools' : CAN_ASK_RIGHTS)}
+            />
             <span className="flex flex-none items-center gap-1.5">
               {person && (
                 <Button variant="ghost" size="sm" onClick={() => openChannelPerson(person.id, host || undefined)}>

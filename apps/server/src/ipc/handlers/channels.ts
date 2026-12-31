@@ -13,6 +13,7 @@ import {
   type ChannelPersonUpdate,
   type ChannelUpdate,
 } from '@ramu/shared/types'
+import type { PersonServerChange } from '@ramu/shared/personTools'
 import { CALLED_MAX, NOTE_MAX, SAID_MAX } from '../../connectors/channels/people'
 import type { ChannelService } from '../../connectors/channels/service'
 import { conversationThreadKey } from '../../workspace/channelThreads'
@@ -31,7 +32,18 @@ const personUpdate = z
     about: z.string().max(NOTE_MAX).optional(),
     tone: z.string().max(200).optional(),
     said: z.string().max(SAID_MAX).optional(),
-    access: z.enum(['can-ask', 'none']).optional(),
+    access: z.enum(['can-ask', 'use-tools', 'none']).optional(),
+  })
+  .strict()
+const toolUse = z.enum(['ask', 'free'])
+const serverChange = z
+  .object({
+    use: toolUse.nullable().optional(),
+    careful: z.boolean().optional(),
+    tool: z
+      .object({ name: z.string().min(1).max(200), use: toolUse.nullable() })
+      .strict()
+      .optional(),
   })
   .strict()
 const update = z
@@ -209,6 +221,19 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
     'channels.person.update': {
       args: z.tuple([z.uuid(), personUpdate]),
       run: (id: string, update: ChannelPersonUpdate) => admin().updatePerson(id, update),
+    },
+    /** The MCP servers a person can be given, with the tools that are on. */
+    'channels.person.servers': {
+      args: z.tuple([]),
+      run: () => (administrator() ? (ctx.personServers?.() ?? []) : []),
+    },
+    'channels.person.server': {
+      args: z.tuple([z.uuid(), id, serverChange]),
+      run: (personId: string, serverId: string, change: PersonServerChange) => {
+        if (change.use && !ctx.personServers?.().some((server) => server.id === serverId))
+          throw new Error('That server can’t be used in chat apps on this host.')
+        return admin().changePersonServer(personId, serverId, change)
+      },
     },
     'channels.person.add': {
       args: z.tuple([z.uuid(), accountId, z.string().trim().max(200)]),

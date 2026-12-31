@@ -314,6 +314,8 @@ export type TranscriptItem = (
       saved?: 'project' | 'user' | 'destination'
       /** Sending, commenting, pushing, publishing, paying or deleting, in full, with Ramu's own checks. */
       outward?: import('@ramu/shared/outwardActions').OutwardAction
+      /** Someone who can ask in a chat app made this call: their name and words, and the call in plain words. */
+      asker?: { name: string; wrote: string; server: string; tool: string; values: string }
       /** The request can be remembered: for this user, and also for this project when it names one. */
       rememberable?: { project: boolean }
       /** Wider rules the agent offers beside this exact request. */

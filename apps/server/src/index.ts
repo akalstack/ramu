@@ -347,6 +347,8 @@ import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWor
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
+import { adoptSharedServers, askOwnerAboutCall } from './connectors/channels/ownerCalls'
+import { ASKER_PROVIDERS } from './agent/askerLimit'
 import { chatClearedKey, ThreadClear } from './background/threadClear'
 import { workNote } from '@ramu/shared/chat/workNote'
 import { HistoryTrim } from './agent/historyTrim'
@@ -420,7 +422,7 @@ import { onSlowStatement } from './preparedStatements'
 import { limitLog } from './background/logLimit'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
-import { setConnectionIdentityScope } from './connectors/mcp/policy'
+import { outsideProjects, setConnectionIdentityScope, setPersonServers } from './connectors/mcp/policy'
 import { isBuiltInTracker } from '@ramu/shared/builtInConnectors'
 import {
   NO_PROJECT,
@@ -2833,12 +2835,17 @@ const publicPages = new PublicPages(
 )
 void publicPages.restore(publicPageTunnel())
 let mcpConnector: McpConnectorService | undefined
+/** Moves servers shared with everyone in a chat app to the people there; set once chat apps are loaded. */
+let adoptShared = () => {}
 const getMcpConnector = (): McpConnectorService => {
   try {
     return (mcpConnector ??= new McpConnectorService(
       new McpConnectorStorage(workspace),
       undefined,
-      () => send('mcp:changed', {}),
+      () => {
+        adoptShared()
+        send('mcp:changed', {})
+      },
       undefined,
       (connection, session): Promise<Client | null> => connectors.suiteClient(connection, session.projectId),
     ))
@@ -3090,7 +3097,9 @@ const externalTools = new ExternalSessionTools(
   (sessionId, title, detail, signal) => agents.approveProductionDeploy(sessionId, title, detail, signal),
   {
     // The same setting that lets the agent go on while a question waits.
-    allowed: (sessionId) => agents.launchSettings(sessionId).asyncQuestions,
+    // Someone else's call waits with their request, so what comes of it is in the answer they get.
+    allowed: (sessionId) =>
+      agents.launchSettings(sessionId).asyncQuestions && !answersAsker(db, agents.get(sessionId).taskId),
     deliver: (sessionId, text, from) => agents.deliverUpdate(sessionId, text, from),
   },
   // A thread that works for someone else asks as Allow edits does, whatever its own access.
@@ -3098,6 +3107,15 @@ const externalTools = new ExternalSessionTools(
     const { taskId, settings } = agents.get(sessionId)
     return actsForOthers(db, taskId) ? 'edits' : settings.access
   },
+  (call) =>
+    askOwnerAboutCall(
+      {
+        requestPermission: (...args) => agents.requestPermission(...args),
+        askerSaid: (sessionId) => channelBridge.askerSaid(sessionId),
+        channels,
+      },
+      call,
+    ),
 )
 agents.connectorCalls = (sessionId) => ({
   setReviewed: (reviewed) => externalTools.setReviewed(sessionId, reviewed),
@@ -3534,14 +3552,27 @@ const channels = new ChannelService(
       ? new DiscordTransport(token)
       : new TelegramTransport(token, fetch, undefined, channelLanguage)
   },
-  () => send('channels:changed', null),
+  () => {
+    void externalTools.peopleChanged()
+    send('channels:changed', null)
+  },
   channelLanguage,
   undefined,
   undefined,
   (name, bytes) => attachmentStore.save(name, bytes),
 )
+setPersonServers((chatApp) => channels.serversFor(chatApp))
+adoptShared = () => adoptSharedServers(getMcpConnector(), channels)
+try {
+  adoptShared()
+} catch (error) {
+  console.error('Moving servers shared in chat apps to their people:', error)
+}
 // Work asked in a channel conversation gets its answer there, which is its notice.
 mobilePush.originOf = (sessionId, kind) => {
+  // A call by someone who can ask is put to the owner in their direct messages; their own chat only hears it waits.
+  if (kind === 'input' && answersAsker(db, agents.get(sessionId).taskId))
+    return channels.ownerPlace(threadChatApp(db, agents.get(sessionId).taskId)!.id)
   const origin = channels.originOf(sessionId)
   // A routine's run posts its result to the conversation that asked, which is the notice that it ended. A question in it
   // still reaches the person the usual way, as nothing is said there until the end.
@@ -3836,6 +3867,17 @@ const dispatcher = createDispatcher(
     remoteThreads,
     workSplits,
     channels,
+    personServers: () => {
+      const { policy } = getMcpConnector()
+      return policy
+        .snapshot()
+        .connections.filter((connection) => !connection.split && outsideProjects(connection.id))
+        .map(({ id, name, enabled }) => {
+          // Only an agent the host can hold to a person's limit answers them.
+          const tools = [...ASKER_PROVIDERS].flatMap((provider) => policy.toolsFor(id, provider))
+          return { id, name, tools, ...(enabled && tools.length ? {} : { off: true as const }) }
+        })
+    },
     inAppChat,
     chatInstructions,
     chatContext,

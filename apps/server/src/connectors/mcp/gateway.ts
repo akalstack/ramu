@@ -89,10 +89,14 @@ export interface ExternalMcpGatewayHost {
   /** Told when a server's tools began or stopped to differ from those the person accepted. */
   toolsChanged?(connection: McpConnectorConnection): void
   /**
-   * Whether a call waits for the person, by the session's access mode. Without it, every tool that is not always allowed
-   * asks.
+   * Whether a call waits for the person, by the session's access mode or by what the owner lets a chat app's sender do.
+   * `every-time` is one no lasting yes covers. Without it, every tool that is not always allowed asks.
    */
-  asks?(tool: Tool, alwaysAllowed: boolean): boolean
+  asks?(
+    tool: Tool,
+    alwaysAllowed: boolean,
+    call: { connectionId: string; arguments: Record<string, unknown>; unchanged: boolean },
+  ): boolean | 'every-time'
   /**
    * Asks the person. A production deploy comes here even when the tool is always allowed: it asks outside Full access,
    * and offers nothing lasting. `everyCall` is a tool whose maker wants a person in each call, so it offers none either.
@@ -377,16 +381,18 @@ export class ExternalMcpGateway {
       const catalogRevision = current.revision
       const permission = this.policy.authorize(this.session, connectionId, catalogRevision, upstream)
       /** The tool as the person's rules see it, whether this call of it deploys to production, and whether it asks. */
-      const judge = (listed: Tool, revision: string, alwaysAllowed: boolean) => {
+      const judge = (
+        listed: Tool,
+        revision: string,
+        { alwaysAllowed, unchanged }: { alwaysAllowed: boolean; unchanged: boolean },
+      ) => {
         const tool = this.policy.withAcceptedMarks(connectionId, revision, listed)
         const production = toolDeploy(tool, argumentsCopy) === 'production'
-        const asks =
-          production ||
-          (leftToPerson && !alwaysAllowed) ||
-          (this.host.asks?.(tool, alwaysAllowed) ?? (!alwaysAllowed || needsPerson(tool)))
-        return { tool, production, asks }
+        const host = this.host.asks?.(tool, alwaysAllowed, { connectionId, arguments: argumentsCopy, unchanged })
+        const asks = production || (leftToPerson && !alwaysAllowed) || (host ?? (!alwaysAllowed || needsPerson(tool)))
+        return { tool, production, asks: !!asks, everyCall: needsPerson(tool) || host === 'every-time' }
       }
-      const { tool, production, asks } = judge(upstream, catalogRevision, permission.alwaysAllowed)
+      const { tool, production, asks, everyCall } = judge(upstream, catalogRevision, permission)
       const call: ExternalMcpCall = {
         id: randomUUID(),
         sessionId: this.sessionId,
@@ -411,7 +417,7 @@ export class ExternalMcpGateway {
           arguments: structuredClone(argumentsCopy),
           signal: wanted,
           production,
-          everyCall: needsPerson(tool),
+          everyCall,
           ...(onShown ? { onShown } : {}),
         }))
       )
@@ -430,7 +436,7 @@ export class ExternalMcpGateway {
           checked.revision !== call.revision ||
           checked.action !== permission.action ||
           // Always allow may have been chosen on the card itself; a stricter choice or mode since then still counts.
-          (!asks && judge(now, revision, checked.alwaysAllowed).asks)
+          (!asks && judge(now, revision, checked).asks)
         )
           throw new Error('Connection or tool permissions changed during approval')
         wanted.throwIfAborted()
