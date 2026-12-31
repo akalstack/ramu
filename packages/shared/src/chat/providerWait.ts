@@ -1,3 +1,4 @@
+import { askerLeft } from '@ramu/shared/providers/askers'
 import { providerName } from '@ramu/shared/providers/providers'
 import type { AgentEvent, AgentProvider, AgentSettings, FallbackPreferences } from '../types'
 
@@ -106,24 +107,28 @@ export interface LimitTrayView {
   case: LimitTrayCase
   /** True when "Try again" (or "Resume") is the main button; otherwise the quiet "Try anyway". */
   primary: boolean
-  /** Which button label: `resume` only after a limit that reset with nothing run on its own. */
-  action: 'try-again' | 'try-anyway' | 'resume'
+  /**
+   * Which button label: `resume` only after a limit that reset with nothing run on its own, `switch-back` where trying
+   * again could only fail.
+   */
+  action: 'try-again' | 'try-anyway' | 'resume' | 'switch-back'
   /** A time to show: the reset when it is known, else absent. */
   resetAt?: number
 }
 
 /** The tray row, button and prominence for a wait. */
 export function limitTrayView(
-  wait: Pick<ProviderWaitState, 'retryAt' | 'guessed'>,
+  wait: Pick<ProviderWaitState, 'retryAt' | 'guessed'> & Partial<Pick<ProviderWaitState, 'provider' | 'reason'>>,
   autoResume: boolean,
   now = Date.now(),
 ): LimitTrayView {
   const kind = limitTrayCase(wait, autoResume, now)
   const known = kind === 'auto-known' || kind === 'off-known'
+  const left = askerLeft(wait.provider, wait.reason)
   return {
     case: kind,
-    primary: !known,
-    action: kind === 'reset-off' ? 'resume' : known ? 'try-anyway' : 'try-again',
+    primary: !known || left,
+    action: left ? 'switch-back' : kind === 'reset-off' ? 'resume' : known ? 'try-anyway' : 'try-again',
     ...(known ? { resetAt: wait.retryAt } : {}),
   }
 }

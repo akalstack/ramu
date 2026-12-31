@@ -1,3 +1,4 @@
+import { isRetry } from '@ramu/shared/chat/visibleMessage'
 import { clipText, clipTextEnd } from '@ramu/shared/text'
 import type { AgentEvent, AgentProvider, HandoffCause, HandoffInfo } from '@ramu/shared/types'
 
@@ -9,6 +10,7 @@ function renderLine(e: AgentEvent): string | null {
     const label = e.taskType === 'local_bash' ? 'COMMAND' : 'SUB-AGENT'
     return `${label} ${e.name} (${e.status})${e.summary && e.summary !== e.name ? `: ${e.summary}` : ''}`
   }
+  if (e.kind === 'user' && isRetry(e.text) && !e.attachments?.length) return null
   if (e.kind === 'user')
     return `USER: ${e.text}${e.attachments?.length ? '\nAttached files: ' + e.attachments.map((file) => `${JSON.stringify(file.name)} saved at ${JSON.stringify(file.path)}`).join(', ') : ''}`
   if (e.kind === 'interactive')

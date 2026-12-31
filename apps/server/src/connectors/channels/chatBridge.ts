@@ -19,7 +19,7 @@ import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
 import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
 import { isReadOnlyThread, markReadOnly } from '../../agent/readOnlyThreads'
-import { ASKER_PROVIDERS } from '../../agent/askerLimit'
+import { ASKER_PROVIDERS } from '@ramu/shared/providers/askers'
 import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import { questionKey } from '@ramu/shared/chat/questions'
 import { readInputSummaries } from '../../agent/inputSummaries'
@@ -162,6 +162,10 @@ export interface ChannelHost {
     status: ThreadOutcome
     /** An agent is at work on a turn now, so a reply is coming: what "typing…" in a chat app shows. */
     working?: boolean
+    /** It waits for a usage limit to reset, or for the person to pick another login. */
+    held?: true
+    /** The person marked the thread done or archived it. */
+    closed?: true
     reply: string | null
     /** The turn ended with only `(quiet)`: a report that needs nothing from the person, so nothing is sent. */
     quiet?: boolean
@@ -409,6 +413,12 @@ export class ChatBridge implements ChannelHost {
     return task.status === 'archived' && task.archivedBy?.kind !== 'ramu' ? null : taskId
   }
 
+  /** Whether the person put the thread away: marked it done or archived it, which cleanup's own archiving is not. */
+  private putAway(taskId: string): boolean {
+    const task = this.workspace.getTask(taskId)
+    return !!task.doneAt || (task.status === 'archived' && task.archivedBy?.kind !== 'ramu')
+  }
+
   /** Brings a thread back that cleanup archived or that was marked done. */
   private reopen(taskId: string): void {
     if (this.workspace.getTask(taskId).status === 'archived') this.workspace.setArchived(taskId, false)
@@ -600,6 +610,8 @@ export class ChatBridge implements ChannelHost {
       // Narrower than a running status, which covers hours at a usage limit: an agent is at work on a turn now.
       working:
         ['starting', 'running'].includes(this.agents.get(sessionId).state) && !this.agents.providerWait(sessionId),
+      ...(this.agents.providerWait(sessionId) ? { held: true as const } : {}),
+      ...(this.putAway(this.agents.get(sessionId).taskId) ? { closed: true as const } : {}),
       reply: row?.text?.trim() || null,
       ...(quiet ? { quiet: true } : {}),
       ...(surfaces.length ? { surfaces } : {}),

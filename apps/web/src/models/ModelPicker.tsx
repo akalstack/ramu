@@ -102,7 +102,7 @@ export function ModelPicker({
   account?: ReactNode
 }) {
   const language = useLanguage()
-  const { catalogs, preferences, state, reading, reload } = useModelSets()
+  const { catalogs, preferences, state, reading, reload, why } = useModelSets()
   const app = useAppSettings()
   // A dropped row stays where it landed while the save runs, instead of snapping back until the host answers.
   const [landedFavorites, setLandedFavorites] = useState<string[] | null>(null)
@@ -782,6 +782,14 @@ export function ModelPicker({
         </DndContext>
         {effort}
         {account && <div className="flex-none border-t border-(--line) p-1">{account}</div>}
+        {why && (
+          <p
+            className="m-0 flex-none border-t border-(--line) px-3 py-2 text-caption text-muted-foreground"
+            role="note"
+          >
+            {t(why)}
+          </p>
+        )}
         <div className="flex flex-none items-center justify-between gap-2 border-t border-(--line) p-1">
           <Button
             variant="ghost"

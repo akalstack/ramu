@@ -144,6 +144,7 @@ describe('the words for a limit no fallback takes over from', () => {
       'signed-out': 'The fallback login is signed out.',
       off: 'The fallback login is off.',
       unavailable: 'The fallback model is not available on this host.',
+      'asks-only': 'This thread answers someone who can only ask, so it stays on Claude Code.',
       'not-allowed': 'No fallback model is allowed for started threads.',
       mixed: 'No fallback model can be used now.',
     } satisfies Record<NoFallbackReason, string>

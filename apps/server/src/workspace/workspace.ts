@@ -115,10 +115,11 @@ const PLACE_KEY = 'thread-place:'
 const GROUP_KEY = 'project-group:'
 
 // An asker's thread names the thread of the conversation it is listed beside, which can start after it.
-const CHANNEL = `(SELECT CASE WHEN json_extract(a.value, '$.asksIn') IS NULL THEN a.value
+const CHANNEL = `(SELECT json_patch(CASE WHEN json_extract(a.value, '$.asksIn') IS NULL THEN a.value
       ELSE json_patch(json_remove(a.value, '$.asksIn'), json_object('beside',
         (SELECT json_extract(c.value, '$') FROM app_state c
-          WHERE c.key = 'channel-conversation:' || json_extract(a.value, '$.asksIn')))) END
+          WHERE c.key = 'channel-conversation:' || json_extract(a.value, '$.asksIn')))) END,
+      CASE WHEN EXISTS (SELECT 1 FROM app_state r WHERE r.key = 'read-only-thread:' || t.id) THEN '{"asks":true}' ELSE '{}' END)
     FROM app_state a WHERE a.key = 'channel-thread:' || t.id) AS channel`
 
 const STARTED_FROM = `(SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),

@@ -1181,6 +1181,20 @@ describe('results for the chat app that asked', () => {
     await service.tick(noon + 3000)
     expect(answer).not.toHaveBeenCalled()
   })
+  it('still posts the answer of a failed run once its thread goes on and ends well', async () => {
+    const s = save()
+    await service.tick(noon)
+    state = 'failed'
+    await service.tick(noon + 1000)
+    await service.tick(noon + 2000)
+    expect(answer).toHaveBeenCalledTimes(1)
+    vi.spyOn(service as unknown as { lastSeq(id: string): number }, 'lastSeq').mockReturnValue(7)
+    state = 'idle'
+    await service.tick(noon + 3000)
+    await service.tick(noon + 4000)
+    expect(answer.mock.calls.slice(1)).toEqual([[chat, { sessionId: 'session', after: 0 }]])
+    expect(service.runs(s.id)).toMatchObject([{ status: 'failed' }])
+  })
   it('says that a run which never started failed', async () => {
     start.mockImplementation(() => {
       throw new Error('No login')

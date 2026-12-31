@@ -1,11 +1,17 @@
+import { ASKER_PROVIDER_REFUSED } from '@ramu/shared/providers/askers'
+
 export interface AgentErrorView {
   /** Says what went wrong in Ramu's words; the provider's own message stays underneath. */
   title: string
   /** The next step that fixes it, when there is one. */
-  action?: 'model' | 'providers' | 'retry' | 'continue'
+  action?: 'model' | 'providers' | 'retry' | 'continue' | 'switch-back'
 }
 
 const KINDS: [RegExp, AgentErrorView][] = [
+  [
+    new RegExp(`^${ASKER_PROVIDER_REFUSED.slice(0, 60)}`),
+    { title: 'This thread runs on Claude Code', action: 'switch-back' },
+  ],
   // Nothing can run in a folder that is not there; trying again only helps once it is back.
   [/^The folder this thread works in is gone\b/, { title: 'The folder is gone', action: 'continue' }],
   // Every login of the provider is off (or none is on): another model cannot fix it, turning a login on can.

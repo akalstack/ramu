@@ -1,3 +1,4 @@
+import { ASKER_STAYS } from '../src/providers/askers'
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildBulkUndoItems,
@@ -8,6 +9,7 @@ import {
   fillBulkTargets,
   planBulkRows,
   mergeBulkModelChoice,
+  classifyBulkConfigureError,
   previewBulkModelItem,
   summarizeBulkModelResults,
   threadsHeldWith,
@@ -496,4 +498,14 @@ describe('the threads a chat has waiting at a limit', () => {
     expect(find(all, on)!.until).toEqual([7])
     expect(find([chat, under('free', {})])).toBeNull()
   })
+})
+
+it('keeps a thread that answers someone who may only ask on its provider', () => {
+  const input = { hostOnline: true, viewOnly: false, archived: false, hasTarget: true, asks: true }
+  const current = { provider: 'claude-code' as const, model: 'a', effort: null, serviceTier: 'standard' as const }
+  const to = (provider: 'claude-code' | 'codex') =>
+    previewBulkModelItem({ ...input, current, choice: { ...current, provider, model: 'b' } })
+  expect(to('codex')).toMatchObject({ status: 'skip', reason: 'asks-only' })
+  expect(to('claude-code').status).toBe('apply')
+  expect(classifyBulkConfigureError(new Error(ASKER_STAYS), 'codex').reason).toBe('asks-only')
 })

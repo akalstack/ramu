@@ -211,6 +211,7 @@ import { useSendsLasting } from '../../../runtime/useSendsLasting'
 import { outboxBlocked, outboxDelivering, outboxTryingAgain } from '../../../runtime/waitingOutbox'
 import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
+import { OpenAnswerChip, useOpenAnswer } from '../../../components/OpenAnswerChip'
 import { isResumePrompt, RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { queuedAsSent, queuedShows, sendAllIds } from '@ramu/shared/chat/queueActions'
 import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker } from '@ramu/shared/chat/steerRows'
@@ -1022,6 +1023,17 @@ function ChatView({
   }, [routeHost, routeSettings, routeOnline, viewOnly, routeUsage])
   const setStaged = (next: { chatId: string; model: import('../../../components/Composer').ModelChoice } | null) => {
     if (modelDraftKey) store.setDraft(modelDraftKey, next ? JSON.stringify(next.model) : '')
+  }
+  const openAnswer = useOpenAnswer(
+    chat?.computerId ?? '',
+    chat?.channel?.asks && !viewOnly ? (chat.sessionId ?? undefined) : undefined,
+  )
+  /** Trying again runs on the model picked in the message box, as the next message would. */
+  const applyStaged = async () => {
+    if (!staged || staged.chatId !== chat?.id) return
+    const { provider, model, effort, settings } = staged.model
+    await store.setModel(chat.id, provider, model, effort, settings)
+    setStaged(null)
   }
   // A model left for the next send when the thread comes to a usage limit goes now: the turn waiting there takes it.
   const atWait = !!chat && !viewOnly && chat.status !== 'running' && !!limitWaitOf(chat.items, chat.doneAt)
@@ -2410,6 +2422,7 @@ function ChatView({
               ...(chat.goal ? { openGoal: () => setGoalOpen(true) } : {}),
               fork: (seq) => void forkFromReply(seq),
               continueElsewhere: confirmContinue,
+              beforeRetry: applyStaged,
               // A chat has no branch to fork: its replies start threads in a project instead.
               ...(isConversation(chat) ? { startThread: (text: string) => setStartFrom(text.slice(0, 20_000)) } : {}),
               goTo: (itemId) => {
@@ -2855,7 +2868,10 @@ function ChatView({
                                   parked={parked.data}
                                   follow={setFollowLimitMove}
                                   onMoveOn={setMoveOn}
-                                  onContinue={followSend}
+                                  onContinue={() => {
+                                    followSend()
+                                    return applyStaged()
+                                  }}
                                   onShowGoal={() => setGoalOpen(true)}
                                 >
                                   {(goalSaid) => (
@@ -2971,13 +2987,22 @@ function ChatView({
                               return sent
                             }}
                             extraContent={
+                              !!openAnswer ||
                               readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0 ||
                               (attachedComments.length > 0 && !editing && !queuedEdit.edit)
                             }
                             header={
+                              openAnswer ||
                               attachedComments.length ||
                               readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
                                 <>
+                                  {openAnswer && chat.sessionId ? (
+                                    <OpenAnswerChip
+                                      open={openAnswer}
+                                      hostId={chat.computerId}
+                                      sessionId={chat.sessionId}
+                                    />
+                                  ) : null}
                                   {!editing && !queuedEdit.edit ? (
                                     <PendingReviewComments
                                       groups={attachedComments}
@@ -3076,6 +3101,7 @@ function ChatView({
                             offline={offline}
                             restore={restore}
                             limited={!!limit && !running}
+                            asks={chat.channel?.asks}
                             loginPending={!chat.sessionId}
                             resumeLabel={
                               limit && !stopped ? (limit.action === 'resume' ? t.resume : t.tryAgain) : undefined

@@ -36,10 +36,14 @@ export const withHiddenContext = (typed: string, hidden: string): string =>
   hidden ? `${typed}${CONTEXT_MARKER}${hidden}\n</ramu-context>` : typed
 
 /** What Continue and Try again send: words for the agent alone, so the transcript draws no message for it. */
-export const RESUME_PROMPT = withHiddenContext('', 'Continue where you left off.')
+const RESUME_WORDS = 'Continue where you left off.'
+export const RESUME_PROMPT = withHiddenContext('', RESUME_WORDS)
 
 /** Whether a message is that one, whatever context was added after it. */
 export const isResumePrompt = (text: string): boolean => text.trimStart().startsWith(RESUME_PROMPT.trimStart())
+
+/** Whether a message only asks to try again: that one, or the same words in sight, which older apps send. */
+export const isRetry = (text: string): boolean => isResumePrompt(text) || text.trim() === RESUME_WORDS
 
 /** The reverse of `withHiddenContext`: what the person would type, and the hidden context after it. */
 export function splitHiddenContext(text: string): { typed: string; hidden: string } {

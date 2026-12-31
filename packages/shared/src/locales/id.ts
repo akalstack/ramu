@@ -12821,6 +12821,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The fallback login is off.': 'Login fallback dimatikan.',
   'The fallback model is not available on this host.': 'Model fallback tidak tersedia di host ini.',
   'No fallback model is allowed for started threads.': 'Tidak ada model fallback yang diizinkan untuk thread yang dimulai.',
+  'This thread answers someone who can only ask, so it stays on Claude Code.':
+    'Thread ini menjawab orang yang hanya bisa bertanya, jadi tetap di Claude Code.',
+  'It answers someone who can only ask, so it stays on Claude Code':
+    'Thread ini menjawab orang yang hanya bisa bertanya, jadi tetap di Claude Code',
+  'This thread runs on Claude Code': 'Thread ini berjalan di Claude Code',
+  'Switch back to Claude Code': 'Kembali ke Claude Code',
+  'I can’t answer this right now. The answer comes here later.':
+    'Saya belum bisa menjawab ini sekarang. Jawabannya menyusul di sini.',
+  'The answer goes to {name} on {app}': 'Jawabannya dikirim ke {name} di {app}',
+  'Don’t send it to them': 'Jangan kirim ke orang itu',
+  'Lets you keep the answer in Ramu': 'Untuk menyimpan jawabannya di Ramu saja',
   'No fallback model can be used now.': 'Tidak ada model fallback yang bisa dipakai sekarang.',
   'Near its limit until {0}': 'Mendekati batas hingga {0}',
   'Near its limit': 'Mendekati batas',

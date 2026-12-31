@@ -2372,6 +2372,10 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.setToken'(id: string, token?: string, appToken?: string): ChannelInfo
   /** Connects a channel that failed again now. */
   'channels.retry'(id: string): ChannelInfo
+  /** Who in a chat app still waits for this thread's answer after a turn there failed; null when nobody does. */
+  'channels.openAnswer'(sessionId: string): import('./chat/openAnswer').OpenAnswer | null
+  /** The owner does not answer them: what goes on in the thread stays in the app. */
+  'channels.leaveUnanswered'(sessionId: string): void
   /** Sends a test message to the owner's direct messages. */
   'channels.test'(id: string): { sent: true }
   /** Changes who may talk on a channel, its reactions or its limit. */

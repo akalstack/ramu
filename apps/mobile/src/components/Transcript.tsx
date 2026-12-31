@@ -170,6 +170,7 @@ import { pickFolder } from '../runtime/folderPick'
 import { QuietText, TEXT_SCALE, control, font, iconButtonGlyph, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
+import { SWITCH_BACK } from '@ramu/shared/providers/askers'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { settledGroupRow, toolMark } from '../runtime/toolGroupLine'
@@ -422,6 +423,8 @@ interface MessageMenuActions {
   offline?: boolean
   hasSession?: boolean
   inChat?: boolean
+  /** Applies a model picked in the message box and not sent yet, so trying again runs on it. */
+  beforeRetry?(): Promise<void>
   quote(text: string): void
   quoteNew(text: string): void
   edit(seq: number, text: string, files: Attachment[]): void
@@ -1145,7 +1148,7 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
   const retrying = useRef(false)
   // While a usage limit holds the thread, the tray above the composer owns trying again.
   const canRetry =
-    action === 'retry' &&
+    (action === 'retry' || action === 'switch-back') &&
     last &&
     !limitWaitOf(chat.items, chat.doneAt) &&
     !!chat.sessionId &&
@@ -1169,13 +1172,15 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
         actions={
           canRetry ? (
             <RowAction
-              label={say('Try again')}
+              label={say(action === 'retry' ? 'Try again' : SWITCH_BACK)}
               primary
               onPress={() => {
                 if (retrying.current) return
                 retrying.current = true
-                void store
-                  .invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], [])
+                void Promise.resolve(menu?.beforeRetry?.())
+                  .then(() =>
+                    store.invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], []),
+                  )
                   .catch((error) => showError(error instanceof Error ? error.message : String(error)))
                   .finally(() => {
                     retrying.current = false

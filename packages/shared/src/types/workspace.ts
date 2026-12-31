@@ -420,6 +420,8 @@ export interface TaskChannel {
   inApp?: true
   /** On a **Can ask** sender's thread: the thread of the conversation they write in, which it is listed beside. */
   beside?: string
+  /** The thread answers someone who may only ask, so it runs only on `ASKER_PROVIDERS`. */
+  asks?: true
 }
 
 export interface ThreadOrigin {

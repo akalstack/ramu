@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, Clock3, RefreshCw, WifiOff } from '@/icons'
 import type { NoFallbackReason } from '@ramu/shared/providers/routing'
+import { SWITCH_BACK } from '@ramu/shared/providers/askers'
 import { limitTrayView, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
@@ -10,7 +11,12 @@ import { StateLine, StateText } from '../needs-you/StateLine'
 import { autoResumeLabel, autoResumeSection, autoResumeTitle, type AutoResumeControl } from './autoResumeMenu'
 import { useRestartingHosts } from '../workspace/restartingHosts'
 
-const ACTION_LABEL = { 'try-again': 'Try again', 'try-anyway': 'Try anyway', resume: 'Resume' } as const
+const ACTION_LABEL = {
+  'try-again': 'Try again',
+  'try-anyway': 'Try anyway',
+  resume: 'Resume',
+  'switch-back': SWITCH_BACK,
+} as const
 
 /**
  * The line for a thread at a usage limit. The thread is not failed: messages are kept and sent when it continues. Its

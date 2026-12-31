@@ -94,7 +94,7 @@ export function ThreadStateStrip({
   /** Told what to call when the person sends: they have moved on from what is finished. */
   onMoveOn: (seen: (() => void) | null) => void
   /** The thread is about to go on, so the conversation follows its end again. */
-  onContinue: () => void
+  onContinue: () => unknown
   onShowGoal: () => void
   children: (goalSaid: boolean) => ReactNode
 }) {
@@ -237,13 +237,13 @@ export function ThreadStateStrip({
           action: act(
             label,
             () => {
-              onContinue()
-              run(() =>
-                retryThread(store.invoke as unknown as Parameters<typeof retryThread>[0], {
+              run(async () => {
+                await onContinue()
+                await retryThread(store.invoke as unknown as Parameters<typeof retryThread>[0], {
                   hostId: chat.computerId,
                   taskId: chat.taskId,
-                }),
-              )
+                })
+              })
             },
             true,
           ),

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { askerLeft } from '@ramu/shared/providers/askers'
 import { limitHolder } from '@ramu/shared/chat/providerWait'
 import {
   finishedStateKeys,
@@ -63,8 +64,8 @@ interface StripProps {
   /** The conversation its messages and goal belong to. */
   sessionId?: string
   limit?: LimitActions
-  /** The thread is about to go on, so the conversation follows its end again. */
-  onContinue?: () => void
+  /** The thread is about to go on: the conversation follows its end again, on the model the person picked. */
+  onContinue?: () => unknown
 }
 
 const NO_FOLLOW: LimitActions['follow'] = { current: null }
@@ -398,8 +399,10 @@ function LimitLine({
   onPickModel: () => void
 }) {
   const loginLabel = useAccountLabel('mention')
-  const logins = useOtherLogins(move ? limit.settings : null)
   const wait = limit.retry.wait
+  // On a provider it may not run on, no login there helps: its one step is back.
+  const left = !!wait && askerLeft(wait.provider, wait.reason)
+  const logins = useOtherLogins(move && !left ? limit.settings : null)
   if (!wait) return null
   return (
     <LimitTrayRow

@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { translate } from '@ramu/shared/i18n'
 import type { ThreadChatApp } from '@ramu/shared/mcp'
+import type { OpenAnswer } from '@ramu/shared/chat/openAnswer'
 import { groupReaderKey, type RepositoryReader } from '@ramu/shared/chatRepositories'
 import type { PersonServer, PersonServerChange } from '@ramu/shared/personTools'
 import { clipText } from '@ramu/shared/text'
@@ -70,6 +71,7 @@ import {
   ALBUM_SIZE,
   CHANNEL_FILE_LIMITS,
   SignedOut,
+  SendUnsure,
   TokenRefused,
   type ListedChat,
   type ChannelTransport,
@@ -216,6 +218,13 @@ interface Pending {
   thread?: string
   /** A turn that read the message ran into a limit and is tried again, so the next reply answers it. */
   started?: true
+  /**
+   * A turn that read the message failed and Ramu does not try again by itself. The request stays open: the next turn in
+   * that thread that ends well answers it, whatever started that turn.
+   */
+  failed?: true
+  /** Whether the sender was told that the answer comes later. */
+  putOff?: true
   /**
    * What the agent wrote before it started on the request, as sent to the conversation ahead of the answer; empty when
    * it had nothing to send there. Kept, so a request gets one such message whatever interrupts its turn.
@@ -954,10 +963,7 @@ export class ChannelService {
     this.setState(SEEN_CHATS, chats)
     this.host.releaseConversations(id)
     this.dropCursors(id)
-    this.setState(
-      PENDING,
-      this.pending().filter((entry) => entry.channelId !== id),
-    )
+    this.savePending(this.pending().filter((entry) => entry.channelId !== id))
     this.save(this.saved().filter((channel) => channel.id !== id))
   }
 
@@ -1780,10 +1786,7 @@ export class ChannelService {
   /** `/clear` from the owner: what runs here stops and the conversation's thread starts over, its earlier messages deleted. */
   private async clearHere(channel: SavedChannel, message: IncomingMessage) {
     const { place } = this.conversation(channel, message)
-    this.setState(
-      PENDING,
-      this.pending().filter((entry) => entry.askedBy || !samePlace(placeOf(entry), place)),
-    )
+    this.savePending(this.pending().filter((entry) => entry.askedBy || !samePlace(placeOf(entry), place)))
     // The thread starts over, so what it says next is counted from the start.
     this.dropCursor(place)
     const cleared = await this.host.clearConversation(place)
@@ -1814,10 +1817,7 @@ export class ChannelService {
     const working = this.host
       .conversationThreads()
       .filter((thread) => inside(thread.place) && this.host.progress(thread.sessionId, thread.revision).working)
-    this.setState(
-      PENDING,
-      this.pending().filter((entry) => !here(entry)),
-    )
+    this.savePending(this.pending().filter((entry) => !here(entry)))
     // A Can ask sender's thread goes on with what waits in it, so that is taken out first.
     for (const entry of stopped)
       if (entry.askedBy && entry.detail !== undefined)
@@ -2000,9 +2000,8 @@ export class ChannelService {
       )
       change = { ...sent, detail: origin.detail }
     }
-    this.setState(
-      PENDING,
-      this.pending().map((item) => (item.id === entry.id ? { ...item, ...change } : item)),
+    this.savePending(
+      this.pending().map((item) => (item.id === entry.id ? { ...item, ...change, failed: undefined } : item)),
     )
   }
 
@@ -2027,7 +2026,7 @@ export class ChannelService {
     )
     const entry = this.open(channelId, conversationId, messageId)
     if (!entry) return
-    let dropped = entry.detail !== undefined && !!this.host.withdraw(entry.sessionId, entry.detail)
+    let dropped = !!entry.failed || (entry.detail !== undefined && !!this.host.withdraw(entry.sessionId, entry.detail))
     // Its thread is only just starting on it, and on nothing else.
     if (
       !dropped &&
@@ -2038,8 +2037,7 @@ export class ChannelService {
       await this.host.stop(entry.sessionId)
       dropped = true
     }
-    this.setState(
-      PENDING,
+    this.savePending(
       dropped
         ? this.pending().filter((item) => item.id !== entry.id)
         : this.pending().map((item) => (item.id === entry.id ? { ...item, deleted: true as const } : item)),
@@ -2137,12 +2135,38 @@ export class ChannelService {
       .slice(-GROUP_CONTEXT.messages)
   }
 
+  /**
+   * Whose request in this thread is still without an answer after its turn failed or while it waits for a limit: the
+   * next turn that ends well there answers it in their chat.
+   */
+  openAnswer(sessionId: string): OpenAnswer | null {
+    const entry = this.pending().findLast((item) => item.sessionId === sessionId && awaited(item))
+    const channel = entry && this.saved().find((item) => item.id === entry.channelId)
+    return channel ? { name: entry.askedBy!.name, app: APP_NAMES[channel.kind] } : null
+  }
+
+  /** The owner chose not to answer: what goes on in the thread is not sent to that chat. */
+  leaveUnanswered(sessionId: string): void {
+    this.savePending(this.pending().filter((item) => !(item.sessionId === sessionId && awaited(item))))
+  }
+
   private pending(): Pending[] {
     return this.getState<Pending[]>(PENDING, [])
   }
 
+  /** Clients say above the message box whose answer is still to come, so they hear when that changes. */
+  private savePending(entries: Pending[]) {
+    const open = () =>
+      this.pending()
+        .flatMap((entry) => (awaited(entry) ? [entry.id] : []))
+        .join()
+    const before = open()
+    this.setState(PENDING, entries)
+    if (open() !== before) this.changed()
+  }
+
   private track(entry: Omit<Pending, 'id' | 'at'>, now: number) {
-    this.setState(PENDING, [...this.pending(), { ...entry, id: randomUUID(), at: now }].slice(-100))
+    this.savePending([...this.pending(), { ...entry, id: randomUUID(), at: now }].slice(-100))
     // A conversation's first message: its thread is sent from here on.
     if (entry.place && !entry.askedBy && !this.cursors()[cursorKey(entry.place)])
       this.setCursor(entry.place, { sessionId: entry.sessionId, seq: entry.after, since: now })
@@ -2219,11 +2243,7 @@ export class ChannelService {
         taskId: entry.askedBy?.taskId ?? threads.find((thread) => thread.sessionId === entry.sessionId)?.taskId ?? '',
       }
       const done = await this.attempt(entry.id, target, now, () => this.answerOne(entry, target, typing, now))
-      if (done)
-        this.setState(
-          PENDING,
-          this.pending().filter((item) => item.id !== entry.id),
-        )
+      if (done) this.savePending(this.pending().filter((item) => item.id !== entry.id))
     }
     // Whatever ended it: the reply went, the work was stopped or failed, or it now waits on the person or a limit.
     for (const key of shown) if (!typing.has(key) && !this.hearing.has(key)) await this.stopTyping(key)
@@ -2261,10 +2281,7 @@ export class ChannelService {
     const channel = this.channel(entry.channelId)
     const ids = new Set(entries.map((item) => item.id))
     const tell = (told: string | undefined) =>
-      this.setState(
-        PENDING,
-        this.pending().map((item) => (ids.has(item.id) ? { ...item, told } : item)),
-      )
+      this.savePending(this.pending().map((item) => (ids.has(item.id) ? { ...item, told } : item)))
     const body = splitEmbeddedFiles(this.introductions(channel, entry, text, now).replace(OWNER_LINES, '')).text.trim()
     // A question is for the end of the turn, where it can be answered.
     if (!body || lastQuestion(body)) return tell('')
@@ -2378,7 +2395,9 @@ export class ChannelService {
       const covered = this.pending().filter((entry) => mine(entry) && covers(entry, turn))
       // A turn a limit or a restart cut short, which Ramu carries on by itself, is not the answer yet.
       const retrying = (turn.failed || turn.interrupted) && this.host.progress(sessionId, after).status === 'running'
-      if (!retrying) {
+      // Trying again failed too: that was said once.
+      const again = turn.failed && covered.length > 0 && covered.every((entry) => entry.failed)
+      if (!retrying && !again) {
         const channel = this.channel(place.channelId)
         const sent = await this.attempt(`${cursorKey(place)}:${turn.seq}`, target, now, async () => {
           await this.deliverTurn(channel, thread, turn, covered, target, now)
@@ -2386,14 +2405,17 @@ export class ChannelService {
         })
         if (!sent) return
       }
-      const done = new Set(retrying ? [] : covered.map((entry) => entry.id))
-      this.setState(
-        PENDING,
-        this.pending()
-          .filter((entry) => !done.has(entry.id))
-          .map((entry) =>
-            retrying && covered.some((item) => item.id === entry.id) ? { ...entry, started: true } : entry,
-          ),
+      const read = new Set(covered.map((entry) => entry.id))
+      this.savePending(
+        this.pending().flatMap((entry): Pending[] => {
+          if (!read.has(entry.id))
+            // The conversation went on without it: what is answered now was asked after it.
+            return mine(entry) && entry.failed && !turn.failed && !turn.interrupted && turn.seq > entry.after
+              ? []
+              : [entry]
+          if (retrying) return [{ ...entry, started: true }]
+          return turn.failed ? [{ ...entry, started: undefined, failed: true, after: turn.seq }] : []
+        }),
       )
       cursor = { sessionId, seq: turn.seq, since: turn.at }
       this.setCursor(place, cursor)
@@ -2423,8 +2445,7 @@ export class ChannelService {
       return
     }
     const change = (changes: Map<string, Partial<Pending> | null>) =>
-      this.setState(
-        PENDING,
+      this.savePending(
         this.pending().flatMap((entry) => {
           const next = changes.get(entry.id)
           return next === null ? [] : [next ? { ...entry, ...next } : entry]
@@ -2435,13 +2456,16 @@ export class ChannelService {
       change(new Map(mine().map((entry) => [entry.id, { after: 0 }] as const)))
     for (const turn of this.host.turns(sessionId, Math.min(...mine().map((entry) => entry.after)))) {
       if (this.stopped) return
-      const waiting = mine().filter((entry) => entry.after < turn.seq)
+      const waiting = mine().filter(
+        (entry) => entry.after < turn.seq && !(entry.failed && now - entry.at > ANSWER_WAIT),
+      )
       if (!waiting.length) continue
       const read = turn.messages.flatMap(({ seq, details }) => details.map((detail) => ({ seq, detail })))
-      // A turn that read nothing new carries on what a limit or a restart cut short.
-      const carriesOn = !read.length
+      // A turn that read nothing new carries on what a limit or a restart cut short, or answers what failed before it.
+      const asks = Math.max(0, ...read.map(({ seq }) => seq))
+      const carriesOn = (entry: Pending) => asks <= entry.after
       const covered = waiting.filter((entry) => {
-        if (entry.started) return carriesOn
+        if (entry.started || entry.failed) return carriesOn(entry)
         // Two messages in the same words are two requests: each message it read answers one.
         const at = read.findIndex((message) => message.seq > entry.after && message.detail === entry.detail)
         return at >= 0 && read.splice(at, 1).length > 0
@@ -2454,27 +2478,58 @@ export class ChannelService {
         continue
       }
       // It was to be carried on, but the thread went on with something else.
-      const given = carriesOn ? [] : waiting.filter((entry) => entry.started)
-      const outcomes: [Pending[], FinishedTurn][] = [
-        [given, { ...turn, failed: true, reply: null, surfaces: [] }],
-        [covered, turn],
-      ]
-      for (const [entries, outcome] of outcomes) {
-        if (!entries.length) continue
-        const place = placeOf(entries.at(-1)!)
-        const key = `${sessionId}:${turn.seq}:${entries === given ? 'given' : 'read'}`
-        const sent = await this.attempt(key, target, now, async () => {
-          await this.deliverTurn(channel, { sessionId, place }, outcome, entries, target, now)
+      const given = waiting.filter((entry) => entry.started && !covered.includes(entry))
+      const unanswered = turn.failed ? [...given, ...covered] : given
+      if (unanswered.length) await this.putOff(channel, unanswered, turn.seq, now)
+      if (covered.length && !turn.failed) {
+        const place = placeOf(covered.at(-1)!)
+        const sent = await this.attempt(`${sessionId}:${turn.seq}:read`, target, now, async () => {
+          await this.deliverTurn(channel, { sessionId, place }, turn, covered, target, now)
           return true
         })
         if (!sent) return
-        change(new Map(entries.map((entry) => [entry.id, null] as const)))
+        change(new Map(covered.map((entry) => [entry.id, null] as const)))
       }
       const left = waiting.filter((entry) => !given.includes(entry) && !covered.includes(entry))
       change(new Map(left.map((entry) => [entry.id, { after: turn.seq }] as const)))
       // A failed turn holds the queue, and nobody here can press Resume for the sender.
-      if (turn.failed && left.length) this.host.goOn(sessionId)
+      if (turn.failed && left.some((entry) => !entry.failed)) this.host.goOn(sessionId)
     }
+  }
+
+  /**
+   * Keeps Can ask requests open whose turn failed, up to `after`. Their messages are marked, and the sender is told once
+   * that the answer comes later, however many tries fail: nothing of why, since that is about the owner's computer.
+   */
+  private async putOff(channel: SavedChannel, entries: Pending[], after: number, now: number): Promise<void> {
+    const ids = new Set(entries.map((entry) => entry.id))
+    const first = entries.filter((entry) => !entry.failed)
+    this.savePending(
+      this.pending().map((entry) =>
+        ids.has(entry.id) ? { ...entry, started: undefined, failed: true as const, after } : entry,
+      ),
+    )
+    for (const entry of first)
+      if (marks(channel, entry))
+        await this.transport(channel.id).mark(entry.conversationId, entry.messageId, 'failed').catch(logFailure)
+    await this.sayLater(channel, entries, now)
+  }
+
+  /** Tells a Can ask sender, once for all they are waiting for, that the answer comes later. */
+  private async sayLater(channel: SavedChannel, entries: Pending[], now: number): Promise<void> {
+    const entry = entries.at(-1)!
+    const told = this.pending().some((item) => item.sessionId === entry.sessionId && ofAsker(item) && item.putOff)
+    const ids = new Set(entries.map((item) => item.id))
+    // Kept before it is sent: a restart in between must not send it twice.
+    this.savePending(this.pending().map((item) => (ids.has(item.id) ? { ...item, putOff: true as const } : item)))
+    if (told || now - entry.at > ANSWER_WAIT) return
+    await this.transport(channel.id)
+      .send(
+        entry.conversationId,
+        this.say('I can’t answer this right now. The answer comes here later.'),
+        quoting(channel, entry),
+      )
+      .catch(logFailure)
   }
 
   private async deliverTurn(
@@ -2515,7 +2570,7 @@ export class ChannelService {
 
   /** A turn nobody in the chat is waiting on that stopped to ask: the question reaches the conversation once. */
   private async answerWaiting(thread: ConversationThread, cursor: Cursor, target: Target, now: number) {
-    const asked = this.pending().some((entry) => entry.sessionId === thread.sessionId)
+    const asked = this.pending().some((entry) => entry.sessionId === thread.sessionId && !entry.failed)
     if (!thread.waiting || asked) {
       if (cursor.waiting && !thread.waiting)
         this.setCursor(thread.place, { ...cursor, waiting: false, asked: undefined })
@@ -2577,8 +2632,14 @@ export class ChannelService {
       // The thread was deleted.
       return true
     }
+    // The owner put the thread away, which leaves what is open in it unanswered.
+    if (progress.closed && entry.failed) return true
+    if (ofAsker(entry) && progress.held) {
+      if (!entry.putOff) await this.sayLater(channel, [entry], now)
+      return false
+    }
     const delivered = progress.delivered || (ofAsker(entry) && !!entry.started)
-    if (!delivered || progress.status === 'running') {
+    if (entry.failed || !delivered || progress.status === 'running') {
       if (progress.working && !entry.byReaction) {
         typing.add(typingKey(entry.channelId, entry.conversationId))
         await this.showTyping(entry.channelId, entry.conversationId, entry.chatThread, now)
@@ -2588,10 +2649,7 @@ export class ChannelService {
     if (progress.status === 'needs-input' && !entry.askedBy) {
       if (!entry.waiting) {
         await this.askPerson(entry, quoting(channel, entry))
-        this.setState(
-          PENDING,
-          this.pending().map((item) => (item.id === entry.id ? { ...item, waiting: true } : item)),
-        )
+        this.savePending(this.pending().map((item) => (item.id === entry.id ? { ...item, waiting: true } : item)))
       }
       return false
     }
@@ -2604,15 +2662,17 @@ export class ChannelService {
             this.say('I asked the owner about this. I’ll answer here once they decide.'),
             quoting(channel, entry),
           )
-          this.setState(
-            PENDING,
-            this.pending().map((item) => (item.id === entry.id ? { ...item, waiting: true } : item)),
-          )
+          this.savePending(this.pending().map((item) => (item.id === entry.id ? { ...item, waiting: true } : item)))
         }
         return false
       }
       // A finished turn is still to be sent.
       if (this.host.turns(entry.sessionId, entry.after).length) return false
+      // It ended without a turn, such as when its agent did not start.
+      if (['failed', 'interrupted'].includes(progress.status)) {
+        await this.putOff(channel, [entry], this.host.revision(entry.sessionId), now)
+        return false
+      }
     }
     const failed = ['failed', 'interrupted', 'cancelled'].includes(progress.status)
     if (!entry.askedBy) {
@@ -2671,7 +2731,10 @@ export class ChannelService {
     const rest = (alone: boolean) =>
       this.sendRest(channel, entry, { turn, files, surfaces: fits ? [] : surfaces, alone }, target, now)
     // Ramu stopped after the words went out: only what follows them is left.
-    if (this.isHanded(`${turn}:text`)) return await rest(false)
+    if (this.isHanded(`${turn}:text`)) {
+      if (markable) await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)
+      return await rest(false)
+    }
     const change = entry.askedBy ? OWNER_LINE.exec(said) : null
     // The agent added nothing to what already went out before it started, so that is not sent a second time.
     const text = entry.told && entry.told === outcome.reply ? '' : said
@@ -2694,16 +2757,20 @@ export class ChannelService {
       ? [reply, ...fits.texts].filter(Boolean).join('\n\n') || (fits.choices.length ? this.say('Choose:') : '')
       : reply
     if (fits) this.keepCardChoices(fits.saved)
+    // Kept before it is sent, so neither a restart nor a send whose outcome is not known sends the words twice.
+    if (body && turn) this.hand([`${turn}:text`])
+    const send = (options: OutgoingOptions) =>
+      live.send(entry.conversationId, body, options).catch((error: unknown) => {
+        if (!(error instanceof SendUnsure)) this.unhand(`${turn}:text`)
+        throw error
+      })
     const sentId = body
-      ? await live.send(entry.conversationId, body, {
+      ? await send({
           ...quoting(channel, entry),
           ...(fits?.choices.length ? { choices: fits.choices } : {}),
         })
       : undefined
-    if (body) {
-      if (files.length || surfaces.length) this.hand([`${turn}:text`])
-      this.sendWorked(target)
-    }
+    if (body) this.sendWorked(target)
     if (markable) await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)
     if (sentId) {
       this.note({
@@ -2759,6 +2826,13 @@ export class ChannelService {
 
   private isHanded(key: string): boolean {
     return this.getState<string[]>(HANDED, []).includes(key)
+  }
+
+  private unhand(key: string) {
+    this.setState(
+      HANDED,
+      this.getState<string[]>(HANDED, []).filter((entry) => entry !== key),
+    )
   }
 
   private hand(keys: string[]) {
@@ -3402,9 +3476,17 @@ function ofAsker(entry: Pending): boolean {
   return !!entry.askedBy && entry.detail !== undefined
 }
 
+/** Whether the owner's own turn in the thread would answer the entry; see `openAnswer`. */
+function awaited(entry: Pending): boolean {
+  return ofAsker(entry) && !entry.deleted && !!(entry.failed || entry.putOff)
+}
+
 /** Whether a finished turn read the message an entry waits on. */
 function covers(entry: Pending, turn: FinishedTurn): boolean {
   if (turn.seq <= entry.after) return false
+  // What failed is answered by a turn nobody in the chat started, such as Retry or the owner's words in the app.
+  if (entry.failed)
+    return !turn.messages.some((message) => message.seq > entry.after && message.from === 'channel-message')
   return (
     !!entry.started ||
     turn.messages.some(

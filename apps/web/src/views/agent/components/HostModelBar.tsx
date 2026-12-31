@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentSettings, AppPreferences } from '@ramu/shared/types'
 import { ModelBar } from '../../../models/ModelBar'
+import { AskerModels } from '../../../models/ModelSets'
 import { ipcQueryKeyOn, queryClient } from '../../../dataQueries'
 import { AppSettingsOverride, useAppSettings } from '../../../settings/AppSettings'
 import { HostProvider } from '../../../workspace/HostProvider'
@@ -68,6 +69,7 @@ export function HostCatalogModelBar({
   onChange,
   disabled,
   ownLogins = false,
+  asks = false,
   children,
 }: {
   hostId: string
@@ -77,6 +79,8 @@ export function HostCatalogModelBar({
   onChange: (settings: AgentSettings) => void
   disabled: boolean
   ownLogins?: boolean
+  /** The thread answers someone who may only ask; see `AskerModels`. */
+  asks?: boolean
   children?: ReactNode
 }) {
   const app = useAppSettings()
@@ -99,7 +103,9 @@ export function HostCatalogModelBar({
         }}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <ModelBar settings={settings} onChange={onChange} disabled={disabled} settingsHost={hostId} />
+          <AskerModels asks={asks}>
+            <ModelBar settings={settings} onChange={onChange} disabled={disabled} settingsHost={hostId} />
+          </AskerModels>
           {children}
         </div>
       </AppSettingsOverride>

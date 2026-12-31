@@ -36,16 +36,8 @@ import { claudeHooks, createCanUseTool, readOnlyBashHooks, toolOutputHooks } fro
 import { toolOutputFiles } from './toolOutputCap'
 import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { answersAsker, isConversationThread, isInAppChat } from '../workspace/channelThreads'
-import {
-  ASKER_PROVIDER_REFUSED,
-  ASKER_PROVIDERS,
-  askerCanUseTool,
-  askerHooks,
-  askerJudge,
-  readable,
-  writable,
-  withoutMentions,
-} from './askerLimit'
+import { ASKER_PROVIDER_REFUSED, ASKER_PROVIDERS } from '@ramu/shared/providers/askers'
+import { askerCanUseTool, askerHooks, askerJudge, readable, writable, withoutMentions } from './askerLimit'
 import { instructionsBlock, noteInstructions } from '../workspace/chatInstructions'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'

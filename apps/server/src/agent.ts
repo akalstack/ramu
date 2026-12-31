@@ -436,6 +436,7 @@ export class AgentService {
       asksOnly: (id: string) => answersAsker(this.db, this.get(id).taskId),
       pauseHeld: (id: string) => !!heldByPause(this.db, this.get(id).taskId),
       pauseExempt: (id: string) => exemptFromPause(this.db, this.get(id).taskId),
+      switchBack: (...a) => parts.router.switchBack(...a),
       pauseAnswers: (id: string) => answersWhilePaused(this.db, this.get(id).taskId),
       markStop: (id: string, mark: StopMark | null) => this.markStop(id, mark),
       threadArchived: (...a) => parts.store.threadArchived(...a),
@@ -1013,8 +1014,10 @@ export class AgentService {
   }
 
   /** "Try again" for a thread at a usage limit; see `agent.retryLimitNow`. */
-  retryLimitNow(...args: Parameters<ProviderWaits['retryLimitNow']>) {
-    return this.parts.providerWaits.retryLimitNow(...args)
+  async retryLimitNow(id: string): ReturnType<ProviderWaits['retryLimitNow']> {
+    if (!(await this.parts.router.switchBack(id))) return this.parts.providerWaits.retryLimitNow(id)
+    const wait = this.providerWait(id)
+    return { resumed: !wait, retryAt: wait?.retryAt ?? null, guessed: !!wait?.guessed }
   }
 
   /** This thread's own auto-resume choice (null follows the global default); see `agent.setAutoResume`. */

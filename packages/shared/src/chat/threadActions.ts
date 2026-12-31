@@ -1,10 +1,9 @@
 // One-tap actions Needs you runs on a thread, on the host that owns it, through that host's ordinary methods.
+import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import type { AgentSessionInfo } from '../types'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 type ThreadRef = { hostId: string; taskId: string }
-
-const RETRY_TEXT = 'Continue where you left off.'
 
 async function latestSession(invoke: Invoke, thread: ThreadRef): Promise<AgentSessionInfo> {
   const sessions = (await invoke(thread.hostId, 'agent.list', thread.taskId)) as AgentSessionInfo[]
@@ -16,7 +15,7 @@ async function latestSession(invoke: Invoke, thread: ThreadRef): Promise<AgentSe
 /** Continues a failed or stopped thread on its own host. */
 export async function retryThread(invoke: Invoke, thread: ThreadRef) {
   const session = await latestSession(invoke, thread)
-  await invoke(thread.hostId, 'agent.submit', session.id, RETRY_TEXT, 'queue')
+  await invoke(thread.hostId, 'agent.submit', session.id, RESUME_PROMPT, 'queue')
 }
 
 /** Stops the agents of threads with no turn in progress; each keeps its transcript and continues on the next message. */

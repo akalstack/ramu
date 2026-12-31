@@ -82,6 +82,7 @@ const NO_FALLBACK: Record<NoFallbackReason, string> = {
   off: 'The fallback login is off.',
   unavailable: 'The fallback model is not available on this host.',
   'not-allowed': 'No fallback model is allowed for started threads.',
+  'asks-only': 'This thread answers someone who can only ask, so it stays on Claude Code.',
   mixed: 'No fallback model can be used now.',
 }
 

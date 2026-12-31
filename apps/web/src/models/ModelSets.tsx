@@ -1,5 +1,6 @@
 import { recommendedSets } from '@ramu/shared/providers/modelDefaults'
 import type { ModelListState } from '@ramu/shared/providers/hostCatalogs'
+import { ASKER_PROVIDERS, ASKER_STAYS } from '@ramu/shared/providers/askers'
 import { t } from '../i18n'
 import { effortName, providerEnabled, providerName } from '@ramu/shared/providers/providers'
 import { BootScreen } from '../Brand'
@@ -68,6 +69,8 @@ interface ModelSetsValue {
   /** Asks every provider again unless `rediscover` is false; the host keeps its list current after a settings change. */
   reload: (options?: { rediscover?: boolean }) => Promise<void>
   initialSettings: AgentSettings
+  /** Why only these are offered here, where that is not all the host has. */
+  why?: string
 }
 
 const Context = stableContext<ModelSetsValue | null>('ModelSets', null)
@@ -176,6 +179,28 @@ export function useModelSets(): ModelSetsValue {
     [away, host, models, value.initialSettings],
   )
   return own ?? value
+}
+
+/**
+ * For a thread that answers someone who may only ask (`asks`): offers everything below it only the providers that can
+ * hold it to that, and the picker says why.
+ */
+export function AskerModels({ asks, children }: { asks: boolean; children: ReactNode }) {
+  const value = useModelSets()
+  const only = useMemo((): ModelSetsValue | null => {
+    if (!asks) return null
+    const sets = value.preferences.sets.flatMap((set) => {
+      const steps = set.steps.filter((step) => ASKER_PROVIDERS.has(step.provider))
+      return steps.length ? [{ ...set, steps }] : []
+    })
+    return {
+      ...value,
+      why: ASKER_STAYS,
+      preferences: { ...value.preferences, sets },
+      catalogs: value.catalogs.filter((catalog) => ASKER_PROVIDERS.has(catalog.provider)),
+    }
+  }, [asks, value])
+  return <Context.Provider value={only ?? value}>{children}</Context.Provider>
 }
 
 /** Shows other sets or models to everything below it, whichever host it is on. */

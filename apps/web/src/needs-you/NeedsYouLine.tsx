@@ -38,8 +38,8 @@ export function NeedsYouLine({
   taskId: string
   reason: NeedsYouReason
   readOnly: boolean
-  /** The thread is about to go on, so the conversation follows its end again. */
-  onContinue: () => void
+  /** The thread is about to go on: the conversation follows its end again, on the model the person picked. */
+  onContinue: () => unknown
 }) {
   useLanguage()
   const { select } = useHostSelection()
@@ -65,8 +65,10 @@ export function NeedsYouLine({
         return run(() => continueGoal(hostId, sessionId))
       }
       case 'failure':
-        onContinue()
-        return run(() => retryFailed(hostId, taskId))
+        return run(async () => {
+          await onContinue()
+          await retryFailed(hostId, taskId)
+        })
       case 'pull-request':
         if (step === 'resolve-conflicts') return run(() => resolveConflicts(hostId, taskId, reason.pullRequest))
         return step === 'open-pull-request'

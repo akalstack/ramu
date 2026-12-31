@@ -353,6 +353,7 @@ export function nextStep(chain: FallbackStep[], context: RouteContext): RouteSte
 /**
  * Why no fallback takes over from a model at its limit. `empty`: the order lists no other model. `refused`: a row had
  * room but could not carry the conversation. `not-allowed`: only providers the person keeps started threads off.
+ * `asks-only`: it answers someone who may only ask, whom only its own provider can be held to.
  * `mixed`: each row is out for a reason of its own.
  */
 export type NoFallbackReason =
@@ -366,6 +367,7 @@ export type NoFallbackReason =
   | 'off'
   | 'unavailable'
   | 'not-allowed'
+  | 'asks-only'
   | 'mixed'
 
 /** What the rows come to together: null while one can take over. */

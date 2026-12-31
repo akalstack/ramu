@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { Clock3 } from '../icons'
+import { ASKER_PROVIDERS, SWITCH_BACK } from '@ramu/shared/providers/askers'
 import { threadsHeldWith, type BulkModelItemRequest } from '@ramu/shared/chat/bulkModelChange'
 import { autoResumeOverride } from '@ramu/shared/chat/limitPolicy'
 import { limitHolder } from '@ramu/shared/chat/providerWait'
@@ -92,7 +93,14 @@ export function useLimit(chat: Chat | undefined, follow?: LimitFollow) {
     whole: `${detail.charAt(0).toUpperCase() + detail.slice(1)} · ${say('new messages are queued')}${why ? `. ${why}` : ''}`,
     move,
     action: {
-      label: model.action === 'resume' ? t.resume : model.action === 'try-again' ? t.tryAgain : t.tryAnyway,
+      label:
+        model.action === 'switch-back'
+          ? say(SWITCH_BACK)
+          : model.action === 'resume'
+            ? t.resume
+            : model.action === 'try-again'
+              ? t.tryAgain
+              : t.tryAnyway,
       primary: model.primary,
       disabled: trying || offline,
       onPress: () => {
@@ -131,6 +139,7 @@ export function LimitLoginSheet({
       <ModelChip
         value={move.runs}
         computerId={chat.computerId}
+        asks={chat.channel?.asks}
         open={picking}
         onClose={() => setPicking(false)}
         onChange={(next) => {
@@ -201,13 +210,15 @@ function useLimitMove(
   const [takesUnbegun, setTakesUnbegun] = useState(true)
   const [takesBegun, setTakesBegun] = useState(false)
   const runs = chat && threadChoice(chat)
+  // On a provider it may not run on, no login there helps: its one step is back.
+  const left = !!chat?.channel?.asks && !!runs && !ASKER_PROVIDERS.has(runs.provider)
   const on: LimitChoice | undefined = runs && {
     provider: runs.provider,
     model: runs.model,
     effort: (runs.effort || null) as LimitChoice['effort'],
     accountId: runs.settings?.accountId ?? 'default',
   }
-  const logins = useOtherLogins(chat?.computerId ?? '', on)
+  const logins = useOtherLogins(chat?.computerId ?? '', left ? undefined : on)
   const held =
     chat && on
       ? threadsHeldWith(
@@ -321,7 +332,9 @@ function LimitMoveRows({
           disabled={busy}
           onPress={() => setPicking(true)}
         />
-        {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
+        {noFallback && noFallback !== 'asks-only' ? (
+          <SetUpFallback computerId={chat.computerId} reason={noFallback} />
+        ) : null}
       </View>
       {held.unbegun.length || held.begun.length ? (
         <OptionGroup>
@@ -354,6 +367,7 @@ function LimitMoveRows({
       <ModelChip
         value={runs}
         computerId={chat.computerId}
+        asks={chat.channel?.asks}
         open={picking}
         onClose={() => setPicking(false)}
         onChange={(next) => {

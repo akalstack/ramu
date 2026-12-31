@@ -1,6 +1,8 @@
 import { translate } from '@ramu/shared/i18n'
 import {
   isSilent,
+  maybeArrived,
+  SendUnsure,
   TokenRefused,
   type ChannelMark,
   UPLOAD_MS,
@@ -174,8 +176,10 @@ export class TelegramTransport implements ChannelTransport {
       })
     } catch (error) {
       if (signal?.aborted) throw error
-      // eslint-disable-next-line preserve-caught-error -- the request URL holds the token, so its error is never passed on.
-      throw new Error('Telegram could not be reached. Check this host’s internet connection.')
+      // The request URL holds the token, so its error is never passed on.
+      throw new (maybeArrived(error) ? SendUnsure : Error)(
+        'Telegram could not be reached. Check this host’s internet connection.',
+      )
     }
     const answer = (await response.json().catch(() => ({ ok: false }))) as Answer<T>
     if (answer.ok && answer.result !== undefined) return answer.result

@@ -115,7 +115,8 @@ export function useLimitMove({
       if (on) move({ ...on, accountId }, t('Switch login'))
     },
     busy,
-    noFallback: !!route?.noFallback,
+    // A thread that may run on one provider only has no order to set up.
+    noFallback: !!route?.noFallback && route.noFallback !== 'asks-only',
     held,
     takesUnbegun,
     setTakesUnbegun,

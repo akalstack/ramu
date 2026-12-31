@@ -8,7 +8,13 @@ import { reviewPairing } from '../settings/PairingRequestDialog'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { pullRequestNeedsReviewer } from '@ramu/shared/pullRequests'
 import type { HostDestination } from '@ramu/shared/hostOverview'
-import { reasonDestination, reasonText, rowReasons } from '@ramu/shared/needsYouReasons'
+import {
+  failureStep,
+  REASON_STEP_LABELS,
+  reasonDestination,
+  reasonText,
+  rowReasons,
+} from '@ramu/shared/needsYouReasons'
 import { briefRowHost, briefRowLook, briefRows, briefRowSubject, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { cpuCauseDetail, lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
@@ -119,7 +125,7 @@ function BriefRowView({
     viewOnly || answering ? null : row.kind === 'failure' ? (
       <>
         <Button size="xs" disabled={disabled} onClick={() => run(() => retryFailed(hostId, row.chat.taskId))}>
-          {t('Retry')}
+          {t(REASON_STEP_LABELS[failureStep(row.chat.failure)])}
         </Button>
         <Button
           variant="ghost"

@@ -3,7 +3,13 @@ import { requestsToCome, waitingNote } from './waitingRequests'
 import { isPersons, messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { agentReadable, isResumePrompt, splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
+import {
+  agentReadable,
+  isResumePrompt,
+  isRetry,
+  splitHiddenContext,
+  withHiddenContext,
+} from '@ramu/shared/chat/visibleMessage'
 import type {
   AgentEvent,
   AgentSessionInfo,
@@ -142,6 +148,8 @@ export interface MessageDispatcherHost
   pauseExempt?(id: string): void
   /** Whether the thread answers someone who may only ask, and so has no work of its own. */
   asksOnly?(id: string): boolean
+  /** Takes such a thread back to the provider it left; see `FallbackRouter.switchBack`. */
+  switchBack?(id: string): Promise<boolean>
   /** Whether a paused project takes the person's own messages, while everything else there waits for Resume. */
   pauseAnswers?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
@@ -996,6 +1004,7 @@ export class MessageDispatcher {
     if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId, messageId)) return 'started'
     if (fromUser && !from && !attachments.length && this.host.threadCommand?.(id, text)) return 'started'
     if (!text.trim() && !attachments.length) throw new Error('Enter a message or attach a file first.')
+    if (fromUser && !from && isRetry(text) && (await this.host.switchBack?.(id))) return 'started'
     // A turn being started holds the same mark while its files are read; a message sent then waits in the queue.
     if (this.host.transitioning.has(id) && !this.startingSends.has(id))
       throw new Error('Provider switch in progress. Try again in a moment.')

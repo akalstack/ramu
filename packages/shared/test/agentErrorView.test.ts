@@ -1,3 +1,4 @@
+import { ASKER_PROVIDER_REFUSED } from '../src/providers/askers'
 import { expect, it } from 'vitest'
 import { agentErrorView } from '../src/chat/agentErrorView'
 import { failedResult, failureEchoes, fruitlessRetries } from '../src/chat/turnResult'
@@ -110,4 +111,8 @@ it('finds each Try again that only failed the same way again', () => {
     after,
   ]
   expect([...fruitlessRetries(events)]).toEqual([same])
+})
+
+it('offers the way back where a thread may not run', () => {
+  expect(agentErrorView(ASKER_PROVIDER_REFUSED).action).toBe('switch-back')
 })

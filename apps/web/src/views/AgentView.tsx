@@ -199,7 +199,9 @@ import { revealFound } from '../lib/revealFound'
 import { ConversationState } from '../chat/ConversationState'
 import { SelectionActions } from './agent/components/SelectionActions'
 import { EditFromHereDialog } from './agent/components/EditFromHereDialog'
+import { OpenAnswerChip } from './agent/components/OpenAnswerChip'
 import { QueuedEditChip } from './agent/components/QueuedEditChip'
+import { AskerModels } from '../models/ModelSets'
 import {
   addWaitingSend,
   changeWaitingSend,
@@ -1544,6 +1546,8 @@ export const AgentView = memo(function AgentView({
       const stoppedHere = interrupted
       setInterrupted(false)
       try {
+        // A model picked in the message box and not applied yet is what the person expects this to run on.
+        await applyPendingSettings()
         await invoke('agent.submit', view.sessionId, RESUME_PROMPT, 'steer', [], [])
       } catch (error) {
         if (stoppedHere) setInterrupted(true)
@@ -2200,6 +2204,7 @@ export const AgentView = memo(function AgentView({
                             onContinue={() => {
                               stick.current = true
                               scrollToEnd.current?.()
+                              return applyPendingSettings()
                             }}
                           />
                         )}
@@ -2333,6 +2338,7 @@ export const AgentView = memo(function AgentView({
                               {queuedEdit.edit && (
                                 <QueuedEditChip kind={queuedEdit.edit.kind} onCancel={queuedEdit.cancel} />
                               )}
+                              {thread?.channel?.asks && !viewOnly && <OpenAnswerChip sessionId={view.sessionId} />}
                               {session && (
                                 <ProviderRouteChip
                                   sessionId={view.sessionId}
@@ -2387,15 +2393,17 @@ export const AgentView = memo(function AgentView({
                           disabled={!session}
                           controls={
                             session && (
-                              <AgentControls
-                                // A change the host still holds is the person's choice, so the picker keeps naming it.
-                                settings={pendingSettings ?? heldSettings ?? session.settings}
-                                current={session.settings}
-                                onChange={pickSettings}
-                                disabled={viewOnly}
-                                running={working}
-                                trailing={<ContextMeter context={context} />}
-                              />
+                              <AskerModels asks={!!thread?.channel?.asks}>
+                                <AgentControls
+                                  // A change the host still holds is the person's choice, so the picker keeps naming it.
+                                  settings={pendingSettings ?? heldSettings ?? session.settings}
+                                  current={session.settings}
+                                  onChange={pickSettings}
+                                  disabled={viewOnly}
+                                  running={working}
+                                  trailing={<ContextMeter context={context} />}
+                                />
+                              </AskerModels>
                             )
                           }
                           onShowQuote={showQuote}

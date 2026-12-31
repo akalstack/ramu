@@ -1,3 +1,5 @@
+import { ASKER_STAYS } from '@ramu/shared/providers/askers'
+import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -312,6 +314,67 @@ describe('what a Can ask sender’s thread can reach', () => {
     await until(() => svc.get(session.id).state === 'failed')
     expect(started).toEqual([])
     expect(JSON.stringify(svc.events(session.id) as AgentEvent[])).toContain('run on Claude Code')
+    svc.stopAll()
+  })
+
+  const catalog: ProviderCatalog = {
+    provider: 'claude-code',
+    models: ['main', 'other'].map((id) => ({
+      provider: 'claude-code',
+      id,
+      name: id,
+      isDefault: id === 'main',
+      efforts: [],
+      defaultEffort: null,
+    })),
+  }
+
+  it('takes no other provider from anywhere, and stays as it was', async () => {
+    const { svc } = service()
+    vi.spyOn(svc, 'catalog').mockResolvedValue([catalog])
+    const session = await start(svc, 'asker')
+    await until(() => svc.get(session.id).state === 'idle')
+    const before = svc.get(session.id).settings
+    const codex = { ...before, provider: 'codex' as const, model: 'main' }
+    await expect(svc.configure(session.id, codex)).rejects.toThrow(ASKER_STAYS)
+    await expect(svc.configure(session.id, codex, 'next')).rejects.toThrow(ASKER_STAYS)
+    await expect(svc.configureForBulk(session.id, codex)).rejects.toThrow(ASKER_STAYS)
+    expect(svc.get(session.id)).toMatchObject({ provider: 'claude-code', settings: before, state: 'idle' })
+    // Another model or access there is the owner's to choose, and their own threads go where they like.
+    await svc.configure(session.id, { ...before, model: 'other' })
+    expect(svc.get(session.id).settings.model).toBe('other')
+    svc.stopAll()
+  })
+
+  it('goes back to Claude Code on Retry, and runs the open request once', async () => {
+    const earlier = service().svc
+    const session = await start(earlier, 'asker')
+    await until(() => earlier.get(session.id).state === 'idle')
+    earlier.stopAll()
+    const { svc, prompts } = service()
+    vi.spyOn(svc, 'catalog').mockResolvedValue([catalog])
+    const own = { ...svc.get(session.id).settings, model: 'main' }
+    await svc.configure(session.id, own)
+    // An earlier release let it move, where its next request failed however often it was tried.
+    db.prepare("UPDATE agent_sessions SET provider = 'codex', settings = ? WHERE id = ?").run(
+      JSON.stringify({ ...own, provider: 'codex', model: '' }),
+      session.id,
+    )
+    await svc.submit(session.id, 'and the total?', 'steer', [], undefined, true)
+    await until(() => svc.get(session.id).state === 'failed')
+    const asked = prompts.length
+    const users = () => (svc.events(session.id) as AgentEvent[]).filter((event) => event.kind === 'user').length
+    const said = users()
+    // Two devices press it at once.
+    await Promise.all([
+      svc.submit(session.id, RESUME_PROMPT, 'steer', [], undefined, true),
+      svc.submit(session.id, RESUME_PROMPT, 'steer', [], undefined, true),
+    ])
+    await until(() => svc.get(session.id).state === 'idle')
+    expect(svc.get(session.id)).toMatchObject({ provider: 'claude-code', settings: { model: 'main' } })
+    expect(prompts).toHaveLength(asked + 1)
+    expect(prompts.at(-1)).toContain('and the total?')
+    expect(users()).toBe(said)
     svc.stopAll()
   })
 

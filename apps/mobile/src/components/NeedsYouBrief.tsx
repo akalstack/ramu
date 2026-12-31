@@ -1,4 +1,4 @@
-import { reasonText, rowReasons } from '@ramu/shared/needsYouReasons'
+import { failureStep, REASON_STEP_LABELS, reasonText, rowReasons } from '@ramu/shared/needsYouReasons'
 import { pullRequestNeedsReviewer } from '@ramu/shared/pullRequests'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -233,7 +233,11 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
   )
   const failureActions = (
     <>
-      <Button title={say('Retry')} disabled={off} onPress={() => run(() => retryThread(invoke, { hostId, taskId }))} />
+      <Button
+        title={say(REASON_STEP_LABELS[failureStep(chat?.failure)])}
+        disabled={off}
+        onPress={() => run(() => retryThread(invoke, { hostId, taskId }))}
+      />
       {markDone}
     </>
   )

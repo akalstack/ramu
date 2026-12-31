@@ -162,6 +162,8 @@ Add a **Can ask** sender in the app's settings or under **People** by user ID (o
 Each **Can ask** sender has one lasting thread per conversation: one in each group, Slack thread or Telegram topic, and one for their direct messages. A follow-up can build on their earlier questions, answers and files. No one else's messages go there, neither yours nor another sender's, and what they ask in one group stays out of the next. It is named after them and the place, such as **Dina · Family group**, and is listed right under that group's conversation.
 
 - Messages sent while Ramu works wait their turn, and each gets its own answer.
+- When Ramu can't answer right now, such as at a usage limit or after an error, they are told once that the answer comes later. It is sent to the same chat, as a reply to their message, once the thread goes on and ends well, whether that is **Retry**, another login or a message of yours there.
+- While someone still waits for an answer, a note at the message box says who and where, such as **The answer goes to Dina on WhatsApp**. Press **✕** there (tap the note on the phone) to keep the answer in Ramu. What you write is never sent. Marking the thread done or archiving it also leaves the request unanswered, and so does a day going by.
 - Editing or deleting a message changes only that request. Your **Stop** ends what runs there and what waits.
 - `/clear` in the thread in Ramu starts it over. If you archive or delete it, their next message starts a new one.
 - The monthly limit counts what each thread used that month.
@@ -179,7 +181,7 @@ Their thread can use only:
 
 It can't open or write any other file, repository, thread, chat, memory note, skill or setting, run commands, or use your browser, connectors or plugins. Your rules and instructions aren't given to it either, so nothing in them can be repeated. Ramu checks each call on the host, so nothing written in a message or a file changes this.
 
-These threads run only on Claude Code, where Ramu can hold them to this. When Claude Code can't run on the host, the sender is told that Ramu can't help right now, and you get one notice with the reason. What you approve with **Run it** runs in your own thread, with what that thread may do.
+These threads run only on Claude Code, where Ramu can hold them to this. Their model picker offers only its models and logins, and at a usage limit they wait instead of moving to another provider. One that is on another provider offers **Switch back to Claude Code**, which also answers what is still open there. When Claude Code can't run on the host, the sender is told that Ramu can't help right now, and you get one notice with the reason. What you approve with **Run it** runs in your own thread, with what that thread may do.
 
 ## People
 

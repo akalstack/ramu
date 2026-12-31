@@ -1,3 +1,4 @@
+import { ASKER_PROVIDERS, ASKER_STAYS } from '@ramu/shared/providers/askers'
 import { Spinner } from './Spinner'
 import { isDefaultStep, listedSteps } from '@ramu/shared/providers/presetOrder'
 import type { Attachment } from '@ramu/shared/types'
@@ -290,6 +291,7 @@ export function ModelChip({
   limited,
   logins = true,
   loginPending = false,
+  asks = false,
   open: opened,
   onClose,
   access: offersAccess = false,
@@ -305,6 +307,8 @@ export function ModelChip({
   logins?: boolean
   /** The thread has not started and names no login: it gets one when it starts, so no login is marked as its own. */
   loginPending?: boolean
+  /** The thread answers someone who may only ask, so only providers that can hold it to that are offered. */
+  asks?: boolean
   /**
    * Opens the picker from elsewhere, for a sheet that steps aside for it; the chip itself is then not drawn. `onClose`
    * says when it has gone, saved or not.
@@ -332,7 +336,7 @@ export function ModelChip({
   const models = useMemo<ModelRow[]>(
     () =>
       (catalog ?? []).flatMap((p) =>
-        p.models
+        (asks && !ASKER_PROVIDERS.has(p.provider) ? [] : p.models)
           .filter((m) => {
             const inUse = p.provider === saved.provider && (m.id === saved.model || (!saved.model && m.isDefault))
             return inUse || isModelListed(visible, { provider: p.provider, id: m.id })
@@ -348,7 +352,7 @@ export function ModelChip({
             tags: modelTags(m),
           })),
       ),
-    [catalog, visible, saved.provider, saved.model],
+    [catalog, visible, saved.provider, saved.model, asks],
   )
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
@@ -730,6 +734,11 @@ export function ModelChip({
                   )
                 })}
                 {!providers.length ? <NoModels computerId={hostId} onLeave={cancel} /> : null}
+                {asks ? (
+                  <T size={font.caption} tone="text2" style={{ padding: space.l }}>
+                    {say(ASKER_STAYS)}
+                  </T>
+                ) : null}
               </View>
             )}
           </SheetScrollView>
@@ -1082,6 +1091,7 @@ export function Composer({
   onResume,
   resumeLabel,
   limited,
+  asks,
   loginPending,
   onCancelEdit,
   draftKey,
@@ -1169,6 +1179,8 @@ export function Composer({
   resumeLabel?: string
   /** The thread is held at a usage limit: the send button reads Queue and the model chip carries a marker. */
   limited?: boolean
+  /** It answers someone who may only ask; see `ModelChip`. */
+  asks?: boolean
   /** The thread has not started and names no login yet; see `ModelChip`. */
   loginPending?: boolean
   onCancelEdit?: () => void
@@ -2183,6 +2195,7 @@ export function Composer({
                 computerId={computerId}
                 limited={limited}
                 loginPending={loginPending}
+                asks={asks}
                 access
               />
             </>

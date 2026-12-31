@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { CircleAlert, RotateCcw } from '@/icons'
+import { SWITCH_BACK } from '@ramu/shared/providers/askers'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { Button } from '@/components/desktop-button'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
@@ -78,10 +79,10 @@ export function ErrorNote({
                 {inChat ? t('Continue in new project') : t('Continue in new thread')}
               </Button>
             )}
-            {action === 'retry' && onRetry && (
+            {(action === 'retry' || action === 'switch-back') && onRetry && (
               <Button variant="secondary" size="xs" className="gap-1.5" onClick={onRetry}>
                 <RotateCcw size={13} />
-                {t('Try again')}
+                {t(action === 'retry' ? 'Try again' : SWITCH_BACK)}
               </Button>
             )}
             <CopyButton text={message} />

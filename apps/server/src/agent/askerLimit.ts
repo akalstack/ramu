@@ -1,7 +1,6 @@
 import { lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk'
-import type { AgentProvider } from '@ramu/shared/types'
 import { EXTERNAL_MCP_SERVER } from '../connectors/mcp/sessionTools'
 import { ACCOUNT_PRIVACY_PREAMBLE } from './agentInstructions'
 
@@ -11,9 +10,6 @@ import { ACCOUNT_PRIVACY_PREAMBLE } from './agentInstructions'
  * send back. The host holds it to that whatever the messages say, and everything here is an allowlist: a tool Ramu or
  * the provider adds later stays off until it is named.
  */
-
-/** Providers whose tools the host can take away and whose every call it can judge; no other runs such a thread. */
-export const ASKER_PROVIDERS: ReadonlySet<AgentProvider> = new Set<AgentProvider>(['claude-code'])
 
 /** Claude Code's own tools such a thread starts with, held to `readable` and `writable`. */
 export const ASKER_TOOLS = ['Read', 'Write', 'WebSearch']
@@ -30,10 +26,6 @@ const REPOSITORY_CALLS: ReadonlySet<string> = new Set(
 )
 
 const SHARED_TOOL = `mcp__${EXTERNAL_MCP_SERVER}__`
-
-/** Why such a thread does not run on a provider that cannot hold the limit. */
-export const ASKER_PROVIDER_REFUSED =
-  'Threads that answer people who can only ask run on Claude Code, where Ramu can hold them to what they may reach. Switch this thread back to Claude Code to go on.'
 
 export const askerGuidance = (
   folder: string | null,
