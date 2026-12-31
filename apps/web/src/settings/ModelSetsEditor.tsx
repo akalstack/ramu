@@ -23,6 +23,7 @@ import type { ModelPreferences, ModelStep } from '@ramu/shared/types'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { modelStepName } from '../models/ModelSets'
+import { isDefaultStep, listedSteps } from '@ramu/shared/providers/presetOrder'
 import { GHOST_BUTTON_CLASS, GHOST_ICON_BUTTON_CLASS, MAX_MODEL_SETS, MAX_SET_STEPS } from './constants'
 import { ModelStepCard } from './ModelStepCard'
 
@@ -125,9 +126,10 @@ export function ModelSetsEditor({
                 <Dropdown
                   label={t('Default model')}
                   value={draft.defaultStepId}
-                  options={draft.sets
-                    .find((entry) => entry.id === draft.defaultSetId)!
-                    .steps.map((step) => ({ value: step.id, label: modelStepName(step, catalogs) }))}
+                  options={listedSteps(draft.sets.find((entry) => entry.id === draft.defaultSetId)!).map((step) => ({
+                    value: step.id,
+                    label: modelStepName(step, catalogs),
+                  }))}
                   onChange={(id) => {
                     // Choosing a preset's model makes it the default again.
                     const { defaultModel: _chosen, ...rest } = draft
@@ -250,10 +252,13 @@ export function ModelSetsEditor({
                 )}
               </p>
               <ol className="settings-steps flex flex-col gap-2" aria-label={t('Models in the automatic preset')}>
-                {set.steps.map((step, index) => (
+                {listedSteps(set).map((step, index) => (
                   <li key={step.id} className="flex items-center gap-2 rounded-(--radius-s) bg-fill p-2.5">
                     <span className="text-muted-foreground text-caption">{index + 1}</span>
                     <span className="min-w-0 flex-1">{modelStepName(step, catalogs)}</span>
+                    {isDefaultStep(draft, set.id, step.id) && (
+                      <span className="text-muted-foreground text-caption">{t('Default')} ·</span>
+                    )}
                     <span className="text-muted-foreground text-caption">{providerName(step.provider)}</span>
                   </li>
                 ))}

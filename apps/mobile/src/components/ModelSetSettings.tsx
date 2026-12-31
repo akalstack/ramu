@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { isDefaultStep, listedSteps } from '@ramu/shared/providers/presetOrder'
 import { Alert, View } from 'react-native'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
 import { hasModels, modelListNotice } from '@ramu/shared/providers/hostCatalogs'
@@ -295,7 +296,10 @@ function ModelSets({
               title={say('Default step')}
               help={say('The step a new thread starts on.')}
               value={value.defaultStepId}
-              options={defaultSet.steps.map((step) => ({ value: step.id, label: modelStepLabel(step, catalogs) }))}
+              options={listedSteps(defaultSet).map((step) => ({
+                value: step.id,
+                label: modelStepLabel(step, catalogs),
+              }))}
               disabled={locked}
               onChange={(id) => save(chooseDefaultStep(value, String(id)))}
             />
@@ -468,11 +472,13 @@ function SetEditor({
           'Default updates automatically from active providers. Add a custom set to edit model and effort choices.',
         )}
       >
-        {set.steps.map((entry, index) => (
+        {listedSteps(set).map((entry, index) => (
           <SheetOption
             key={entry.id}
             title={`${index + 1}. ${modelStepLabel(entry, catalogs)}`}
-            help={providerName(entry.provider)}
+            help={[isDefaultStep(value, set.id, entry.id) && say('Default'), providerName(entry.provider)]
+              .filter(Boolean)
+              .join(' · ')}
           />
         ))}
       </SheetGroup>

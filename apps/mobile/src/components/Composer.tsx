@@ -1,4 +1,5 @@
 import { Spinner } from './Spinner'
+import { isDefaultStep, listedSteps } from '@ramu/shared/providers/presetOrder'
 import type { Attachment } from '@ramu/shared/types'
 import { Glass } from './Glass'
 import {
@@ -383,7 +384,7 @@ export function ModelChip({
     ACCESS_MODES.find((mode) => mode.key === (value.settings?.access ?? DEFAULT_AGENT_SETTINGS.access)) ??
     ACCESS_MODES[2]
   const AccessMark = accessMode.icon
-  const steps = (set?.steps ?? []).flatMap((step) => {
+  const steps = (set ? listedSteps(set) : []).flatMap((step) => {
     const model = modelOf({ provider: step.provider, model: step.model, effort: '' })
     return model && (!step.effort || model.efforts.includes(step.effort)) ? [{ step, model }] : []
   })
@@ -660,6 +661,9 @@ export function ModelChip({
                     steps={steps}
                     selected={step}
                     saved={stepOf(saved)}
+                    standard={
+                      prefs && set ? steps.findIndex((entry) => isDefaultStep(prefs, set.id, entry.step.id)) : -1
+                    }
                     sets={prefs?.sets ?? []}
                     setId={set?.id}
                     onSet={setSetId}
@@ -2789,6 +2793,7 @@ function StepRows({
   steps,
   selected,
   saved,
+  standard,
   sets,
   setId,
   onSet,
@@ -2801,6 +2806,8 @@ function StepRows({
   selected: number
   /** The one in use now, or -1. */
   saved: number
+  /** The one new threads start on, or -1. */
+  standard: number
   sets: { id: string; name: string }[]
   setId: string | undefined
   onSet: (id: string) => void
@@ -2842,9 +2849,13 @@ function StepRows({
               <T weight={index === selected ? '600' : '400'} numberOfLines={1}>
                 {`${entry.model.label} ${say(effortName(entry.step.effort ?? ''))}`.trim()}
               </T>
-              {index === saved || atLimit(entry.model) ? (
+              {index === saved || index === standard || atLimit(entry.model) ? (
                 <T size={font.caption} tone={atLimit(entry.model) ? 'need' : 'text2'}>
-                  {[index === saved && say('In use now'), atLimit(entry.model) && say('Limit reached')]
+                  {[
+                    index === saved && say('In use now'),
+                    index === standard && say('Default'),
+                    atLimit(entry.model) && say('Limit reached'),
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </T>
