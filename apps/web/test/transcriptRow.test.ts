@@ -58,7 +58,7 @@ it('cuts what a card asks at two whole lines, with the room under it outside the
       line: { text: 'Which branch?', tone: 'warn' },
     }),
   )
-  const [, line, cut] = html.match(/<p class="([^"]*)"[^>]*data-row-line=""[^>]*><span class="([^"]*)">/)!
+  const [, line, cut] = html.match(/<p class="([^"]*)"[^>]*><span class="([^"]*)" data-row-line="">/)!
   expect(cut!.split(' ')).toContain('line-clamp-2')
   expect(cut!.split(' ').filter((name) => /^p[xytrbl]?-/.test(name))).toEqual([])
   expect(line).not.toContain('line-clamp')
