@@ -22,6 +22,8 @@ import {
   updatePullRequest,
   withdrawReview,
   hasConflicts,
+  mergeOptions,
+  onePullRequest,
 } from '../src/workspace/forge/bitbucket'
 import { forgeAdapter } from '../src/workspace/forge/adapter'
 import { FILES_PAGE, PATCH_LIMIT } from '../src/workspace/forge/adapter'
@@ -1096,29 +1098,47 @@ describe('checking a connected Bitbucket token’s scopes', () => {
   })
 })
 
-it('reads a conflict with the base from the diffstat, which the pull request itself does not say', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ramu-bitbucket-conflicts-'))
-  execFileSync('git', ['init', '-q', '-b', 's'], { cwd: dir })
-  execFileSync('git', ['remote', 'add', 'origin', 'git@bitbucket.org:acme/app.git'], { cwd: dir })
-  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'workspace-token')
-  let statuses = ['modified', 'merge conflict']
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string) =>
-      url === 'https://api.bitbucket.org/2.0/repositories/acme/app/pullrequests/3/diffstat?pagelen=500'
-        ? new Response(JSON.stringify({ values: statuses.map((status) => ({ status })) }))
-        : new Response('', { status: 404 }),
-    ),
-  )
+it('says an opened pull request conflicts, asks once for its two commits, and leaves an unread answer unknown', async () => {
+  let base = 'base-1'
+  let conflicts: object[] | null = [{ path: 'yarn.lock', scenario: 'content' }]
+  let asked = 0
+  const row = () => ({
+    ...listRow,
+    state: 'OPEN',
+    source: { ...listRow.source, commit: { hash: 'head' } },
+    destination: { ...listRow.destination, commit: { hash: base } },
+  })
+  const fake = fakeBitbucket((_method, path) => {
+    if (path === '/pullrequests/3') return new Response(JSON.stringify(row()))
+    if (path === '/pullrequests/3/conflicts') {
+      asked++
+      return conflicts ? new Response(JSON.stringify({ values: conflicts })) : new Response('', { status: 500 })
+    }
+    // The files of a pull request no longer say which of them conflict.
+    if (path.startsWith('/pullrequests/3/diffstat'))
+      return new Response(JSON.stringify({ values: [{ status: 'modified' }] }))
+    return new Response(JSON.stringify({ values: [] }))
+  })
+  const url = listRow.links.html.href
+  const opened = async () => (await onePullRequest(fake.dir, url)).pullRequests[0]!.mergeable
   try {
-    const url = 'https://bitbucket.org/acme/app/pull-requests/3'
-    expect(await hasConflicts(dir, url)).toBe(true)
-    statuses = ['modified']
-    expect(await hasConflicts(dir, url)).toBe(false)
+    expect(await opened()).toBe('conflicts')
+    expect(await opened()).toBe('conflicts')
+    expect(asked).toBe(1)
+    // The list says so too without asking, for as long as neither branch moved.
+    expect(parseListPullRequest(row() as never, null).mergeable).toBe('conflicts')
+    expect((await mergeOptions(fake.dir, url)).blockers).toContain('It has conflicts with its base branch.')
+    expect(asked).toBe(1)
+    base = 'base-2'
+    expect(parseListPullRequest(row() as never, null).mergeable).toBe('unknown')
+    conflicts = null
+    expect(await opened()).toBe('unknown')
+    await expect(hasConflicts(fake.dir, url)).rejects.toThrow()
+    conflicts = []
+    expect(await hasConflicts(fake.dir, url)).toBe(false)
+    expect(await opened()).toBe('unknown')
   } finally {
-    vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
-    rmSync(dir, { recursive: true, force: true })
+    fake.done()
   }
 })
 

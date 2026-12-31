@@ -773,10 +773,15 @@ export class PullRequestWatchService {
     return threads
   }
 
-  /** Both automatic and manual feedback use the watched thread's ordinary durable input queue. */
-  async sendFeedback(cwd: string, kind: PullRequestFeedbackKind): Promise<string | null> {
-    const { pullRequest: pr } = await pullRequestStatus(cwd)
-    const watch = this.list().find((watch) => watch.cwd === cwd && watch.url === pr?.url)
+  /**
+   * Both automatic and manual feedback use the watched thread's ordinary durable input queue. Named by `url`, the pull
+   * request may be watched from another checkout than `cwd`; one that left its branch does not count.
+   */
+  async sendFeedback(cwd: string, kind: PullRequestFeedbackKind, url?: string): Promise<string | null> {
+    const { pullRequest: pr } = await pullRequestStatus(cwd, url)
+    const watch = url
+      ? await this.watchOn(url, cwd)
+      : this.list().find((watch) => watch.cwd === cwd && watch.url === pr?.url)
     if (!watch || !pr || pr.state !== 'open') return null
     if (kind === 'reviews') {
       const all = await this.threadsOf(watch, pr)
@@ -790,7 +795,7 @@ export class PullRequestWatchService {
         throw new Error('The watch or branch changed while collecting feedback. Refresh and try again.')
       return watch.sessionId
     }
-    const prompt = await pullRequestFeedback(cwd, kind, watch.url)
+    const prompt = await pullRequestFeedback(watch.cwd, kind, watch.url)
     // Asked by hand, the fixes start counting again.
     const fix = kind === 'checks' && this.enabled(watch.url, 'fixChecks') ? nextFix(undefined, pr, false).run : null
     const note = fix && (watch.role ?? 'author') === 'author' ? fixNote(pr, 1, this.holdPush(watch.url)) : undefined
@@ -799,6 +804,16 @@ export class PullRequestWatchService {
     if (fix) this.update(watch.id, { fix })
     if (kind === 'checks') this.beganFixing(watch, pr)
     return watch.sessionId
+  }
+
+  /** The watch of `url` whose checkout has its branch: the one in `cwd`, or its author's before a reviewer's. */
+  private async watchOn(url: string, cwd: string): Promise<Watch | undefined> {
+    const rank = (watch: Watch) => (watch.cwd === cwd ? 0 : watch.role === 'reviewer' ? 2 : 1)
+    const watches = this.list()
+      .filter((watch) => watch.url === url && this.valid(watch))
+      .sort((a, b) => rank(a) - rank(b))
+    for (const watch of watches) if ((await currentBranch(watch.cwd).catch(() => null)) === watch.branch) return watch
+    return undefined
   }
 
   /** Whether this is the session's checkout of the repository; for a project's, the repository's own folder. */

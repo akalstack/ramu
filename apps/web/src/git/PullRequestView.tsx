@@ -92,6 +92,7 @@ import { MergeBlock, useMergeForm } from './PullRequestMerge'
 import { offeredByMergeWait } from '@ramu/shared/mergeWait'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from './PullRequestMergeWait'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
+import { isOlderServiceError } from '../lib/errors'
 import { openPullRequestThread } from './pullRequestThreads'
 import { showPullRequest } from './PullRequestsPage'
 import { ReviewThread } from './ReviewThread'
@@ -375,13 +376,30 @@ export function PullRequestView({
     )
 
   /**
-   * Hands the failing checks or the open review threads to the thread working on this pull request, as one round.
-   * Without one, a thread on the pull request's branch is opened first, so the same step works on every host.
+   * Hands the failing checks or the open review threads to the thread working on this pull request, as one round. The
+   * host picks it by the pull request, whatever that thread's checkout has on now, and starts one on its branch when
+   * there is none.
    */
   const sendFeedbackToAgent = (threadTaskId: string | null, kind: PullRequestFeedbackKind = 'reviews') =>
     run(
       kind,
       async () => {
+        try {
+          const { taskId: working } = await invoke(
+            kind === 'checks' ? 'forge.fixChecks' : 'forge.addressReviews',
+            taskId,
+            view.repoId,
+            view.url,
+            initialSettings,
+          )
+          if (!working) return
+          await ws.refresh().catch(() => {})
+          ws.openTask(working)
+          return
+        } catch (error) {
+          if (!isOlderServiceError(error)) throw error
+        }
+        // An older host only knows the pull request of a thread's own branch.
         threadTaskId ??= await openPullRequestThread(ws, invoke, {
           taskId,
           repoId: view.repoId,

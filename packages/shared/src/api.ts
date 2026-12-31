@@ -2665,6 +2665,13 @@ export interface RamuMethods extends ArtifactMethods {
     url: string,
     settings?: import('./types').AgentSettings,
   ): import('./pullRequestConflicts').UpdateBranchResult
+  /** The same for the pull request's open review comments. */
+  'forge.addressReviews'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
   /** How to open a pull request in a thread: to work on it, or to review it with an agent. */
   'forge.pullRequestHandoff'(
     taskId: string,

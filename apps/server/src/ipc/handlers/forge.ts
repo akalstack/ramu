@@ -60,7 +60,7 @@ import { gitExclusive, withoutAgentCredits, writingSettings } from '../helpers'
 import { id, partId } from '../schemas'
 import { LIST_DEPTH } from '@ramu/shared/listPages'
 import type { UpdateBranchResult } from '@ramu/shared/pullRequestConflicts'
-import { fixChecks } from '../fixChecks'
+import { handFeedback } from '../fixChecks'
 import { resolveConflicts, type ThreadHandover } from '../resolveConflicts'
 import type { HandlerContext, RegisterHandlers } from '../types'
 
@@ -1229,6 +1229,20 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         }
       },
     },
+    'forge.addressReviews': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+      ): Promise<UpdateBranchResult | { start: ThreadHandover }> => {
+        const { cwd, pr } = await openPullRequest(taskId, repoId, url)
+        if (pr.fork) throw new Error('This pull request comes from a fork. Its author has to address its review.')
+        if (outsideRepository(repoId)) throw new Error('Clone this repository to address the review in a thread.')
+        const fetchRef = headRefOf(await forge.serviceOf(cwd), pr.number)
+        return redacted(() => handFeedback(ctx, 'reviews', { taskId, repoId, cwd, pr, fetchRef }))
+      },
+    },
     'forge.fixChecks': {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (
@@ -1242,7 +1256,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         const working = ctx.fixWork?.of(url, pr)
         if (working) return { where: 'thread' as const, ...working, conflicts: 0, pushed: false }
         const fetchRef = headRefOf(await forge.serviceOf(cwd), pr.number)
-        return redacted(() => fixChecks(ctx, { taskId, repoId, cwd, pr, fetchRef }))
+        return redacted(() => handFeedback(ctx, 'checks', { taskId, repoId, cwd, pr, fetchRef }))
       },
     },
     'forge.avatar': {

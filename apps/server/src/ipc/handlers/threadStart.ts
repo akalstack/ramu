@@ -21,6 +21,7 @@ const sentAs = id.optional()
 const HANDED_OVER = {
   'forge.updateBranch': 'Merge conflict on {0}',
   'forge.fixChecks': 'Failing checks on {0}',
+  'forge.addressReviews': 'Review comments on {0}',
 } as const
 
 /** What `tasks.setup` answered: each repository's setup state. */
@@ -333,6 +334,11 @@ export function registerThreadStartHandlers(
       args: z.tuple([id, z.string().min(1).max(200), z.string().url().max(2000), z.unknown().optional()]),
       run: (taskId: string, repoId: string, url: string, settings: unknown): Promise<UpdateBranchResult> =>
         once('forge.fixChecks', taskId, repoId, url, settings),
+    },
+    'forge.addressReviews': {
+      args: z.tuple([id, z.string().min(1).max(200), z.string().url().max(2000), z.unknown().optional()]),
+      run: (taskId: string, repoId: string, url: string, settings: unknown): Promise<UpdateBranchResult> =>
+        once('forge.addressReviews', taskId, repoId, url, settings),
     },
     'thread.pendingStart': {
       args: z.tuple([id]),

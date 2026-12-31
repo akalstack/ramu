@@ -765,11 +765,29 @@ export default function PullRequestScreen() {
       }
     })
 
-  /** Hands the open review threads to the thread working on this pull request, as one round. */
+  /** Hands the open review threads to the thread working on this pull request, as one round; the host picks it. */
   const sendThreadsToAgent = (threadTaskId: string, kind: 'checks' | 'reviews' = 'reviews') =>
     run(
       kind,
       async () => {
+        try {
+          const { taskId: working } = await store.invoke(
+            computerId,
+            kind === 'checks' ? 'forge.fixChecks' : 'forge.addressReviews',
+            taskId,
+            repoId,
+            url,
+            store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS,
+          )
+          if (working) {
+            await store.refresh(computerId, new Set([working])).catch(() => {})
+            openTask(working)
+          }
+          return
+        } catch (error) {
+          if (!(error instanceof Error && /\bUnknown method /.test(error.message))) throw error
+        }
+        // An older host only knows the pull request of the thread's own branch.
         const sessionId = await store.invoke(computerId, 'forge.sendFeedback', threadTaskId, repoId, kind)
         if (!sessionId) {
           const prompt = await store.invoke(computerId, 'forge.pullRequestFeedback', threadTaskId, repoId, kind)

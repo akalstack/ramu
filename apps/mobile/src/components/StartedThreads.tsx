@@ -261,7 +261,7 @@ function DetailsAction({ label }: { label: string }) {
   return <RowAction label={label} onPress={useRowDetails()} />
 }
 
-/** Hands what stops the pull request to the thread that made it, or resolves its conflicts; its page where none can. */
+/** Hands what stops the pull request to the thread that made it, or resolves its conflicts. */
 function FixAction({ live, fix }: { live: Chat; fix: Extract<NonNullable<ThreadRowWork['act']>, { kind: 'fix' }> }) {
   const say = useSay()
   const store = useStore()
@@ -270,8 +270,7 @@ function FixAction({ live, fix }: { live: Chat; fix: Extract<NonNullable<ThreadR
   const run = async () => {
     if (why === 'conflicts')
       return void (await store.invoke(live.computerId, 'forge.updateBranch', live.taskId, pr.repoId, pr.url))
-    const session = await store.invoke(live.computerId, 'forge.sendFeedback', live.taskId, pr.repoId, 'checks')
-    if (!session) await openLink(pr.url)
+    await store.invoke(live.computerId, 'forge.fixChecks', live.taskId, pr.repoId, pr.url)
   }
   return (
     <RowAction

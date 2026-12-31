@@ -638,8 +638,7 @@ function FixButton({
   const { pr, why } = fix
   const run = async () => {
     if (why === 'conflicts') return void (await host.invoke('forge.updateBranch', taskId, pr.repoId, pr.url))
-    const session = await host.invoke('forge.sendFeedback', taskId, pr.repoId, 'checks')
-    if (!session) await openOnThisComputer('app.openExternal', pr.url)
+    await host.invoke('forge.fixChecks', taskId, pr.repoId, pr.url)
   }
   const label = why === 'conflicts' ? t('Resolve conflicts') : t('Fix checks')
   return (

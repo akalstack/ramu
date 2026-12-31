@@ -360,6 +360,13 @@ describe('persistent PR watches', () => {
     expect(await service.sendFeedback('/repo', 'checks')).toBeNull()
   })
 
+  it('sends feedback on a named pull request to its watch from any checkout, while that is on its branch', async () => {
+    await watch()
+    expect(await service.sendFeedback('/other', 'checks', pr.url)).toBe('session')
+    vi.mocked(currentBranch).mockResolvedValue('other')
+    expect(await service.sendFeedback('/other', 'checks', pr.url)).toBeNull()
+  })
+
   it('observes a recovery before accepting the same failure again', async () => {
     await watch()
     await service.tick(0)
