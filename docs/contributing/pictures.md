@@ -9,7 +9,7 @@ node scripts/showcase/capture.mjs some/folder --only desktop-project,phone-quest
 node scripts/showcase/capture.mjs --tablet   # the phone app at the size of a 13-inch iPad
 ```
 
-It takes about a minute. The desktop pictures are 1440 × 900 points at twice that size, and the phone pictures 402 × 874 points at three times that size.
+It takes about a minute. The desktop's project is shown with its summary open. The desktop pictures are 1440 × 900 points at twice that size, and the phone pictures 402 × 874 points at three times that size.
 
 ## The demos on the home page
 
