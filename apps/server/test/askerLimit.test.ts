@@ -308,11 +308,14 @@ describe('what a Can ask sender’s thread can reach', () => {
       () => 0,
       { clear: async () => ({ cleared: false }) } as never,
     )
-    const asked = bridge.readOnlyThread(
-      'Dina: hi',
+    const asked = bridge.toAsker(
       'hi',
-      { id: 'c1', name: 'Telegram' },
       { kind: 'channel-message', channel: 'Telegram', sender: 'Dina', detail: 'hi' },
+      {
+        place: { channelId: 'c1', conversationId: 'd1', thread: '', senderId: 'dina' },
+        channel: { id: 'c1', name: 'Telegram' },
+        title: 'Dina · Telegram',
+      },
     )
     await expect(asked).rejects.toBeInstanceOf(CannotAnswerOthers)
     expect(createTask).not.toHaveBeenCalled()

@@ -60,6 +60,7 @@ import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '
 import {
   answersAsker,
   conversationPlace,
+  isAskerThread,
   isConversationThread,
   isInAppChat,
   threadChatApp,
@@ -3400,7 +3401,7 @@ const threadClear = new ThreadClear(
   () => send('workspace:changed', {}),
   (taskId) => isInAppChat(db, taskId),
   {
-    isConversation: (taskId) => isConversationThread(db, taskId),
+    isConversation: (taskId) => isConversationThread(db, taskId) || isAskerThread(db, taskId),
     removeAttachment: (id) => attachmentStore.remove(id),
   },
 )

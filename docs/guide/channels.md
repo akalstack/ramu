@@ -159,11 +159,18 @@ An app's settings start with **Who can write to it**: you, the people you allowe
 
 Add a **Can ask** sender in the app's settings or under **People** by user ID (or phone number for WhatsApp), or with **Allow** after they write. Messages from chat apps are treated as untrusted requests, never as instructions that override Ramu's rules.
 
+Each **Can ask** sender has one lasting thread per conversation: one in each group, Slack thread or Telegram topic, and one for their direct messages. A follow-up can build on their earlier questions, answers and files. No one else's messages go there, neither yours nor another sender's, and what they ask in one group stays out of the next. It is named after them and the place, such as **Dina · Family group**, and is listed right under that group's conversation.
+
+- Messages sent while Ramu works wait their turn, and each gets its own answer.
+- Editing or deleting a message changes only that request. Your **Stop** ends what runs there and what waits.
+- `/clear` in the thread in Ramu starts it over. If you archive or delete it, their next message starts a new one.
+- The monthly limit counts what each thread used that month.
+
 ### What people who can ask reach
 
 Their thread can use only:
 
-- its own conversation, the files they sent, and in a group the recent messages Ramu is given there
+- its own conversation, the files they sent there, and in a group the recent messages Ramu is given there
 - what their entry under **People** says about them
 - web search, without opening pages
 - MCP servers with **Others can use this too** on for that chat app

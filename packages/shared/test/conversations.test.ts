@@ -245,6 +245,17 @@ describe('chatsParts', () => {
     expect(apps.every((part) => !part.namesHost)).toBe(true)
   })
 
+  it('lists the thread of someone who asks in a group right under that group’s conversation', () => {
+    const { apps } = parts([
+      at(telegram('asks-family', { channel: { id: 'tg', name: 'Telegram', beside: 'family' } }), 9),
+      at(telegram('team'), 8),
+      at(telegram('family'), 7),
+      // Its group has no conversation of the owner's here, so it stands on its own.
+      at(telegram('asks-other', { channel: { id: 'tg', name: 'Telegram', beside: 'gone' } }), 6),
+    ])
+    expect(shape(apps[0]!.rows)).toEqual(['family', 'asks-family', 'team', 'asks-other'])
+  })
+
   it('keeps pinned chats on top of their own list, newest pin first, with their threads under them', () => {
     const pinned = (task: Listed, lastActiveAt: number, pinnedAt: number) => ({ ...at(task, lastActiveAt), pinnedAt })
     const { own, apps } = parts([
