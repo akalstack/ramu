@@ -2675,14 +2675,7 @@ function ChatView({
                               // at the end, or within a finger's nudge of it (2% of the view), so a reader a few points short of
                               // the end, where a row's growth or the message box's new size left them, is still followed.
                               // While finding, a running thread does not pull the reader back from the match.
-                              maintainScrollAtEnd={
-                                finding
-                                  ? false
-                                  : {
-                                      animated: false,
-                                      on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-                                    }
-                              }
+                              maintainScrollAtEnd={finding ? false : sendScroll.follow}
                               maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
                               onReady={() => {
                                 if (left && leftAt >= 0) pillEvent({ type: 'move' })

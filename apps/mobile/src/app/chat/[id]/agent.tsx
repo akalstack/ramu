@@ -249,10 +249,7 @@ export default function AgentScreen() {
             estimatedItemSize={160}
             initialScrollAtEnd
             alignItemsAtEnd
-            maintainScrollAtEnd={{
-              animated: false,
-              on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-            }}
+            maintainScrollAtEnd={sendScroll.follow}
             maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
             ItemSeparatorComponent={RowSeparator}
             keyboardDismissMode="on-drag"

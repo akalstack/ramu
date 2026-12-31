@@ -322,10 +322,7 @@ export default function AsideScreen() {
           initialScrollAtEnd
           alignItemsAtEnd
           // While the end is in view a new answer keeps it there; a reader scrolled up among older ones stays put.
-          maintainScrollAtEnd={{
-            animated: false,
-            on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-          }}
+          maintainScrollAtEnd={sendScroll.follow}
           maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
           ItemSeparatorComponent={RowSeparator}
           keyboardDismissMode="interactive"
