@@ -80,19 +80,19 @@
   font-size: 14.5px;
 }
 
-/* The app itself, in pictures */
+/* The app itself, in pictures, side by side: over the window, the phone would cover the project's summary. */
 .real {
   --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160);
   position: relative;
 }
 .real .window {
-  margin-right: calc(142 * var(--u));
+  margin-right: calc(262 * var(--u));
 }
 .real .handset {
-  --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160 * 270 / 426);
+  --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160 * 246 / 426);
   position: absolute;
   right: 0;
-  bottom: calc(-36 * var(--u));
+  bottom: 0;
   width: calc(426 * var(--u));
 }
 .home .works-with {

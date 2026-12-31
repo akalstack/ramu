@@ -63,13 +63,14 @@ try {
     join(root, 'apps/site/public/og.png'),
     await draw(1200, 630, 1, (sheet) => sheet.goto(pathToFileURL(link).href)),
   )
+  // Side by side: over the window, the phone would cover the project's summary.
   for (const look of ['dark', 'light']) {
     const ring = look === 'dark' ? '#3a3a42' : '#cfccd8'
-    const both = await draw(1200, 716, 2, (sheet) =>
+    const both = await draw(1200, 594, 2, (sheet) =>
       sheet.setContent(`<style>
         * { margin: 0; box-sizing: border-box } img { position: absolute; display: block }
-        .desktop { top: 8px; left: 8px; width: 1020px; border-radius: 10px; box-shadow: 0 0 0 1px ${ring} }
-        .phone { right: 8px; bottom: 8px; width: 282px; border: 7px solid ${ring}; border-radius: 42px }
+        .desktop { top: 8px; left: 8px; width: 924px; border-radius: 10px; box-shadow: 0 0 0 1px ${ring} }
+        .phone { right: 8px; bottom: 8px; width: 244px; border: 6px solid ${ring}; border-radius: 37px }
       </style><img class="desktop" src="${inline(`desktop-project-${look}.png`)}" />
       <img class="phone" src="${inline(`phone-project-${look}.png`)}" />`),
     )

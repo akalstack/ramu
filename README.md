@@ -25,7 +25,7 @@
   <a href="https://getramu.dev">
     <picture>
       <source media="(prefers-color-scheme: light)" srcset="assets/readme-light.webp" />
-      <img src="assets/readme-dark.webp" alt="Ramu on a computer and a phone, showing the same project. One message started three threads: one is working, one is finished with its pull request open, and one asks what people should get for paying yearly." width="900" />
+      <img src="assets/readme-dark.webp" alt="Ramu on a computer and a phone, showing the same project. One message started three threads: one is working, one is finished with its pull request open, and one asks what people should get for paying yearly. The project's summary is open beside them." width="900" />
     </picture>
   </a>
 </p>
