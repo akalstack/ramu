@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { PermissionOptions } from '../../agent/userRequests'
-import { callAsks, type CallMode } from './asks'
-import { canonical, connectionApplies } from './policy'
+import { callAsks, needsPerson, type CallMode } from './asks'
+import { canonical, connectionApplies, personServer } from './policy'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -13,6 +13,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { forLogin } from '@ramu/shared/mcpUse'
+import { personCall } from '@ramu/shared/personTools'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { describeOutward, maskSensitive, OUTWARD_CONTENT_LIMIT } from '@ramu/shared/outwardActions'
 import type { MessageOrigin } from '@ramu/shared/types'
@@ -71,6 +72,19 @@ export interface ExternalToolEntry {
   tool: Tool
 }
 
+/** A call by someone who can ask in a chat app, waiting for the owner. */
+export interface PersonCallRequest {
+  sessionId: string
+  chatApp: NonNullable<ExternalMcpSession['chatApp']>
+  connectionId: string
+  serverName: string
+  tool: string
+  arguments: Record<string, unknown>
+  /** Whether the owner may say yes to this tool for this person from now on. */
+  lasting: boolean
+  signal: AbortSignal
+}
+
 export interface ExternalSessionSource {
   sessionId: string
   hostId: string
@@ -79,7 +93,7 @@ export interface ExternalSessionSource {
   projectId: string | null
   role: ExternalMcpSession['role']
   externalToolsAllowed: boolean
-  /** The chat app the thread answers, and whether its messages are the app owner's own. */
+  /** The chat app the thread answers, and whose messages those are. */
   chatApp?: ExternalMcpSession['chatApp']
   /** The chat's own narrowing of the connections it may use; undefined inherits project policy. */
   connectionIds?: string[]
@@ -145,7 +159,10 @@ export class ExternalSessionTools {
   private recent = new Map<string, { at: number; entries: ExternalToolEntry[] }>()
   /** By session, what its agent was started with, and how often the servers it had to go without had answered then. */
   private launches = new Map<string, { offered: string; missing: Map<string, number> }>()
-  private gateways = new Map<string, { gateway: ExternalMcpGateway; timer: ReturnType<typeof setTimeout> }>()
+  private gateways = new Map<
+    string,
+    { gateway: ExternalMcpGateway; timer: ReturnType<typeof setTimeout>; source: ExternalSessionSource; had: string[] }
+  >()
 
   constructor(
     private readonly service: () => McpConnectorService,
@@ -174,6 +191,8 @@ export class ExternalSessionTools {
     },
     /** The access the thread acts with; without it, every tool that is not always allowed asks. */
     private readonly access: (sessionId: string) => CallMode['access'] = () => 'edits',
+    /** Asks the owner about a call by someone who can ask in a chat app; without it such a call never runs. */
+    private readonly askOwner?: (call: PersonCallRequest) => Promise<boolean>,
   ) {}
 
   /** The sessions whose agent has its own reviewer judging these calls (see `setReviewed`). */
@@ -243,10 +262,25 @@ export class ExternalSessionTools {
     // stops any local server it started, rather than leaving it running until the idle timer.
     for (const other of [...this.gateways.keys()])
       if (other !== key && JSON.parse(other)[0] === source.sessionId) void this.closeKey(other)
+    const { chatApp } = source
+    const person = chatApp && !chatApp.owner ? chatApp : null
     const gateway = service.gateway(
       source.sessionId,
       this.session(source),
       async ({ call, serverName, arguments: args, signal, production, everyCall, onShown }) => {
+        if (person)
+          return (
+            (await this.askOwner?.({
+              sessionId: source.sessionId,
+              chatApp: person,
+              connectionId: call.connectionId,
+              serverName,
+              tool: call.toolName,
+              arguments: args,
+              lasting: !everyCall && !production,
+              signal,
+            })) ?? false
+          )
         const title = `${serverName}: ${call.toolName}`
         // The arguments in full up to the card's limit, credentials and sensitive values masked; an outward action's
         // recipients are listed on their own and never cut.
@@ -277,13 +311,28 @@ export class ExternalSessionTools {
             })
       },
       undefined,
-      (tool, alwaysAllowed) =>
-        callAsks(tool, alwaysAllowed, {
+      (tool, alwaysAllowed, call) => {
+        if (person) {
+          // The owner's own always allow list and access mode say nothing about someone else's calls.
+          const server = personServer(person, call.connectionId)
+          const always = !call.unchanged || needsPerson(tool) || tool.annotations?.destructiveHint === true
+          const decided = server
+            ? personCall(server, { tool: tool.name, args: call.arguments, always })
+            : 'asks-every-time'
+          return decided === 'asks-every-time' ? 'every-time' : decided === 'asks'
+        }
+        return callAsks(tool, alwaysAllowed, {
           access: this.access(source.sessionId),
           reviewed: this.reviewed.has(source.sessionId),
-        }),
+        })
+      },
     )
-    this.gateways.set(key, { gateway, timer: this.expire(key) })
+    this.gateways.set(key, {
+      gateway,
+      timer: this.expire(key),
+      source,
+      had: person ? connectionsFor(service, source).map(({ id }) => id) : [],
+    })
     return gateway
   }
 
@@ -305,6 +354,22 @@ export class ExternalSessionTools {
     this.recent.delete(key)
     clearTimeout(entry.timer)
     await entry.gateway.close()
+  }
+
+  /**
+   * What people who can ask may use changed. A thread whose sender lost a server ends its calls at once, also one that
+   * waits for the owner; anything else is read again at the next call.
+   */
+  async peopleChanged() {
+    const service = this.service()
+    await Promise.allSettled(
+      [...this.gateways].flatMap(([key, entry]) => {
+        const now = new Set(connectionsFor(service, entry.source).map(({ id }) => id))
+        const lost = entry.had.some((id) => !now.has(id))
+        entry.had = entry.source.chatApp?.owner === false ? [...now] : []
+        return lost ? [this.closeKey(key)] : []
+      }),
+    )
   }
 
   /** Ends every upstream session a chat holds; called when it stops, fails or is deleted. */

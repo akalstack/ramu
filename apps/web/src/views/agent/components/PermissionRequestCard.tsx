@@ -290,7 +290,7 @@ export function PermissionRequestCard({
           },
         ])
       : []),
-    ...(e.approvalAlways && !sensitive
+    ...(e.approvalAlways && !e.asker && !sensitive
       ? [
           {
             key: 'always',
@@ -369,8 +369,20 @@ export function PermissionRequestCard({
             : translate('Applies to this request only.')
       }
       onAllow={allow}
-      onAlways={alwaysInThread ? () => void act(true, 'thread') : undefined}
-      alwaysLabel={e.productionDeploy ? translate('Allow production deploys in this thread') : undefined}
+      onAlways={
+        e.asker && e.approvalAlways
+          ? () => void act(true, 'user')
+          : alwaysInThread
+            ? () => void act(true, 'thread')
+            : undefined
+      }
+      alwaysLabel={
+        e.asker
+          ? translate('Always for {0}', { '0': e.asker.name })
+          : e.productionDeploy
+            ? translate('Allow production deploys in this thread')
+            : undefined
+      }
       denyLabel={e.projectLocation || e.hostLink ? translate('Not now') : undefined}
       onDeny={() => void act(false)}
       extra={
@@ -438,6 +450,7 @@ export function PermissionRequestCard({
         place !== undefined ||
         (summary && summary.kind !== 'code') ||
         e.outward ||
+        e.asker ||
         details ||
         e.approvalFullAccess ||
         (e.projectLocation && parent) ||
@@ -487,6 +500,13 @@ export function PermissionRequestCard({
               {summary.text}
             </MarkdownText>
           ) : null}
+          {/* Their words and the call's values are theirs, so both stay plain text. */}
+          {e.asker?.values && <p className="m-0 whitespace-pre-wrap break-words text-control">{e.asker.values}</p>}
+          {e.asker?.wrote && (
+            <p className="m-0 whitespace-pre-wrap break-words text-caption text-muted-foreground">
+              {translate('{0} wrote:', { '0': e.asker.name })} “{e.asker.wrote}”
+            </p>
+          )}
           {e.outward && (
             <OutwardDetail action={e.outward} pending={pending} confirmed={confirmed} onConfirm={setConfirmed} />
           )}

@@ -128,7 +128,11 @@ export class ChannelPeopleStore {
     const person = this.get(personId)
     const account = person.accounts.find((item) => same(item, channelId, accountId))
     if (!account || person.accounts.length < 2) return person
-    this.patch(personId, (saved) => ({ ...saved, accounts: saved.accounts.filter((item) => item !== account) }), now)
+    this.patch(
+      personId,
+      (saved) => ({ ...saved, accounts: saved.accounts.filter((item) => !same(item, channelId, accountId)) }),
+      now,
+    )
     return this.ensure(account, now).person
   }
 

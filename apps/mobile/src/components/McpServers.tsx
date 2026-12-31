@@ -55,7 +55,7 @@ import { McpSignIn } from './McpSignIn'
 import { McpUsers, type McpUsersChoice } from './McpUsers'
 import type { CustomizeRequest } from './PluginBrowse'
 import { useChatApps, WhereItWorks } from './WhereItWorks'
-import { placeOfScope, scopeForPlace, withChatApp, withOthers } from '@ramu/shared/chatAppTools'
+import { placeOfScope, scopeForPlace, withChatApp } from '@ramu/shared/chatAppTools'
 import type { McpScope } from '@ramu/shared/mcp'
 import { ChoiceRow, Hint, RowLabel } from './SettingRows'
 import { ToolsChoice } from './ToolsChoice'
@@ -921,7 +921,7 @@ function ServerDetail({
         <WhereItWorks
           place={where.place}
           chosen={where.channels}
-          others={(connection.scope.channels ?? []).filter((use) => use.others).map((use) => use.id)}
+          server
           chatApps={chatApps}
           disabled={!canAdminister || placing}
           onPlace={(next) =>
@@ -934,7 +934,6 @@ function ServerDetail({
             )
           }
           onChatApp={(id, on) => place(withChatApp(connection.scope, id, on))}
-          onOthers={(id, on) => place(withOthers(connection.scope, id, on))}
         />
       )}
       {!problem && connection.enabled && !turnedOn && !missing.length ? (

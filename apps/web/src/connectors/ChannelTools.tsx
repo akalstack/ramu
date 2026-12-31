@@ -1,13 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  chatAppName,
-  chatAppTools,
-  onlyHere,
-  withChatApp,
-  withOthers,
-  type ChatAppTool,
-} from '@ramu/shared/chatAppTools'
+import { chatAppName, chatAppTools, onlyHere, withChatApp, type ChatAppTool } from '@ramu/shared/chatAppTools'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import type { ChannelInfo } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -22,8 +15,8 @@ type ServerEntry = McpConnectorManagement['connections'][number]
 
 /**
  * A chat app's Tools: the MCP servers and skills its threads use, each saying why (every thread has it, or it is kept
- * here), with a switch to use it here or not, "Others can use this too" for a server when the app has Can ask people,
- * and Add for one installed elsewhere. The same choices as a server's or skill's Where it works, seen from the app.
+ * here), with a switch to use it here or not, and Add for one installed elsewhere. The same choices as a server's or
+ * skill's Where it works, seen from the app.
  */
 export function ChannelTools({
   channel,
@@ -59,7 +52,7 @@ export function ChannelTools({
   const library = skills.data?.skills ?? []
   const state = chatAppTools(channel.id, entries, library)
   const app = chatAppName(channel, channels)
-  // Who else may talk here: only then is there anyone a server's "Others can use this too" lets in.
+  // Who else may talk here: what they may use is chosen for each of them, under People.
   const others = channel.canAsk.length > 0
   const disabled = busy || !canAdminister
   const run = (work: () => Promise<unknown>) => {
@@ -129,17 +122,6 @@ export function ChannelTools({
           {reason(tool)}
         </span>
       </span>
-      {tool.kind === 'server' && others && (
-        <span className="flex flex-none items-center gap-1.5 text-muted-foreground">
-          <Switch
-            aria-label={t('Others in {0} can use {name}', { 0: app, name: tool.name })}
-            checked={tool.others === true}
-            disabled={disabled || !tool.on}
-            onCheckedChange={(checked) => setScope(tool.id, (scope) => withOthers(scope, channel.id, checked))}
-          />
-          <span aria-hidden>{t('Others can use this too')}</span>
-        </span>
-      )}
       {tool.reach === 'everywhere' ? (
         <Button
           variant="ghost"
@@ -168,7 +150,7 @@ export function ChannelTools({
           {' · '}
           {others
             ? t(
-                'MCP servers and skills its threads can use. A server runs only for your own messages unless others can use it.',
+                'MCP servers and skills your own messages can use here. Choose what someone else can use in their entry in People.',
               )
             : t('MCP servers and skills its threads can use.')}
         </span>

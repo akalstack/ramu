@@ -102,6 +102,12 @@ export interface PermissionOptions {
    * full with the thread's checks, and offers to always allow its exact destination unless it carries sensitive data.
    */
   outward?: Omit<OutwardAction, 'flags'>
+  /** Someone who can ask in a chat app made the call. No approval the owner saved for their own work answers it. */
+  asker?: PermissionRequest['asker']
+  /** How long the card waits before it closes unanswered; without it, as long as the session lives. */
+  expiresMs?: number
+  /** Called with the card's id while the caller goes on waiting for the answer. */
+  onCard?: (requestId: string) => void
   /** Called once the card is shown, so a caller can let the agent go on with other work while it waits. */
   onShown?: (requestId: string) => void
 }
@@ -204,8 +210,12 @@ export class UserRequests {
     }
     return new Promise((resolve, reject) => {
       const abort = () => finish(false, 'cancelled')
+      const timer = options.expiresMs
+        ? setTimeout(() => finish(false, 'expired'), options.expiresMs).unref()
+        : undefined
       const finish = (allow: boolean, ended?: 'cancelled' | 'expired') => {
         if (!this.appPermissions.delete(requestId)) return
+        clearTimeout(timer)
         signal?.removeEventListener('abort', abort)
         const cancelled = !!ended
         this.host.record(id, {
@@ -220,7 +230,14 @@ export class UserRequests {
           !this.host.live.get(id)?.pending.size
         )
           this.host.setState(id, 'running')
-        if (ended === 'expired') reject(new Error('This permission request expired: its session is gone.'))
+        if (ended === 'expired')
+          reject(
+            new Error(
+              options.expiresMs
+                ? 'This permission request expired: nobody answered it in time.'
+                : 'This permission request expired: its session is gone.',
+            ),
+          )
         else if (cancelled) reject(new Error('Permission request was cancelled.'))
         else resolve(allow)
       }
@@ -239,13 +256,17 @@ export class UserRequests {
         ...(options.projectLocation ? { projectLocation: { ...options.projectLocation } } : {}),
         ...(options.hostLink ? { hostLink: { ...options.hostLink } } : {}),
         ...(options.brief ? { brief: options.brief } : {}),
+        ...(options.asker ? { asker: { ...options.asker } } : {}),
       })
       // An agent that goes on while the card waits is still working, and one resting between turns stays at rest.
       if (!options.onShown && ['starting', 'running'].includes(this.host.get(id).state))
         this.host.setState(id, 'needs-input')
       signal?.addEventListener('abort', abort, { once: true })
       if (signal?.aborted) abort()
-      else options.onShown?.(requestId)
+      else {
+        options.onCard?.(requestId)
+        options.onShown?.(requestId)
+      }
     })
   }
 

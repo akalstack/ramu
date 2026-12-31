@@ -7,9 +7,9 @@ import { ACCOUNT_PRIVACY_PREAMBLE } from './agentInstructions'
 
 /**
  * What a **Can ask** sender's thread can reach: its own conversation, the files that sender sent, web search and the MCP
- * servers with **Others can use this too** on. It may write only in the thread's own folder, whose files its replies can
- * send back. The host holds it to that whatever the messages say, and everything here
- * is an allowlist: a tool Ramu or the provider adds later stays off until it is named.
+ * servers the owner picked for that person. It may write only in the thread's own folder, whose files its replies can
+ * send back. The host holds it to that whatever the messages say, and everything here is an allowlist: a tool Ramu or
+ * the provider adds later stays off until it is named.
  */
 
 /** Providers whose tools the host can take away and whose every call it can judge; no other runs such a thread. */

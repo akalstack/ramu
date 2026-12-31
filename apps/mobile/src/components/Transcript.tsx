@@ -3701,7 +3701,12 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         })
       : []),
     ...(item.always && !sensitive
-      ? ([[say('Always allow this tool'), () => decide(chatId, item.id, 'allow', 'user')]] as [string, () => void][])
+      ? ([
+          [
+            item.asker ? say('Always for {0}', { 0: item.asker.name }) : say('Always allow this tool'),
+            () => decide(chatId, item.id, 'allow', 'user'),
+          ],
+        ] as [string, () => void][])
       : []),
     ...(item.alwaysServer && !sensitive
       ? ([
@@ -3819,6 +3824,13 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             {plainSummary(summary.text)}
           </T>
         )
+      ) : null}
+      {/* Their words and the call's values are theirs, so both stay plain text. */}
+      {item.asker?.values ? <T size={font.control}>{item.asker.values}</T> : null}
+      {item.asker?.wrote ? (
+        <T size={font.caption} tone="text2">
+          {say('{0} wrote:', { 0: item.asker.name })} “{item.asker.wrote}”
+        </T>
       ) : null}
       {item.outward ? (
         <OutwardDetail action={item.outward} pending confirmed={confirmed} onConfirm={setConfirmed} />

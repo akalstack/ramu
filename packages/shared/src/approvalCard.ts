@@ -172,6 +172,9 @@ export function approvalView(event: PermissionEvent): ApprovalView {
                 : (asked?.icon ?? 'access')
   const question =
     brief.question ??
+    (event.asker
+      ? { text: '{0} asks to use {1}', values: { '0': event.asker.name, '1': event.asker.server } }
+      : null) ??
     (event.hostLink?.fromName
       ? {
           text: 'Let agents on {0} start threads on {1}?',
@@ -184,28 +187,33 @@ export function approvalView(event: PermissionEvent): ApprovalView {
     (text, shown) => (shown && text.includes(shown) ? text.replace(shown, '').trim() : text),
     detail,
   )
-  const summary: ApprovalSummary | null = command
-    ? { kind: 'code', text: clipLines(command, 400) }
-    : brief.file
-      ? { kind: 'file', ...brief.file }
-      : brief.summary
-        ? { kind: 'text', text: brief.summary }
-        : rest && !brief.details
-          ? { kind: 'text', text: firstParagraph(rest) }
+  // The card shows a person's words and the call's values itself, as plain text.
+  const summary: ApprovalSummary | null = event.asker
+    ? null
+    : command
+      ? { kind: 'code', text: clipLines(command, 400) }
+      : brief.file
+        ? { kind: 'file', ...brief.file }
+        : brief.summary
+          ? { kind: 'text', text: brief.summary }
+          : rest && !brief.details
+            ? { kind: 'text', text: firstParagraph(rest) }
+            : null
+  const fullDetails = event.asker
+    ? null
+    : brief.details
+      ? { kind: brief.detailsAs ?? 'markdown', text: brief.details }
+      : command && command !== clipLines(command, 400)
+        ? { kind: 'code' as const, text: command }
+        : rest && summary?.kind === 'text' && summary.text !== rest
+          ? { kind: 'markdown' as const, text: clip(rest, DETAILS_MAX) }
           : null
-  const fullDetails = brief.details
-    ? { kind: brief.detailsAs ?? 'markdown', text: brief.details }
-    : command && command !== clipLines(command, 400)
-      ? { kind: 'code' as const, text: command }
-      : rest && summary?.kind === 'text' && summary.text !== rest
-        ? { kind: 'markdown' as const, text: clip(rest, DETAILS_MAX) }
-        : null
   // A command's or file's card also says why it asks, when the agent's detail said more than the command.
   const reason = command || brief.file ? (brief.summary ?? (rest ? firstParagraph(rest) : null)) : null
   return {
     icon,
     question,
-    subject: brief.subject ?? null,
+    subject: brief.subject ?? event.asker?.tool ?? null,
     facts: brief.facts ?? [],
     summary,
     details: fullDetails,

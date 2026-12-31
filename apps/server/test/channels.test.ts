@@ -2332,6 +2332,20 @@ describe('one lasting thread per Can ask sender', () => {
     expect(host.threads).toHaveLength(6)
   })
 
+  it('tells the sender once that a call waits for the owner, then answers with what came of it', async () => {
+    const { host, service, transport, ask, turn, answers } = await asking()
+    await ask('1', 'light please')
+    host.outcome['thread-1'] = { delivered: true, status: 'needs-input', reply: null }
+    await service.tick(NOW)
+    await service.tick(NOW)
+    expect(answers()).toEqual([['1', 'I asked the owner about this. I’ll answer here once they decide.']])
+    expect(transport.sent[0]!.options?.choices).toBeUndefined()
+    turn('thread-1', 'It ran out of time.', ['light please'])
+    host.outcome['thread-1'] = { delivered: true, status: 'completed', reply: 'It ran out of time.' }
+    await service.tick(NOW)
+    expect(answers().slice(1)).toEqual([['1', 'It ran out of time.']])
+  })
+
   it('answers each of two quick messages in its own turn, once, also after a restart', async () => {
     const { host, service, state, channel, transport, ask, turn, answers } = await asking()
     await ask('1', 'one')

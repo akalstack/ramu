@@ -19,6 +19,7 @@ import {
   whoCanWrite,
   type ChatAppToken,
 } from '@ramu/shared/chatAppSetup'
+import { levelOf, PERSON_LEVELS } from '@ramu/shared/personTools'
 import { chatAppName } from '@ramu/shared/chatAppTools'
 import { administerRefusal } from '@ramu/shared/devicePermissions'
 import {
@@ -40,6 +41,7 @@ import { copyText, failed, openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { showToast } from '../runtime/toast'
 import { useChannels } from '../runtime/useChannels'
+import { usePeople } from '../runtime/usePeople'
 import { useHostSettings } from '../runtime/useHostSettings'
 import { font, radius, space } from '../theme'
 import { useHostConnecting } from '../components/HostUnreachable'
@@ -175,6 +177,7 @@ function Settings({
     void work.then(onChange, failed).finally(() => setBusy(false))
   }
   const update = (change: ChannelUpdate) => run(invoke(host, 'channels.update', channel.id, change))
+  const { people } = usePeople(host)
   const who = whoCanWrite(channel)
   const unlink = unlinkQuestion(channel)
   const here = `channel:${channel.id}`
@@ -212,18 +215,30 @@ function Settings({
                   <RowLabel title={say('You ({0})', { 0: channel.owner.name })} help={say(OWNER_RIGHTS)} />
                 </Row>
               ) : null,
-              ...channel.canAsk.map((entry) => (
-                <PersonRow
-                  key={entry.id}
-                  title={entry.name}
-                  help={say(CAN_ASK_RIGHTS)}
-                  action={say('Remove')}
-                  disabled={disabled}
-                  onPress={() =>
-                    remove(entry.name, { canAsk: channel.canAsk.filter((other) => other.id !== entry.id) })
-                  }
-                />
-              )),
+              ...channel.canAsk.map((entry) => {
+                // An older host keeps no level per person, so there is nothing to open.
+                const person = people?.personTools
+                  ? people.people.find((item) =>
+                      item.accounts.some((account) => account.channelId === channel.id && account.id === entry.id),
+                    )
+                  : undefined
+                const level = person && PERSON_LEVELS.find((item) => item.id === levelOf(person))
+                return (
+                  <PersonRow
+                    key={entry.id}
+                    title={person?.called ?? entry.name}
+                    help={level ? `${say(level.label)}. ${say(level.help)}` : say(CAN_ASK_RIGHTS)}
+                    onOpen={
+                      person && (() => router.push({ pathname: '/chat-person', params: { host, id: person.id } }))
+                    }
+                    action={say('Remove')}
+                    disabled={disabled}
+                    onPress={() =>
+                      remove(entry.name, { canAsk: channel.canAsk.filter((other) => other.id !== entry.id) })
+                    }
+                  />
+                )
+              }),
               ...channel.groups.map((group) => (
                 <PersonRow
                   key={group.id}
@@ -358,15 +373,18 @@ function PersonRow({
   action,
   disabled,
   onPress,
+  onOpen,
 }: {
   title: string
   help: string
   action: string
   disabled: boolean
   onPress: () => void
+  /** Opens what the person may do. */
+  onOpen?: () => void
 }) {
   return (
-    <Row>
+    <Row onPress={onOpen}>
       <RowLabel title={title} help={help} />
       <Button
         size="sm"

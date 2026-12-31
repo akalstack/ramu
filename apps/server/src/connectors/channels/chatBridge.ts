@@ -93,6 +93,9 @@ export interface FinishedTurn {
   messages: { seq: number; from?: MessageOrigin['kind']; details: string[] }[]
 }
 
+/** The owner's answer to a call by someone who can ask: this once, always for that person, or not. */
+export type CallAnswer = 'once' | 'always' | 'no'
+
 /** What a channel needs from the rest of the host: conversation threads, read-only threads, costs and Needs you. */
 export interface ChannelHost {
   /**
@@ -172,6 +175,8 @@ export interface ChannelHost {
   actionRequest?(sessionId: string): ChannelActionRequest | null
   /** Answers that question as the app's Done or I can't does. */
   answerAction?(sessionId: string, requestId: string, answers: Record<string, string>): void
+  /** Answers a call that waits for the owner, as its card in the app does. */
+  answerCall?(sessionId: string, requestId: string, answer: CallAnswer): void
   /** A button or row the owner pressed on an inline card in a chat app, sent to the thread as a press in the app is. */
   pressCard(sessionId: string, action: InlineUiActionEvent): Promise<{ after: number }>
   /** What those threads used since `since`, in US dollars at API prices. */
@@ -638,6 +643,19 @@ export class ChatBridge implements ChannelHost {
 
   answerAction(sessionId: string, requestId: string, answers: Record<string, string>) {
     this.agents.replyQuestion(sessionId, requestId, answers)
+  }
+
+  answerCall(sessionId: string, requestId: string, answer: CallAnswer) {
+    this.agents.replyPermission(sessionId, requestId, answer !== 'no', undefined, answer === 'always' ? 'user' : 'once')
+  }
+
+  /** Who a Can ask sender's thread last heard from and what they wrote: the message its calls are made for. */
+  askerSaid(sessionId: string): { name: string; wrote: string } | null {
+    const from = this.agents
+      .eventsOfKinds(sessionId, ['user'])
+      .flatMap((event) => (event.kind === 'user' && event.from?.kind === 'channel-message' ? [event.from] : []))
+      .at(-1)
+    return from ? { name: from.sender, wrote: channelDetails(from).join('\n') } : null
   }
 
   async pressCard(sessionId: string, action: InlineUiActionEvent) {

@@ -173,7 +173,7 @@ Their thread can use only:
 - its own conversation, the files they sent there, and in a group the recent messages Ramu is given there
 - what their entry under **People** says about them
 - web search, without opening pages
-- MCP servers with **Others can use this too** on for that chat app
+- the MCP servers you picked for them, with [**Can ask and use tools**](#let-someone-use-tools)
 - one folder of its own, where it can write text files (TXT, CSV, Markdown, HTML, SVG) to send them; it is deleted with the thread
 
 It can't open or write any other file, repository, thread, chat, memory note, skill or setting, run commands, or use your browser, connectors or plugins. Your rules and instructions aren't given to it either, so nothing in them can be repeated. Ramu checks each call on the host, so nothing written in a message or a file changes this.
@@ -189,9 +189,35 @@ These threads run only on Claude Code, where Ramu can hold them to this. When Cl
 - **How to talk to them:** language and tone.
 - **They said:** how they introduced themselves. It never changes their access.
 - **Their accounts:** merge one person's accounts on several apps.
-- **Access:** **Can ask** or **No access**. The owner changes only with **Change account** in the app's settings.
+- **Access:** **No access**, **Can ask**, or [**Can ask and use tools**](#let-someone-use-tools). The owner changes only with **Change account** in the app's settings.
 
 When someone introduces themselves, Ramu fills in their entry and lists the change under **Needs you → Learned** with **Undo**. The first time an allowed person writes in a direct message, Ramu introduces itself and asks their name. It keeps replies short, matches their language, and if sincerely asked, says it is your AI assistant.
+
+### Let someone use tools
+
+**Can ask and use tools** is for people you trust, such as family. They get everything **Can ask** gives, plus the MCP servers you pick for them, such as the one that controls your home. It never opens files, commands, settings or other chats. On the desktop it is under **Edit** in **People**; on the phone, tap the person in the chat app's settings.
+
+Each server you add works in one of two ways:
+
+- **Asks me first** (the default): every call waits for you. The question says who asked, what they wrote, the tool and its values, with **Allow once**, **Always for** that person, and **Deny**. It shows in Ramu and in your direct messages in that chat app, where you can answer too.
+- **Works without asking:** calls run at once, except the ones below.
+
+These still ask you under **Works without asking**:
+
+- tools the server marks as destructive, tools that need a person each time, production deploys, and a tool the server changed since you turned it on
+- tools you set to **Asks me first** under **Tools**
+- calls whose tool or values name a lock, door, garage, alarm or camera, in English or Indonesian, while **Still ask for locks, doors, garage, alarm and cameras** is on, as it is at first
+
+Ramu knows only what the server and the call say. Many servers have one broad tool for everything, and a scene, script or number can open a door without naming it. Look through the server's **Tools** and set such ones to ask.
+
+While a call waits, the person is told that you were asked. If you don't answer within 30 minutes, it doesn't run and they are told it ran out of time.
+
+- **Who counts:** the person who wrote the message, on all their accounts under **Their accounts** that may ask. Being in the same group, quoting them or replying to them gives nobody else their tools.
+- **What they did:** open their thread under the chat app to see every call and its result.
+- **Take it back:** remove the server, or change their access. It counts at once and ends calls that wait. Someone you allow again starts with no tools.
+- **Your own tools:** what you always allow for yourself says nothing about them, and **Always for** someone changes nothing for you.
+
+A server that earlier versions shared with **Others can use this too** becomes **Asks me first** for each person who could ask in that chat app when you updated. Nobody else gets it.
 
 ## Groups
 
@@ -208,7 +234,7 @@ Each chat app's settings have **Tools** under **What it may do**: the MCP server
 - **Add** uses a server from **Customize → MCP servers**, or a skill kept to another chat app, here too.
 - When adding a server or skill in **Customize**, **Where it works** offers **Everywhere**, a repository, or **Only in chat apps**. Everywhere is the default.
 
-A server runs only for the owner's own messages. A **Can ask** sender's thread gets a server only when its **Others can use this too** is on for that chat app, which it is not by default, even for a server available everywhere. The host checks this on every call, whatever the message says. Skills are for your own messages only. On the phone, a server's or skill's sheet in **More → Customize** has the same **Where it works** choices.
+These choices are for the owner's own messages. Someone else gets a server only when you [pick it for them](#let-someone-use-tools), even one available everywhere. The host checks this on every call, whatever the message says. Skills are for your own messages only. On the phone, a server's or skill's sheet in **More → Customize** has the same **Where it works** choices.
 
 ## Pictures, files and other things people send
 

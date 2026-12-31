@@ -3,9 +3,9 @@ import { LoadingLine } from '@/components/loading-line'
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CHAT_APPS } from '@ramu/shared/chatAppSetup'
+import { levelOf, PERSON_LEVELS, type PersonLevel, type PersonServerChange } from '@ramu/shared/personTools'
 import {
   CHANNEL_APP_NAMES,
-  type ChannelAccess,
   type ChannelGroup,
   type ChannelInfo,
   type ChannelPeople,
@@ -21,6 +21,7 @@ import { errorText } from '../lib/errors'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from '../settings/SettingsScope'
 import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../settings/cards'
 import { Quiet, SectionTitle } from './parts'
+import { PersonTools } from './PersonTools'
 import { scrollMotion } from '../workspace/panelMotion'
 
 /** The entry to open once Chat apps shows, asked for from a message card or Needs you before Settings opened. */
@@ -51,11 +52,8 @@ export function onOpenChannelPerson(show: () => void): () => void {
   return () => window.removeEventListener(OPEN_PERSON, show)
 }
 
-const ACCESS_LABELS: Record<ChannelAccess, string> = {
-  owner: 'Owner',
-  'can-ask': 'Can ask',
-  none: 'No access',
-}
+const levelLabel = (person: ChannelPerson) =>
+  person.access === 'owner' ? 'Owner' : PERSON_LEVELS.find((level) => level.id === levelOf(person))!.label
 
 export const peopleKey = (host: string) => ['channel-people', host]
 
@@ -105,6 +103,7 @@ export function PeopleSection({ channels, canAdminister }: { channels: ChannelIn
               key={person.id}
               person={person}
               others={list.filter((other) => other.id !== person.id)}
+              tools={people.data.personTools === true}
               open={open === person.id}
               onOpen={(value) => setOpen(value ? person.id : null)}
               onChange={put}
@@ -128,12 +127,15 @@ function accountsLine(person: ChannelPerson): string {
 function PersonCard({
   person,
   others,
+  tools,
   open,
   onOpen,
   onChange,
 }: {
   person: ChannelPerson
   others: ChannelPerson[]
+  /** The host keeps MCP servers per person; an older one does not. */
+  tools: boolean
   open: boolean
   onOpen: (open: boolean) => void
   onChange: (next: ChannelPeople) => void
@@ -157,9 +159,7 @@ function PersonCard({
     <SettingsCard
       id={anchor}
       title={person.called}
-      badges={
-        <Badge variant={person.access === 'none' ? 'outline' : 'secondary'}>{t(ACCESS_LABELS[person.access])}</Badge>
-      }
+      badges={<Badge variant={person.access === 'none' ? 'outline' : 'secondary'}>{t(levelLabel(person))}</Badge>}
       meta={accountsLine(person)}
       actions={
         <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => onOpen(!open)}>
@@ -171,8 +171,10 @@ function PersonCard({
         <PersonEditor
           person={person}
           others={others}
+          tools={tools}
           busy={busy}
           onSave={update}
+          onServer={(serverId, change) => run(() => invoke('channels.person.server', person.id, serverId, change))}
           onLink={(fromId) => run(() => invoke('channels.person.link', person.id, fromId))}
           onUnlink={(channelId, id) => run(() => invoke('channels.person.unlink', person.id, channelId, id))}
           onRemove={() => run(() => invoke('channels.person.remove', person.id))}
@@ -190,16 +192,20 @@ function PersonCard({
 function PersonEditor({
   person,
   others,
+  tools,
   busy,
   onSave,
+  onServer,
   onLink,
   onUnlink,
   onRemove,
 }: {
   person: ChannelPerson
   others: ChannelPerson[]
+  tools: boolean
   busy: boolean
   onSave: (change: ChannelPersonUpdate) => void
+  onServer: (serverId: string, change: PersonServerChange) => void
   onLink: (fromId: string) => void
   onUnlink: (channelId: string, id: string) => void
   onRemove: () => void
@@ -312,22 +318,29 @@ function PersonEditor({
       <div className={SETTINGS_CARD_LINE}>
         <span>
           {t('Access')}
-          {person.access === 'owner' && (
-            <span className="text-muted-foreground"> · {t('Change it in the chat app’s own settings.')}</span>
-          )}
+          <span className="text-muted-foreground">
+            {' · '}
+            {person.access === 'owner'
+              ? t('Change it in the chat app’s own settings.')
+              : t(PERSON_LEVELS.find((level) => level.id === levelOf(person))!.help)}
+          </span>
         </span>
         <Dropdown
           label={t('Access')}
-          value={person.access}
+          value={person.access === 'owner' ? 'owner' : levelOf(person)}
           disabled={busy || person.access === 'owner'}
-          options={[
-            ...(person.access === 'owner' ? [{ value: 'owner', label: t('Owner') }] : []),
-            { value: 'can-ask', label: t('Can ask') },
-            { value: 'none', label: t('No access') },
-          ]}
-          onChange={(value) => (value === 'can-ask' || value === 'none') && onSave({ access: value })}
+          options={
+            person.access === 'owner'
+              ? [{ value: 'owner', label: t('Owner') }]
+              : PERSON_LEVELS.filter((level) => tools || level.id !== 'use-tools').map((level) => ({
+                  value: level.id,
+                  label: t(level.label),
+                }))
+          }
+          onChange={(value) => onSave({ access: value as PersonLevel })}
         />
       </div>
+      {person.servers && <PersonTools person={person} busy={busy} onChange={onServer} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {person.access === 'owner' ? (
           <span />

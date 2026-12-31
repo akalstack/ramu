@@ -1,4 +1,5 @@
 import type { AdministerBlock } from '../devicePermissions'
+import type { PersonLevel, PersonServer } from '../personTools'
 /** Chat apps a host can link as a channel to its Ramu chat. */
 export const CHANNEL_KINDS = ['telegram', 'discord', 'slack', 'whatsapp'] as const
 export type ChannelKind = (typeof CHANNEL_KINDS)[number]
@@ -102,6 +103,8 @@ export interface ChannelPerson {
   accounts: ChannelAccount[]
   /** Read from each channel's lists; an entry with an owner account is the owner. */
   access: ChannelAccess
+  /** The MCP servers a person who can ask may use, on all their accounts; absent while they may only ask. */
+  servers?: PersonServer[]
   updatedAt: number
 }
 
@@ -111,7 +114,8 @@ export interface ChannelPersonUpdate {
   about?: string
   tone?: string
   said?: string
-  access?: 'can-ask' | 'none'
+  /** `use-tools` is Can ask with MCP servers of their own; the other two take those away. */
+  access?: PersonLevel
 }
 
 /** An entry Ramu made or changed by itself from an introduction, shown under Needs you → Learned with Undo. */
@@ -132,6 +136,8 @@ export interface ChannelPeople {
   people: ChannelPerson[]
   /** Introductions from the last week, newest first, until they are undone. */
   learned: ChannelLearned[]
+  /** Set by a host that keeps MCP servers per person. */
+  personTools?: true
 }
 
 /** Messages a channel ignored from one sender or group in the last week, so the person can allow them. */

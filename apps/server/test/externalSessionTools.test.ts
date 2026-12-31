@@ -124,8 +124,6 @@ it('serves a chat-app-only server to that app owner’s thread alone, and refuse
   expect(listed.map((entry) => entry.tool.name)).toEqual(['inspect_environment'])
   expect(await tools.list(asker)).toEqual([])
   await expect(tools.invokeByName(asker, listed[0]!.name, {})).rejects.toThrow('Unknown or unapproved')
-  service.setScope(connection.id, { ...scope, channels: [{ id: 'whatsapp', others: true }] })
-  expect(hasExternalConnections(service, asker)).toBe(true)
 })
 
 it('queues parallel calls on one connection instead of rejecting the second', async () => {

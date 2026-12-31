@@ -17,7 +17,7 @@ import type { QueryFn } from '../src/agent/types'
 import { ChatBridge, type Asker } from '../src/connectors/channels/chatBridge'
 import { openDb, type Db } from '../src/db'
 import { fakeQuery } from '../src/providers/fakeAgent'
-import { answersAsker, isAskerThread, isConversationThread } from '../src/workspace/channelThreads'
+import { answersAsker, isAskerThread, isConversationThread, threadChatApp } from '../src/workspace/channelThreads'
 import { Workspace } from '../src/workspace/workspace'
 
 let db: Db
@@ -119,6 +119,13 @@ describe('a Can ask sender’s lasting thread', () => {
     expect(isReadOnlyThread(db, first.taskId) && answersAsker(db, first.taskId)).toBe(true)
     expect(isAskerThread(db, first.taskId)).toBe(true)
     expect(isConversationThread(db, first.taskId)).toBe(false)
+  })
+
+  it('says who writes there and what they last wrote, which is what their calls are judged and asked by', async () => {
+    const { taskId, sessionId } = await ask('light please')
+    await ask('and the fan')
+    expect(threadChatApp(db, taskId)).toEqual({ id: 'c1', owner: false, sender: 'dina' })
+    expect(bridge.askerSaid(sessionId)).toEqual({ name: 'Dina', wrote: 'and the fan' })
   })
 
   it('gives out only files of its own folder or sent in it, and again after a cleanup', async () => {

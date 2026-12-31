@@ -1,11 +1,15 @@
 import type { McpConnectionProblem } from './mcpProblem'
 import type { AgentProvider } from './types/agent'
 
-/** A chat app a server is used in, and whether people other than the app's owner may use it there. */
+/** A chat app a server is used in. */
 export interface McpChatAppUse {
   /** The linked chat app's id on this host. */
   id: string
-  /** Off: only the owner's own messages reach it; a Can ask sender's thread does not get it. */
+  /**
+   * Once let everyone who may ask there use the server. Now who may is kept per person (`personTools.ts`): the host
+   * reads a true one, from an earlier release or an older app, as Asks me first for the people allowed then, and saves
+   * false.
+   */
   others: boolean
 }
 
@@ -17,19 +21,29 @@ export interface McpScope {
   channels?: McpChatAppUse[]
 }
 
-/** Where a thread runs: its project, and the chat app it answers with whether its messages are the owner's. */
+/**
+ * The chat app a thread answers. `owner` says whether its messages are the app owner's; otherwise `sender` is the
+ * account that writes to the thread, the only one whose access counts there.
+ */
+export interface ThreadChatApp {
+  id: string
+  owner: boolean
+  sender?: string
+}
+
+/** Where a thread runs: its project, and the chat app it answers. */
 export interface ToolPlace {
   projectId: string | null
-  chatApp?: { id: string; owner: boolean }
+  chatApp?: ThreadChatApp
 }
 
 /**
- * Whether a scope reaches a thread. A thread answering someone other than a chat app's owner gets only what that app
- * lets others use, whatever else the scope says: acting tools run for the owner's own messages unless they chose so.
+ * Whether a scope reaches a thread. It never reaches one answering someone other than a chat app's owner: what they may
+ * use is chosen for each person, apart from where a server is used.
  */
 export function scopeReaches(scope: McpScope, place: ToolPlace): boolean {
+  if (place.chatApp && !place.chatApp.owner) return false
   const entry = place.chatApp ? scope.channels?.find((use) => use.id === place.chatApp!.id) : undefined
-  if (place.chatApp && !place.chatApp.owner) return entry?.others === true
   return scope.hostWide || (place.projectId !== null && scope.projectIds.includes(place.projectId)) || !!entry
 }
 

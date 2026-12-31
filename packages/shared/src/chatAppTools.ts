@@ -36,22 +36,13 @@ const tidy = (scope: McpScope, channels: McpChatAppUse[]): McpScope => ({
   ...(channels.length ? { channels } : {}),
 })
 
-/** A scope with one chat app added (others off) or left out; an app that stays keeps what others may do there. */
+/** A scope with one chat app added or left out. */
 export function withChatApp(scope: McpScope, chatAppId: string, on: boolean): McpScope {
   const rest = (scope.channels ?? []).filter((use) => use.id !== chatAppId)
   return tidy(scope, on ? [...rest, listed(scope, chatAppId) ?? { id: chatAppId, others: false }] : rest)
 }
 
-/**
- * Whether people other than a chat app's owner may use a server there. A server every thread has needs an entry only to
- * let others use it, so turning that off drops the entry.
- */
-export function withOthers(scope: McpScope, chatAppId: string, others: boolean): McpScope {
-  const rest = (scope.channels ?? []).filter((use) => use.id !== chatAppId)
-  return tidy(scope, others || !scope.hostWide ? [...rest, { id: chatAppId, others }] : rest)
-}
-
-/** Used in this chat app and nowhere else, keeping whether others may use it here. */
+/** Used in this chat app and nowhere else. */
 export const onlyHere = (scope: McpScope, chatAppId: string): McpScope => ({
   projectIds: [],
   hostWide: false,
@@ -66,8 +57,8 @@ export function placeOfScope(scope: McpScope): { place: string; channels: string
 }
 
 /**
- * The scope for a Where choice: everywhere (keeping only the chat apps that let others use it), one project (keeping
- * the chat apps it is in), or only the chosen chat apps.
+ * The scope for a Where choice: everywhere, one project (keeping the chat apps it is in), or only the chosen chat
+ * apps.
  */
 export function scopeForPlace(scope: McpScope, place: string, chatAppIds: readonly string[]): McpScope {
   if (place === CHAT_APPS_PLACE)
@@ -76,11 +67,7 @@ export function scopeForPlace(scope: McpScope, place: string, chatAppIds: readon
       hostWide: false,
       channels: chatAppIds.map((id) => listed(scope, id) ?? { id, others: false }),
     }
-  if (!place)
-    return tidy(
-      { projectIds: [], hostWide: true },
-      (scope.channels ?? []).filter((use) => use.others),
-    )
+  if (!place) return { projectIds: [], hostWide: true }
   return tidy({ projectIds: [place], hostWide: false }, scope.channels ?? [])
 }
 
@@ -102,8 +89,6 @@ export interface ChatAppTool {
   reach: ChatAppReach
   /** Turned on (a server) or active (a skill); a tool kept here can be off without leaving the list. */
   on: boolean
-  /** A server's "Others can use this too" in this chat app. */
-  others?: boolean
 }
 
 interface ServerEntry {
@@ -143,7 +128,6 @@ export function chatAppTools(
       name,
       reach,
       on: enabled,
-      others: listed(connection.scope, chatAppId)?.others === true,
     })
   }
   for (const skill of skills) {

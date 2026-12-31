@@ -19799,7 +19799,7 @@ test('your own skill edits and removes after confirming; an installed one edits 
   hooks.dispose()
 })
 
-test('a server’s Where it works on the phone keeps it to chosen chat apps and lets others use it per app', async () => {
+test('a server’s Where it works on the phone keeps it to chosen chat apps', async () => {
   const hooks = hookHarness(),
     calls = []
   const store = hostStore(
@@ -19807,7 +19807,7 @@ test('a server’s Where it works on the phone keeps it to chosen chat apps and 
       'channels.list': () => ({
         canAdminister: true,
         channels: [
-          { id: 'wa', kind: 'whatsapp', account: '+62 811', canAsk: [{ id: 'rina', name: 'Rina' }] },
+          { id: 'wa', kind: 'whatsapp', account: '+62 811', canAsk: [] },
           { id: 'tg', kind: 'telegram', account: '@ramu_bot', canAsk: [] },
           { id: 'waiting', kind: 'whatsapp', account: '', canAsk: [] },
         ],
@@ -19834,31 +19834,125 @@ test('a server’s Where it works on the phone keeps it to chosen chat apps and 
         disabled: false,
         onPlace: (place) => changes.push(['place', place]),
         onChatApp: (id, on) => changes.push(['app', id, on]),
-        onOthers: (id, on) => changes.push(['others', id, on]),
+        server: true,
         ...props,
       }),
     )
-  view({ place: '', chosen: [], others: [] })
+  view({ place: '', chosen: [] })
   await settle()
   const options = (props) => nodes(view(props)).filter((node) => node.type === 'SheetOption')
   // A number still waiting for its code is no place to use a server yet.
-  const everywhere = options({ place: '', chosen: [], others: [] })
+  const everywhere = options({ place: '', chosen: [] })
   assert.deepEqual(
     everywhere.map((node) => node.props.title),
-    ['Everywhere', 'Only in chat apps', 'WhatsApp', 'Others can use this too', 'Telegram'],
+    ['Everywhere', 'Only in chat apps', 'WhatsApp', 'Telegram'],
   )
   assert.equal(everywhere[2].props.disabled, true, 'a server every thread has is in every chat app already')
   everywhere.find((node) => node.props.title === 'Only in chat apps').props.onPress()
-  everywhere.find((node) => node.props.title === 'Others can use this too').props.onPress()
-  const kept = options({ place: 'chat-apps', chosen: ['wa'], others: [] })
+  const kept = options({ place: 'chat-apps', chosen: ['wa'] })
   assert.equal(kept.find((node) => node.props.title === 'WhatsApp').props.disabled, true, 'one chat app stays chosen')
   kept.find((node) => node.props.title === 'Telegram').props.onPress()
   assert.deepEqual(changes, [
     ['place', 'chat-apps'],
-    ['others', 'wa', true],
     ['app', 'tg', true],
   ])
   assert.deepEqual(calls, [['channels.list']])
+  hooks.dispose()
+})
+
+test('a person on the phone gets a level and servers, and a tool that always asks cannot be let through', async () => {
+  const hooks = hookHarness(),
+    calls = []
+  const person = {
+    id: 'p1',
+    called: 'Dina',
+    access: 'can-ask',
+    accounts: [{ kind: 'whatsapp', name: 'Dina' }],
+    servers: [{ id: 'house', use: 'ask', careful: true, tools: {} }],
+  }
+  const choices = [
+    { id: 'house', name: 'House', tools: [{ name: 'light' }, { name: 'erase', always: true }] },
+    { id: 'music', name: 'Music', tools: [] },
+    { id: 'old', name: 'Old', tools: [], off: true },
+  ]
+  const store = {
+    selected: 'h',
+    invoke: async (_host, ...call) => (calls.push(call), call[0] === 'channels.person.servers' ? choices : {}),
+  }
+  const { default: ChatPerson } = load('app/chat-person.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useLocalSearchParams: () => ({ host: 'h', id: 'p1' }) },
+    '@ramu/shared/personTools': sharedModule('personTools'),
+    '@ramu/shared/types': { CHANNEL_APP_NAMES: { whatsapp: 'WhatsApp' } },
+    '../components/LoadingLine': { LoadingLine: 'LoadingLine' },
+    '../components/Screen': {
+      ActionError: 'ActionError',
+      Header: 'Header',
+      LargeTitle: 'LargeTitle',
+      PageScrollView: 'PageScrollView',
+      Screen: 'Screen',
+      useScrolledUnderBar: () => ({}),
+    },
+    '../components/SettingRows': { ChoiceRow: 'ChoiceRow', Hint: 'Hint', ToggleRow: 'ToggleRow' },
+    '../components/ui': proxyUi(),
+    '../components/HostUnreachable': { useHostConnecting: () => false },
+    '../i18n': fillingSay,
+    '../runtime/store': {
+      useStore: () => store,
+    },
+    '../runtime/useHostChanges': { useHostChanges() {} },
+    '../runtime/usePeople': {
+      usePeople: () => ({ people: { people: [person] }, error: null, online: true, put() {} }),
+    },
+  })
+  const screen = () => nodes(hooks.render(() => ChatPerson()))
+  screen()
+  await settle()
+  const shown = screen()
+  const access = shown.find((node) => node.props.title === 'Access')
+  assert.deepEqual(
+    Array.from(access.props.options, ({ label }) => label),
+    ['No access', 'Can ask', 'Can ask and use tools'],
+  )
+  assert.equal(access.props.value, 'use-tools')
+  const add = shown.find((node) => node.props.title === 'Add an MCP server')
+  assert.deepEqual(
+    Array.from(add.props.options, ({ value }) => value),
+    ['music'],
+    'one they have, or one that is off, is not offered',
+  )
+  add.props.onChange('music')
+  await settle()
+  access.props.onChange('none')
+  await settle()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.slice(1))), [
+    ['channels.person.server', 'p1', 'music', { use: 'ask' }],
+    ['channels.person.update', 'p1', { access: 'none' }],
+  ])
+  // The server's own card keeps whether its tools are open, so it is drawn with state of its own.
+  const server = shown.find((node) => node.props.server && node.props.choice)
+  const card = hookHarness()
+  Object.assign(hooks.react, card.react)
+  const drawn = () => nodes(card.render(() => server.type(server.props)))
+  assert.equal(
+    drawn().some((node) => node.props.title === 'erase'),
+    false,
+  )
+  drawn()
+    .find((node) => node.props.title === 'Tools')
+    .props.onPress()
+  const tool = (name) => drawn().find((node) => node.props.title === name).props
+  assert.deepEqual([tool('erase').value, tool('erase').disabled], ['ask', true])
+  assert.equal(tool('light').disabled, false)
+  tool('light').onChange('free')
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), [
+    'channels.person.server',
+    'p1',
+    'house',
+    { tool: { name: 'light', use: 'free' } },
+  ])
+  await settle()
+  card.dispose()
   hooks.dispose()
 })
 
