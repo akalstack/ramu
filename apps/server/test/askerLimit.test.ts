@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
@@ -88,6 +88,7 @@ function service(runner?: AgentRunnerFactory) {
     browserInstructions: 'OWNER BROWSER',
   })
   svc.rulesInstructions = () => 'OWNER RULES'
+  svc.scratchpad = () => tmp
   svc.learningInstructions = () => 'OWNER SKILLS'
   svc.turnNote = () => 'OWNER WORK'
   return { svc, launches, prompts }
@@ -135,7 +136,7 @@ describe('what a Can ask sender’s thread can reach', () => {
     await until(() => prompts.length === 1)
     const [options] = launches
     expect(options).toMatchObject({
-      tools: ['Read', 'WebSearch'],
+      tools: ['Read', 'Write', 'WebSearch'],
       settingSources: [],
       strictMcpConfig: true,
       permissionMode: 'default',
@@ -178,6 +179,56 @@ describe('what a Can ask sender’s thread can reach', () => {
       undefined,
     ])
       expect((await read(path)).decision, String(path)).toBe('deny')
+    svc.stopAll()
+  })
+
+  it('writes only plain files in the thread’s own folder, while it has room', async () => {
+    const { svc, launches } = service()
+    const folder = join(tmp, 'scratch')
+    mkdirSync(folder)
+    svc.scratchpad = () => folder
+    symlinkSync(secret, join(folder, 'link.txt'))
+    linkSync(secret, join(folder, 'same.txt'))
+    symlinkSync(cwd, join(folder, 'work'))
+    start(svc, 'asker', 'make me a list')
+    await until(() => launches.length === 1)
+    expect(JSON.stringify(launches[0]!.systemPrompt)).toContain(folder)
+    const write = async (file_path: unknown, content: unknown = 'a,b') =>
+      (await judged(launches[0]!, 'Write', { file_path, content })).decision
+    expect(await write(join(folder, 'list.csv'))).toBe('allow')
+    writeFileSync(join(folder, 'list.csv'), 'a,b')
+    expect(await write(join(folder, 'list.csv'), 'a,b,c')).toBe('allow')
+    expect((await judged(launches[0]!, 'Read', { file_path: join(folder, 'list.csv') })).decision).toBe('allow')
+    for (const path of [
+      secret,
+      sent,
+      join(folder, 'link.txt'),
+      join(folder, 'same.txt'),
+      join(folder, 'work', 'new.txt'),
+      join(folder, 'sub', 'new.txt'),
+      `${folder}/../work/new.txt`,
+      join(folder, '.env'),
+      folder,
+      'list.csv',
+      undefined,
+    ])
+      expect(await write(path), String(path)).toBe('deny')
+    expect(await write(join(folder, 'big.txt'), 'x'.repeat(6 * 1024 * 1024))).toBe('deny')
+    for (const name of ['link.txt', 'work'])
+      expect((await judged(launches[0]!, 'Read', { file_path: join(folder, name) })).decision).toBe('deny')
+    svc.stopAll()
+  })
+
+  it('has no way to write when its folder cannot be made', async () => {
+    const { svc, launches } = service()
+    svc.scratchpad = () => {
+      throw new Error('disk full')
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    start(svc, 'asker')
+    await until(() => launches.length === 1)
+    expect(launches[0]!.tools).toEqual(['Read', 'WebSearch'])
+    expect((await judged(launches[0]!, 'Write', { file_path: join(tmp, 'a.txt'), content: 'a' })).decision).toBe('deny')
     svc.stopAll()
   })
 
@@ -307,6 +358,7 @@ describe('what a Can ask sender’s thread can reach', () => {
       { raise: () => {}, dismiss: () => {} },
       () => 0,
       { clear: async () => ({ cleared: false }) } as never,
+      {} as never,
     )
     const asked = bridge.toAsker(
       'hi',

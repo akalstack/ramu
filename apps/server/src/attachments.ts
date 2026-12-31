@@ -46,6 +46,8 @@ const isLarge = (name: string) => !!modelTypes[extname(name).toLowerCase()] || !
 /** The most bytes a file of this name may have: videos and 3D models more than other files. */
 export const attachmentLimit = (name: string) => (isLarge(name) ? MAX_MODEL_BYTES : MAX_ATTACHMENT_BYTES)
 const limitFor = attachmentLimit
+/** The largest file Ramu sends to a chat app and keeps with the conversation it was sent in. */
+export const MAX_SENT_FILE_BYTES = 100 * 1024 * 1024
 /** How long a part upload waits for its next part before it is dropped. */
 const UPLOAD_IDLE_MS = 30 * 60_000
 const MAX_UPLOADS = 8
@@ -119,8 +121,17 @@ export class AttachmentStore {
     return attachment
   }
 
-  private entry(name: string, bytes: Buffer): { dir: string; attachment: Attachment } {
-    if (!bytes.length || bytes.length > limitFor(name))
+  /** Keeps a file Ramu sent to a chat app, which may be larger than one a person attaches. */
+  async saveSent(name: string, bytes: Buffer): Promise<Attachment> {
+    const { dir, attachment } = this.entry(name, bytes, MAX_SENT_FILE_BYTES)
+    await mkdir(dir)
+    await writeFile(attachment.path, bytes)
+    await writeFile(join(dir, 'metadata.json'), JSON.stringify({ ...attachment, sent: true }))
+    return attachment
+  }
+
+  private entry(name: string, bytes: Buffer, limit = limitFor(name)): { dir: string; attachment: Attachment } {
+    if (!bytes.length || bytes.length > limit)
       throw new Error(
         modelTypes[extname(name).toLowerCase()]
           ? 'A 3D model must be nonempty and no larger than 100 MB.'
@@ -268,7 +279,11 @@ export class AttachmentStore {
   get(id: string): Attachment {
     if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Invalid attachment.')
     try {
-      const value = JSON.parse(readFileSync(join(this.root, id, 'metadata.json'), 'utf8')) as Attachment
+      const { sent, ...value } = JSON.parse(
+        readFileSync(join(this.root, id, 'metadata.json'), 'utf8'),
+      ) as Attachment & {
+        sent?: boolean
+      }
       if (
         value.id !== id ||
         typeof value.name !== 'string' ||
@@ -276,7 +291,7 @@ export class AttachmentStore {
         typeof value.mimeType !== 'string' ||
         !Number.isSafeInteger(value.size) ||
         value.size <= 0 ||
-        value.size > limitFor(value.name)
+        value.size > (sent ? MAX_SENT_FILE_BYTES : limitFor(value.name))
       )
         throw new Error('Invalid attachment metadata.')
       // Derive the location from the store rather than a caller-supplied path.

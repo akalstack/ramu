@@ -43,6 +43,7 @@ import {
   askerHooks,
   askerJudge,
   readable,
+  writable,
   withoutMentions,
 } from './askerLimit'
 import { instructionsBlock, noteInstructions } from '../workspace/chatInstructions'
@@ -987,8 +988,10 @@ export class SessionProcess {
       ...(connectorCalls ? { escalate: connectorCalls.escalate } : {}),
     })
     const saved = toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text))
-    const judge = askerJudge((path) =>
-      readable(path, this.sentFiles(id), (output) => toolOutputFiles().holds(s.taskId, output)),
+    const folder = asker && !s.parentId ? this.scratchpadOf(s.taskId) : null
+    const judge = askerJudge(
+      (path) => readable(path, this.sentFiles(id), (output) => toolOutputFiles().holds(s.taskId, output), folder),
+      (path, content) => writable(path, content, folder),
     )
     const subagents = this.host.subagentGate()
     const subagentsOff = !connection?.helper && this.host.preferences()?.subagents === 'off'
@@ -1002,6 +1005,7 @@ export class SessionProcess {
             resume,
             preferences: this.host.preferencesSource(),
             hooks: claudeHooks(saved, askerHooks(judge)),
+            folder,
           }),
           spawnClaudeCodeProcess: claudeSpawn(id),
         }

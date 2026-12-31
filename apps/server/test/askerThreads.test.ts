@@ -1,10 +1,17 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_APP_PREFERENCES, type AgentSettings, type Attachment, type MessageOrigin } from '@ramu/shared/types'
+import {
+  DEFAULT_AGENT_SETTINGS,
+  DEFAULT_APP_PREFERENCES,
+  type AgentSettings,
+  type Attachment,
+  type MessageOrigin,
+} from '@ramu/shared/types'
 import { AgentService } from '../src/agent'
+import { AttachmentStore } from '../src/attachments'
 import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
 import type { QueryFn } from '../src/agent/types'
 import { ChatBridge, type Asker } from '../src/connectors/channels/chatBridge'
@@ -31,6 +38,7 @@ function host() {
   vi.spyOn(agents, 'validateSettings').mockResolvedValue(undefined)
   vi.spyOn(agents, 'catalog').mockResolvedValue([])
   agents.preferences = () => ({ ...DEFAULT_APP_PREFERENCES })
+  agents.scratchpad = (taskId) => workspace.scratchpads.ensure(taskId)
   agents.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
   bridge = new ChatBridge(
     db,
@@ -45,6 +53,15 @@ function host() {
     { raise: () => {}, dismiss: () => {} },
     () => 0,
     { clear: async () => ({ cleared: false }) } as never,
+    {
+      dataDir: join(tmp, 'data'),
+      attachments: new AttachmentStore(join(tmp, 'data', 'attachments')),
+      folderOf: (taskId) => workspace.scratchpads.pathOf(taskId),
+      exportArtifact: async (_session, id, format) => {
+        if (id !== 'plan') throw new Error('Artifact version not found')
+        return { name: `Plan.${format}`, mimeType: 'application/pdf', content: 'JVBERi0=', encoding: 'base64' }
+      },
+    },
   )
 }
 
@@ -102,6 +119,58 @@ describe('a Can ask sender’s lasting thread', () => {
     expect(isReadOnlyThread(db, first.taskId) && answersAsker(db, first.taskId)).toBe(true)
     expect(isAskerThread(db, first.taskId)).toBe(true)
     expect(isConversationThread(db, first.taskId)).toBe(false)
+  })
+
+  it('gives out only files of its own folder or sent in it, and again after a cleanup', async () => {
+    const { taskId, sessionId } = await ask('make a list', asker(), sent)
+    const own = join(workspace.scratchpads.pathOf(taskId), 'totals.csv')
+    writeFileSync(own, 'a,b')
+    writeFileSync(join(tmp, 'private.csv'), 'a,b')
+    const made = await bridge.outgoingFile(sessionId, own)
+    if (typeof made === 'string') throw new Error(made)
+    expect(made.file).toMatchObject({ name: 'totals.csv', mime: 'text/csv' })
+    expect(await bridge.outgoingFile(sessionId, sent[0]!.path)).toMatchObject({ file: { name: 'list.csv' } })
+    for (const path of [join(tmp, 'private.csv'), 'totals.csv', 'ramu://artifact/plan', join(tmp, 'data')])
+      expect(await bridge.outgoingFile(sessionId, path), path).toBe('not-theirs')
+    // Another sender's thread does not reach it.
+    const other = await ask('and mine?', asker('budi'))
+    expect(await bridge.outgoingFile(other.sessionId, own)).toBe('not-theirs')
+
+    await bridge.filesSent(sessionId, 'telegram', [{ ...made, written: own }])
+    expect(agents.eventsOfKinds(sessionId, ['files-sent'])).toMatchObject([
+      { app: 'telegram', from: [own], files: [{ name: 'totals.csv', size: 3 }] },
+    ])
+    rmSync(own)
+    const again = await bridge.outgoingFile(sessionId, own)
+    if (typeof again === 'string') throw new Error(again)
+    expect(again.file).toMatchObject({ name: 'totals.csv', data: Buffer.from('a,b') })
+    // The kept copy is not kept a second time.
+    await bridge.filesSent(sessionId, 'telegram', [{ ...again, written: own }])
+    const [first, second] = agents.eventsOfKinds(sessionId, ['files-sent'])
+    expect((second as { files: Attachment[] }).files).toEqual((first as { files: Attachment[] }).files)
+  })
+
+  it('gives the owner’s own thread any file but Ramu’s data, and artifacts as PDF or Word', async () => {
+    const taskId = await bridge.conversationThread({
+      place: { channelId: 'c1', conversationId: 'ana', thread: '' },
+      channel: { id: 'c1', name: 'Telegram' },
+      title: 'Telegram',
+      kept: true,
+    })
+    const { id } = agents.start(taskId, workspace.agentScope(taskId), 'hi', DEFAULT_AGENT_SETTINGS)
+    writeFileSync(join(tmp, 'report.csv'), 'a,b')
+    mkdirSync(join(tmp, 'data'), { recursive: true })
+    writeFileSync(join(tmp, 'data', 'ramu.db'), 'x')
+    expect(await bridge.outgoingFile(id, join(tmp, 'report.csv'))).toMatchObject({ file: { name: 'report.csv' } })
+    expect(await bridge.outgoingFile(id, join(tmp, 'data', 'ramu.db'))).toBe('private')
+    // The same file in other letters, where the disk does not tell them apart.
+    expect(typeof (await bridge.outgoingFile(id, join(tmp, 'DATA', 'Ramu.db')))).toBe('string')
+    expect(await bridge.outgoingFile(id, 'ramu://artifact/plan')).toMatchObject({ file: { name: 'Plan.pdf' } })
+    expect(await bridge.outgoingFile(id, 'ramu://artifact/host/plan#docx')).toMatchObject({
+      file: { name: 'Plan.docx' },
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await bridge.outgoingFile(id, 'ramu://artifact/none')).toBe('gone')
   })
 
   it('is apart for each sender, group, forum topic and the direct chat, and from the owner’s', async () => {

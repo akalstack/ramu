@@ -482,7 +482,10 @@ describe('WhatsApp media', () => {
     async sendText() {
       return undefined
     }
-    async sendImage() {}
+    async sendFile() {}
+    async openAlbum() {
+      return undefined
+    }
     async editText() {}
     async react() {}
     async groupName() {

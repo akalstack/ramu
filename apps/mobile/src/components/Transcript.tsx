@@ -77,6 +77,7 @@ import {
 import { ActionSheetIOS, Alert, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import type { AgentQuestion, AgentSettings, Attachment } from '@ramu/shared/types'
+import { CHANNEL_APP_NAMES } from '@ramu/shared/types/channels'
 import { threadDivider, type DividerEvent } from '@ramu/shared/chat/threadDivider'
 import { modelDisplayName } from '@ramu/shared/providers/modelLabel'
 import { effortName } from '@ramu/shared/providers/providers'
@@ -783,6 +784,22 @@ export function WithFiles({
   )
 }
 
+/** Files that went with a reply to a chat app, shown as the ones people attach are. */
+function FilesSentRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'files-sent' }>; chat: Chat }) {
+  const say = useSay()
+  return (
+    <WithFiles
+      files={item.files}
+      computerId={chat.computerId}
+      status={
+        <T size={font.caption} tone="text2">
+          {say('Sent on {0}', { 0: CHANNEL_APP_NAMES[item.app] })}
+        </T>
+      }
+    />
+  )
+}
+
 /** What the chat screen knows about an item's place in the conversation. */
 export interface ItemMeta {
   /** A centred "Today 6:13 PM" above this message: the first one, a new day, or after a pause (the desktop's rule). */
@@ -1359,6 +1376,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <ContinuedCard event={item.event} chat={chat} />
     case 'checkout-clash':
       return <CheckoutClashCard path={item.path} taskId={item.taskId} chat={chat} />
+    case 'files-sent':
+      return <FilesSentRow item={item} chat={chat} />
     case 'project-started':
       return <ProjectStartedRow item={item} chat={chat} />
     case 'project-chosen':

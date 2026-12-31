@@ -1,6 +1,6 @@
 import { ChannelNotReady, TokenRefused, type ListedChat } from '../src/connectors/channels/transport'
 import { MediaError, type IncomingMedia } from '../src/connectors/channels/media'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyInlineUi, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
@@ -16,11 +16,13 @@ import {
   type Conversation,
   type ConversationThread,
   type FinishedTurn,
+  type SentFile,
 } from '../src/connectors/channels/chatBridge'
+import { readOutgoing } from '../src/connectors/channels/outgoingFiles'
 import type { AskerPlace } from '../src/workspace/channelThreads'
 import type { ConversationPlace } from '../src/workspace/channelThreads'
 import type {
-  ChannelImage,
+  ChannelFile,
   ChannelMark,
   ChannelTransport,
   IncomingEvent,
@@ -60,9 +62,17 @@ class FakeTransport implements ChannelTransport {
   async stopTyping(conversationId: string) {
     this.typed.push(`paused ${conversationId} after ${this.sent.length}`)
   }
-  images: { conversationId: string; name: string; caption?: string; thread?: string }[] = []
-  async sendImage(conversationId: string, image: ChannelImage, options: { caption?: string; thread?: string } = {}) {
-    this.images.push({ conversationId, name: image.name, ...options })
+  /** Files as they were sent: one entry per message or album. */
+  files: { conversationId: string; names: string[]; captions: (string | undefined)[]; options: OutgoingOptions }[] = []
+  refuseFiles: Error | null = null
+  async sendFiles(conversationId: string, files: ChannelFile[], options: OutgoingOptions = {}) {
+    if (this.refuseFiles) throw this.refuseFiles
+    this.files.push({
+      conversationId,
+      names: files.map((file) => file.name),
+      captions: files.map((file) => file.caption),
+      options,
+    })
   }
 }
 
@@ -239,6 +249,21 @@ class FakeHost implements ChannelHost {
   }
   resolved(id: string) {
     this.resolvedIds.push(id)
+  }
+  /** What each thread was sent or sent before, and the folder a Can ask sender's thread writes in. */
+  held: { path: string; name: string }[] = []
+  folder = '/nowhere'
+  outgoingFile(sessionId: string, written: string) {
+    const asker = sessionId.startsWith('thread-')
+    return readOutgoing(written, {
+      dataDir: '/nowhere/data',
+      held: this.held,
+      ...(asker ? { only: this.folder } : {}),
+    })
+  }
+  shown: { sessionId: string; app: string; written: string[] }[] = []
+  async filesSent(sessionId: string, app: string, files: SentFile[]) {
+    this.shown.push({ sessionId, app, written: files.map((file) => file.written) })
   }
   titles: Record<string, string> = {}
   fixable = new Set<string>()
@@ -1954,6 +1979,28 @@ describe('replies whatever woke the turn', () => {
 
   const texts = (transport: FakeTransport) => transport.sent.map((entry) => entry.text)
 
+  const folders: string[] = []
+  afterEach(() => {
+    for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
+  /** A conversation with a folder of files its replies can embed. */
+  async function sending() {
+    const dir = mkdtempSync(join(tmpdir(), 'ramu reply files '))
+    folders.push(dir)
+    const put = (name: string, content: string | Buffer) => {
+      writeFileSync(join(dir, name), content)
+      return join(dir, name)
+    }
+    return { ...(await talking()), dir, put }
+  }
+  /** The part of a ZIP that names a file in it. */
+  const zipOf = (name: string) => {
+    const entry = Buffer.alloc(46)
+    entry.write('PK\x01\x02', 'latin1')
+    entry.writeUInt16LE(name.length, 28)
+    return Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), entry, Buffer.from(name)])
+  }
+
   it.each(['telegram', 'discord', 'slack', 'whatsapp'] as const)(
     'sends a reply written after a thread’s report to %s, once, though the chat is muted',
     async (kind) => {
@@ -2077,54 +2124,155 @@ describe('replies whatever woke the turn', () => {
     expect(texts(transport)).toEqual(['Next.'])
   })
 
-  it('sends a reply’s local pictures as attachments and drops the ones it can’t', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ramu reply images '))
-    writeFileSync(join(dir, 'after shot.png'), PNG)
-    writeFileSync(join(dir, 'secret.png'), 'not a picture')
-    const { service, transport, wake } = await talking()
+  it('sends the files a reply embeds after its words, pictures together, and never one it only links', async () => {
+    const { service, transport, host, wake, put } = await sending()
+    const [one, two] = [put('one shot.png', PNG), put('two.png', PNG)]
+    const report = put('report.pdf', '%PDF-1.7')
+    const other = put('notes.txt', 'not asked for')
     wake(
       30,
-      `Here it is:\n\n![After](${join(dir, 'after shot.png')})\n![Gone](<${join(dir, 'missing.png')}>)\n![Key](${join(dir, 'secret.png')})\n\n[docs](https://ramu.dev) ![web](https://ramu.dev/a.png)`,
+      `Here it is:\n\n![Before](${one})\n![After](${two})\n![Report](<${report}>)\n\n[notes](${other}) ![web](https://ramu.dev/a.png) \`![x](${other})\``,
     )
     await service.tick(NOW)
-    expect(texts(transport)).toEqual(['Here it is:\n\n[docs](https://ramu.dev) ![web](https://ramu.dev/a.png)'])
-    expect(transport.images).toEqual([
-      { conversationId: '500', name: 'after shot.png', caption: 'After', notify: 'never' },
+    expect(texts(transport)).toEqual([
+      `Here it is:\n\n[notes](${other}) ![web](https://ramu.dev/a.png) \`![x](${other})\``,
     ])
-    wake(40, `![Gone](${join(dir, 'missing.png')})`)
-    await service.tick(NOW)
-    expect(texts(transport).at(-1)).toBe('Open Ramu to see the image.')
-    rmSync(dir, { recursive: true, force: true })
+    expect(transport.files).toEqual([
+      {
+        conversationId: '500',
+        names: ['one shot.png', 'two.png'],
+        captions: ['Before', 'After'],
+        options: { notify: 'never' },
+      },
+      { conversationId: '500', names: ['report.pdf'], captions: ['Report'], options: { notify: 'never' } },
+    ])
+    expect(host.shown).toEqual([
+      { sessionId: 'chat-session', app: 'telegram', written: [one, two] },
+      { sessionId: 'chat-session', app: 'telegram', written: [report] },
+    ])
   })
 
-  it('never sends a file of this host to a Can ask sender', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ramu-reply-images-'))
-    writeFileSync(join(dir, 'private.png'), PNG)
-    const { service, transport, host, channel } = await talking()
-    service.update(channel.id, { canAsk: [{ id: '700', name: 'Budi' }] })
-    await service.receive(
-      channel.id,
-      {
-        kind: 'message',
-        message: message({
-          id: 'b1',
-          text: 'show me',
-          sender: { id: '700', name: 'Budi' },
-          conversation: { id: '700', kind: 'direct', name: 'Budi' },
-        }),
-      },
-      NOW,
-    )
-    transport.sent.length = 0
-    host.outcome['thread-1'] = {
-      delivered: true,
-      status: 'completed',
-      reply: `Look: ![x](${join(dir, 'private.png')})`,
+  it('sends a file again when the same path is written again, and quotes the message when it is all there is', async () => {
+    const { service, transport, host, channel, put } = await sending()
+    const report = put('report.pdf', '%PDF-1.7')
+    for (const id of ['a', 'b']) {
+      await service.receive(channel.id, { kind: 'message', message: message({ id, text: `send it ${id}` }) }, NOW)
+      host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: `![Report](${report})` }
+      await service.tick(NOW)
+    }
+    expect(texts(transport)).toEqual([])
+    expect(transport.files.map((sent) => sent.options)).toEqual([
+      { replyTo: 'a', notify: 'once' },
+      { replyTo: 'b', notify: 'once' },
+    ])
+  })
+
+  it('says in one line what was not sent, and never sends keys, .env files or a file with a password in it', async () => {
+    const { service, transport, wake, put } = await sending()
+    const refused = [
+      put('.env', 'PORT=1'),
+      put('id_ed25519', 'x'),
+      put('config.txt', 'DATABASE_PASSWORD=hunter2-very-long-9'),
+      put('bundle.zip', zipOf('app/.env')),
+    ]
+    symlinkSync(refused[0]!, join(refused[0]!, '..', 'readme.txt'))
+    refused.push(join(refused[0]!, '..', 'readme.txt'))
+    wake(30, `Done.\n${refused.map((path, i) => `![f${i}](${path})`).join('\n')}\n![Gone](/tmp/ramu-missing.pdf)`)
+    await service.tick(NOW)
+    expect(transport.files).toEqual([])
+    expect(texts(transport)[0]).toBe('Done.')
+    expect(texts(transport)[1]!.split('\n')).toEqual([
+      ...refused.map((_, i) => `f${i} was not sent: passwords, keys and .env files never go out through a chat app.`),
+      'Gone was not sent: the file could not be found.',
+    ])
+  })
+
+  it('names a file the app has no room for and still sends the words and the other files', async () => {
+    const { service, transport, wake, put } = await sending()
+    const large = put('film.mov', Buffer.alloc(50_000_001, 1))
+    wake(30, `Both:\n![Film](${large})\n![Notes](${put('notes.csv', 'a,b')})`)
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual([
+      'Both:',
+      'film.mov was not sent: it is 51 MB, and Telegram takes files up to 50 MB. Open this thread in Ramu to get it.',
+    ])
+    expect(transport.files.map((sent) => sent.names)).toEqual([['notes.csv']])
+  })
+
+  it('tells the owner once how to allow files, and what did not arrive each time', async () => {
+    const { service, transport, wake, put } = await sending()
+    transport.refuseFiles = new MediaError('may not', 'Give Ramu’s bot the Attach Files permission.')
+    const file = put('a.csv', 'a,b')
+    wake(30, `One.\n![a](${file})`)
+    wake(40, `Two.\n![a](${file})`)
+    await service.tick(NOW)
+    const missed = 'a.csv could not be sent on Telegram. Open this thread in Ramu to get it.'
+    expect(texts(transport)).toEqual([
+      'One.',
+      'Ramu could not send a file on Telegram. Give Ramu’s bot the Attach Files permission.',
+      missed,
+      'Two.',
+      missed,
+    ])
+  })
+
+  it('sends neither the words nor a file twice when Ramu stops while sending', async () => {
+    const { service, transport, state, wake, put } = await sending()
+    wake(30, `Two files:\n![a](${put('a.csv', 'a,b')})\n![b](${put('b.csv', 'a,b')})`)
+    const before = structuredClone(state.get('channel-cursors'))
+    // The first file went out, then the host stopped: neither the second nor the place in the thread was kept.
+    let kept: unknown
+    const sendFiles = transport.sendFiles.bind(transport)
+    transport.sendFiles = async (...args) => {
+      kept ??= structuredClone(state.get('channel-handed'))
+      await sendFiles(...args)
     }
     await service.tick(NOW)
-    expect(texts(transport)).toEqual(['Look:'])
-    expect(transport.images).toEqual([])
-    rmSync(dir, { recursive: true, force: true })
+    expect(transport.files.map((sent) => sent.names)).toEqual([['a.csv'], ['b.csv']])
+    state.set('channel-handed', kept)
+    state.set('channel-cursors', before)
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['Two files:'])
+    expect(transport.files.map((sent) => sent.names)).toEqual([['a.csv'], ['b.csv'], ['b.csv']])
+  })
+
+  it('sends a Can ask sender only what their own thread made or they sent', async () => {
+    const { service, transport, host, channel, put, dir } = await sending()
+    const outside = put('private.png', PNG)
+    host.folder = join(dir, 'own')
+    mkdirSync(host.folder)
+    const list = put('own/list.csv', 'a,b')
+    symlinkSync(outside, join(host.folder, 'link.png'))
+    linkSync(outside, join(host.folder, 'copy.png'))
+    const theirs = put('content.pdf', '%PDF-1.7')
+    host.held = [{ path: theirs, name: 'invoice.pdf' }]
+    service.update(channel.id, { canAsk: [{ id: '700', name: 'Budi' }], groups: [{ id: '-100', name: 'Team' }] })
+    const places = [
+      { id: '700', kind: 'direct' as const, name: 'Budi' },
+      { id: '-100', kind: 'group' as const, name: 'Team', thread: '7' },
+    ]
+    for (const [index, conversation] of places.entries()) {
+      const asked = message({ id: `b${index}`, text: 'show me', sender: { id: '700', name: 'Budi' }, conversation })
+      await service.receive(channel.id, { kind: 'message', message: { ...asked, mentionsBot: true } }, NOW)
+      transport.sent.length = 0
+      transport.files.length = 0
+      const paths = [list, theirs, outside, join(host.folder, 'link.png'), join(host.folder, 'copy.png'), '/tmp/none']
+      host.outcome[`thread-${index + 1}`] = {
+        delivered: true,
+        status: 'completed',
+        reply: `Look:\n${paths.map((path, i) => `![f${i}](${path})`).join('\n')}\n![Plan](ramu://artifact/abc)`,
+      }
+      await service.tick(NOW)
+      expect(transport.files.map((sent) => sent.names)).toEqual([['list.csv'], ['invoice.pdf']])
+      expect(transport.files.every((sent) => sent.conversationId === conversation.id)).toBe(true)
+      expect(transport.files.map((sent) => sent.options.thread)).toEqual(index ? ['7', '7'] : [undefined, undefined])
+      expect(texts(transport)).toEqual([
+        'Look:',
+        ['f2', 'f3', 'f4', 'f5', 'Plan']
+          .map((name) => `${name} was not sent: only files made for you or sent by you here can be sent.`)
+          .join('\n'),
+      ])
+    }
   })
 })
 
@@ -2466,7 +2614,7 @@ describe('the first message of work with several steps', () => {
     starts('Looking now.\n\n![shot](/tmp/shot.png)')
     await service.tick(NOW)
     expect(texts(transport)).toEqual(['Looking now.'])
-    expect(transport.images).toEqual([])
+    expect(transport.files).toEqual([])
 
     const other = await linked()
     await other.ask()

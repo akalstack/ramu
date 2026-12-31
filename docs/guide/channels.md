@@ -130,7 +130,7 @@ Choose **Set up** beside the app and follow its numbered steps. Each ends the sa
 
 **Slack** uses Socket Mode, so the host needs no public address. **Copy the manifest**, then in Slack choose **Create New App → From a manifest**, paste it and install the app. Paste the **Bot User OAuth Token** (`xoxb-…`) and an app-level token with `connections:write` (`xapp-…`).
 
-Ramu answers in the Slack thread of the message it was asked about. Sending pictures needs the `files:write` permission and reading files people send needs `files:read`: for an app linked before they were in the manifest, add them under **OAuth & Permissions** and reinstall the app. Until `files:read` is added, Ramu tells you in Slack that it could not read a file, and the agent is told a file arrived that it could not open.
+Ramu answers in the Slack thread of the message it was asked about. Sending files needs the `files:write` permission and reading files people send needs `files:read`: for an app linked before they were in the manifest, add them under **OAuth & Permissions** and reinstall the app. Until each is added, Ramu tells you once in Slack that it could not read or send a file and what to add; for a file it could not read, the agent is told one arrived that it could not open.
 
 **WhatsApp:** Ramu links a **separate** WhatsApp number as a linked device, through [Baileys](https://github.com/WhiskeySockets/Baileys). WhatsApp's terms don't allow automated devices and can ban the number, so never use your own.
 
@@ -174,8 +174,9 @@ Their thread can use only:
 - what their entry under **People** says about them
 - web search, without opening pages
 - MCP servers with **Others can use this too** on for that chat app
+- one folder of its own, where it can write text files (TXT, CSV, Markdown, HTML, SVG) to send them; it is deleted with the thread
 
-It can't open any other file, repository, thread, chat, memory note, skill or setting, run commands, or use your browser, connectors or plugins. Your rules and instructions aren't given to it either, so nothing in them can be repeated. Ramu checks each call on the host, so nothing written in a message or a file changes this.
+It can't open or write any other file, repository, thread, chat, memory note, skill or setting, run commands, or use your browser, connectors or plugins. Your rules and instructions aren't given to it either, so nothing in them can be repeated. Ramu checks each call on the host, so nothing written in a message or a file changes this.
 
 These threads run only on Claude Code, where Ramu can hold them to this. When Claude Code can't run on the host, the sender is told that Ramu can't help right now, and you get one notice with the reason. What you approve with **Run it** runs in your own thread, with what that thread may do.
 
@@ -217,6 +218,25 @@ Anything you send with a message reaches the agent in the same turn: a picture o
 - **Slack:** needs the `files:read` bot permission (see above).
 - **Discord:** needs nothing more; Message Content must be on for the caption.
 - **WhatsApp:** files are downloaded through the linked device; WhatsApp removes old media from its servers, so a file opened long after it was sent may not download.
+
+## Files Ramu sends
+
+Ask for a file and it comes with the answer: a picture, PDF, Word, Excel, slides, text, CSV, ZIP, audio, video or anything else the agent made for you, with its name and a caption. A Page or Doc comes as a PDF, or a Doc as Word if you ask. "Send me that file again" sends the same file, also after the original was cleaned up, without making it anew.
+
+The words come first, then the files, in the same place: the direct chat, the group, the Slack thread or the Telegram topic. Pictures next to each other go as one album. When there are no words, the first file quotes your message. Files follow [Mute notifications](#notifications) like any other message. In Ramu, the conversation shows what was sent under the reply, on the desktop and the phone.
+
+Only files the agent picks for the reply are sent, up to 10 at a time, never everything it touched. A link to a file sends nothing. What can't be sent is named in one line and the answer still arrives. After a restart, no file is sent twice; one that was on its way when Ramu stopped may be missing, so ask for it again.
+
+| App      | Largest file | Also                                                                                                                                 |
+| -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Telegram | 50 MB        | A picture over 10 MB, or one Telegram won't show, goes as a file. In a group, members must be allowed to send media, or make the bot an admin. |
+| Slack    | 100 MB       | Needs `files:write` (see above).                                                                                                      |
+| Discord  | 20 MB        | The bot needs **Attach Files**. A server it joined earlier may have to add it to the bot's role.                                     |
+| WhatsApp | 100 MB       | A video over 64 MB, audio and GIFs go as files.                                                                                      |
+
+Some files never leave through a chat app, whoever asks: `.env` files, keys and sign-in files, text files that hold a password or key, a ZIP that contains such a file, and Ramu's own data folder. Links are followed before this is checked. In a group, the agent is told to send only what the request is about.
+
+**Can ask** senders get files too, but only ones their own thread wrote or that they sent there. Ramu checks this on the host, so no message can make it send a file of yours, or a copy of one.
 
 ## Conversation threads
 
@@ -267,9 +287,9 @@ When your message needs several steps, Ramu says in one short message what it is
 
 What the conversation's agent says at the end of a turn goes back to the app once, whatever started the turn: your message, a report from a thread it started, a routine, or something you typed in that conversation in Ramu. A report itself is not forwarded, only what the agent says about it. The result of a routine you asked for there [comes back there too](background-work.md#asked-for-in-a-chat-app), also when it works in a thread of its own.
 
-A reply is written in each app's own formatting. What an app cannot show is put another way: a table becomes one short block per row, a task list gets ☐ and ☑, WhatsApp shows a link's address after its words, and a link to a file on the host keeps only its words. A long reply goes out in parts, each formatted on its own.
+A reply is written in each app's own formatting. What an app cannot show is put another way: a table becomes one short block per row, a task list gets ☐ and ☑, WhatsApp shows a link's address after its words. A long reply goes out in parts, each formatted on its own.
 
-A picture the reply shows from a file on the host goes as an attachment, in your conversations only (a **Can ask** sender never gets files from your computer). A picture that can't be sent is left out.
+Files go as attachments after the words; see [Files Ramu sends](#files-ramu-sends).
 
 If the app refuses a reply, a notification says so and opens the conversation's thread, and Ramu tries again a few times over the next hour.
 

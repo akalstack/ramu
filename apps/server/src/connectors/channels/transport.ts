@@ -1,4 +1,4 @@
-import type { ChannelEntry } from '@ramu/shared/types'
+import type { ChannelEntry, ChannelKind } from '@ramu/shared/types'
 import type { IncomingMedia } from './media'
 
 /** One message someone wrote in a linked chat app, as the app's transport reads it. */
@@ -87,12 +87,29 @@ export interface ListedChat extends ChannelEntry {
   kind: 'group' | 'direct'
 }
 
-/** A picture from a reply, sent as an attachment. */
-export interface ChannelImage {
+/** A file from a reply, sent as an attachment. */
+export interface ChannelFile {
   name: string
-  mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
+  mime: string
   data: Buffer
+  caption?: string
 }
+
+const MB = 1024 * 1024
+/**
+ * The largest file a bot may send in each app: Telegram's Bot API takes 50 MB and Discord 20 MiB. Slack (1 GB) and
+ * WhatsApp (2 GB) take more than Ramu sends, which is also what it keeps.
+ */
+export const CHANNEL_FILE_LIMITS: Record<ChannelKind, number> = {
+  telegram: 50_000_000,
+  discord: 20 * MB,
+  slack: 100 * MB,
+  whatsapp: 100 * MB,
+}
+/** How long an upload may take. */
+export const UPLOAD_MS = 3 * 60_000
+/** The most pictures one album holds; Telegram and Discord take ten. */
+export const ALBUM_SIZE = 10
 
 export const isSilent = (notify: OutgoingOptions['notify'], lastPart: boolean): boolean =>
   notify === 'never' || (notify === 'once' && !lastPart)
@@ -119,11 +136,13 @@ export interface ChannelTransport {
    * none. WhatsApp's list holds every group the number can post in and no direct chats.
    */
   chats?(): Promise<ListedChat[]>
-  /** Sends a picture to the conversation, for apps that take attachments from a bot. */
-  sendImage?(
+  /**
+   * Sends one file, or two to ten pictures as an album. A refusal the owner can lift is a `MediaError` with its fix.
+   */
+  sendFiles(
     conversationId: string,
-    image: ChannelImage,
-    options?: Pick<OutgoingOptions, 'thread' | 'notify'> & { caption?: string },
+    files: ChannelFile[],
+    options?: Pick<OutgoingOptions, 'thread' | 'notify' | 'replyTo'>,
   ): Promise<void>
   /** Reads one message by its id, for apps that let a bot read history (Slack). */
   readMessage?(

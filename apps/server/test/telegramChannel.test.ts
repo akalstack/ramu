@@ -256,10 +256,10 @@ describe('Telegram channel', () => {
   it('uploads a picture to the chat, silently when asked', async () => {
     const { calls, request } = fakeTelegram({})
     const data = Buffer.from('png')
-    await new TelegramTransport('t', request).sendImage(
+    await new TelegramTransport('t', request).sendFiles(
       '600',
-      { name: 'shot.png', mime: 'image/png', data },
-      { caption: 'After', thread: '7', notify: 'never' },
+      [{ name: 'shot.png', mime: 'image/png', data, caption: 'After' }],
+      { thread: '7', notify: 'never' },
     )
     expect(calls).toMatchObject([
       {
@@ -268,6 +268,60 @@ describe('Telegram channel', () => {
       },
     ])
     expect((calls[0]!.body.photo as File).name).toBe('shot.png')
+  })
+
+  it('sends each kind of file its own way, and pictures together as an album that quotes the message', async () => {
+    const { calls, request } = fakeTelegram({})
+    const transport = new TelegramTransport('t', request)
+    const file = (name: string, mime: string) => ({ name, mime, data: Buffer.from('x') })
+    for (const [name, mime] of [
+      ['report.pdf', 'application/pdf'],
+      ['loop.gif', 'image/gif'],
+      ['song.mp3', 'audio/mpeg'],
+      ['clip.mp4', 'video/mp4'],
+    ] as const)
+      await transport.sendFiles('600', [file(name, mime)])
+    expect(calls.map((call) => call.method)).toEqual(['sendDocument', 'sendDocument', 'sendAudio', 'sendVideo'])
+    expect((calls[0]!.body.document as File).name).toBe('report.pdf')
+    await transport.sendFiles(
+      '600',
+      [{ ...file('a.png', 'image/png'), caption: '**One**' }, file('b.jpg', 'image/jpeg')],
+      { replyTo: '12' },
+    )
+    expect(calls[4]!.method).toBe('sendMediaGroup')
+    expect(JSON.parse(calls[4]!.body.media as string)).toEqual([
+      {
+        type: 'photo',
+        media: 'attach://file0',
+        caption: 'One',
+        caption_entities: [{ type: 'bold', offset: 0, length: 3 }],
+      },
+      { type: 'photo', media: 'attach://file1' },
+    ])
+    expect(JSON.parse(calls[4]!.body.reply_parameters as string)).toMatchObject({ message_id: 12 })
+    expect((calls[4]!.body.file1 as File).name).toBe('b.jpg')
+  })
+
+  it('sends a picture Telegram won’t show as a file, and says when the group allows no files', async () => {
+    const methods: string[] = []
+    const refusing = (description: string) =>
+      (async (url: string | URL | Request) => {
+        methods.push(String(url).split('/').at(-1)!)
+        return methods.at(-1) === 'sendPhoto'
+          ? Response.json({ ok: false, error_code: 400, description }, { status: 400 })
+          : Response.json({ ok: true, result: {} })
+      }) as typeof fetch
+    const picture = [{ name: 'tall.png', mime: 'image/png', data: Buffer.from('x') }]
+    await new TelegramTransport('t', refusing('Bad Request: PHOTO_INVALID_DIMENSIONS')).sendFiles('600', picture)
+    expect(methods).toEqual(['sendPhoto', 'sendDocument'])
+    methods.length = 0
+    await expect(
+      new TelegramTransport('t', refusing('Bad Request: not enough rights to send photos to the chat')).sendFiles(
+        '600',
+        picture,
+      ),
+    ).rejects.toMatchObject({ fix: expect.stringContaining('allow members to send media') })
+    expect(methods).toEqual(['sendPhoto'])
   })
 
   it('sends bold as entities, so no asterisk shows and nothing is parsed', async () => {
@@ -284,11 +338,9 @@ describe('Telegram channel', () => {
     expect(calls[0]!.body).not.toHaveProperty('parse_mode')
     await transport.edit('500', '1', '**Done**')
     expect(calls[1]!.body).toMatchObject({ text: 'Done', entities: [{ type: 'bold', offset: 0, length: 4 }] })
-    await transport.sendImage(
-      '500',
-      { name: 'a.png', mime: 'image/png', data: Buffer.from('png') },
-      { caption: '**After**' },
-    )
+    await transport.sendFiles('500', [
+      { name: 'a.png', mime: 'image/png', data: Buffer.from('png'), caption: '**After**' },
+    ])
     expect(calls[2]!.body).toMatchObject({
       caption: 'After',
       caption_entities: JSON.stringify([{ type: 'bold', offset: 0, length: 5 }]),

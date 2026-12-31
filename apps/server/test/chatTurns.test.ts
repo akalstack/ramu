@@ -142,7 +142,7 @@ describe('chat turns', () => {
   it('reads a conversation thread’s finished turns, whatever woke them, for its chat app', async () => {
     const svc = service()
     const unused = null as never
-    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused)
+    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused, unused)
     // A chat in the app has no app to send to.
     expect(bridge.conversationThreads()).toEqual([])
     markConversationThread(
@@ -179,7 +179,7 @@ describe('chat turns', () => {
   it('gives what the agent wrote before its first tool as the first line, only while the turn runs', async () => {
     const svc = service()
     const unused = null as never
-    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused)
+    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused, unused)
     const session = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, 'before', settings).id
     await until(() => results(svc, session).length === 1)
     const before = svc.lastSeq(session)
@@ -249,7 +249,7 @@ describe('chat turns', () => {
   it('offers a thread’s one open question to its chat app, also after the turn ended', async () => {
     const svc = service()
     const unused = null as never
-    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused)
+    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused, unused)
     markConversationThread(
       db,
       't',
@@ -285,7 +285,7 @@ describe('chat turns', () => {
   it('does not count a turn held at a usage limit as work going on, so no chat app shows typing for it', () => {
     const svc = service()
     const unused = null as never
-    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused)
+    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused, unused)
     const session = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, 'hello', settings)
     vi.spyOn(svc, 'get').mockReturnValue({ ...svc.get(session.id), state: 'running' })
     expect(bridge.progress(session.id, 0).working).toBe(true)

@@ -3,7 +3,8 @@ import { chatMessage, chatMessages } from './format'
 import { MediaError, mediaName, readBody, type IncomingMedia } from './media'
 import {
   TokenRefused,
-  type ChannelImage,
+  UPLOAD_MS,
+  type ChannelFile,
   type ChannelMark,
   type ChannelTransport,
   type IncomingEvent,
@@ -75,8 +76,9 @@ interface SlackAttachment {
 }
 /** Hosts that hold a workspace's files; the bot token is sent only to these. */
 const FILE_HOSTS = /(^|\.)(slack\.com|slack-files\.com)$/
-const FILES_SCOPE_FIX =
-  'Add the files:read permission under OAuth & Permissions in the Slack app, then reinstall the app to the workspace.'
+const scopeFix = (scope: string) =>
+  `Add the ${scope} permission under OAuth & Permissions in the Slack app, then reinstall the app to the workspace.`
+const FILES_SCOPE_FIX = scopeFix('files:read')
 interface SlackEvent {
   type: string
   subtype?: string
@@ -568,34 +570,43 @@ export class SlackTransport implements ChannelTransport {
     return sent
   }
 
-  /** Slack takes a file in three steps: ask where to put it, put it there, then share it. Needs `files:write`. */
-  async sendImage(
+  /** Slack takes files in three steps: ask where to put each, put it there, then share them. Needs `files:write`. */
+  async sendFiles(
     conversationId: string,
-    image: ChannelImage,
-    options: Pick<OutgoingOptions, 'thread'> & { caption?: string } = {},
+    files: ChannelFile[],
+    options: Pick<OutgoingOptions, 'thread'> = {},
   ): Promise<void> {
-    const upload = await this.call<{ upload_url?: string; file_id?: string }>('files.getUploadURLExternal', {
-      filename: image.name,
-      length: image.data.length,
-    })
-    if (!upload.upload_url?.startsWith('https://') || !upload.file_id) throw new Error('Slack gave no upload address.')
-    const sent = await this.request(upload.upload_url, {
-      method: 'POST',
-      headers: { 'content-type': image.mime },
-      body: new Uint8Array(image.data),
-      signal: AbortSignal.timeout(60_000),
-    })
-    if (!sent.ok) throw new Error(`Slack refused the image: status ${sent.status}`)
-    await this.call('files.completeUploadExternal', {
-      files: [
-        {
+    try {
+      const uploaded: { id: string; title: string }[] = []
+      for (const file of files) {
+        const upload = await this.call<{ upload_url?: string; file_id?: string }>('files.getUploadURLExternal', {
+          filename: file.name,
+          length: file.data.length,
+        })
+        if (!upload.upload_url?.startsWith('https://') || !upload.file_id)
+          throw new Error('Slack gave no upload address.')
+        const sent = await this.request(upload.upload_url, {
+          method: 'POST',
+          headers: { 'content-type': file.mime },
+          body: new Uint8Array(file.data),
+          signal: AbortSignal.timeout(UPLOAD_MS),
+        })
+        if (!sent.ok) throw new Error(`Slack refused the file: status ${sent.status}`)
+        uploaded.push({
           id: upload.file_id,
-          title: options.caption ? chatMessage(options.caption, 'plain', TITLE_LIMIT).text : image.name,
-        },
-      ],
-      channel_id: conversationId,
-      thread_ts: options.thread,
-    })
+          title: file.caption ? chatMessage(file.caption, 'plain', TITLE_LIMIT).text : file.name,
+        })
+      }
+      await this.call('files.completeUploadExternal', {
+        files: uploaded,
+        channel_id: conversationId,
+        thread_ts: options.thread,
+      })
+    } catch (error) {
+      if (error instanceof SlackError && error.code === 'missing_scope')
+        throw new MediaError('the Slack app lacks the files:write permission', scopeFix('files:write'))
+      throw error
+    }
   }
 
   async readMessage(conversationId: string, messageId: string) {

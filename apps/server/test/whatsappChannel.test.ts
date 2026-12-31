@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ChannelImage, IncomingEvent } from '../src/connectors/channels/transport'
+import type { ChannelFile, IncomingEvent } from '../src/connectors/channels/transport'
 import {
   newMessages,
   WhatsAppTransport,
@@ -33,9 +33,23 @@ class FakeLink implements WhatsAppLink {
   onMessages(listener: (messages: WhatsAppMessage[]) => void) {
     this.messages = listener
   }
-  images: { jid: string; image: ChannelImage; caption?: string }[] = []
-  async sendImage(jid: string, image: ChannelImage, caption?: string) {
-    this.images.push({ jid, image, ...(caption ? { caption } : {}) })
+  files: { jid: string; file: ChannelFile; quoted?: string; album?: string }[] = []
+  async sendFile(
+    jid: string,
+    file: ChannelFile,
+    { quoted, album }: { quoted?: WhatsAppMessage; album?: WhatsAppMessage['key'] } = {},
+  ) {
+    this.files.push({
+      jid,
+      file,
+      ...(quoted?.key.id ? { quoted: quoted.key.id } : {}),
+      ...(album?.id ? { album: album.id } : {}),
+    })
+  }
+  albums: number[] = []
+  async openAlbum(_jid: string, pictures: number) {
+    this.albums.push(pictures)
+    return { id: `A${this.albums.length}` }
   }
   async download(): Promise<Buffer> {
     return Buffer.from('bytes')
@@ -403,9 +417,15 @@ describe('WhatsApp channel', () => {
 
   it('uploads a picture with its caption', async () => {
     const { transport, link, stop, done } = await listening()
-    const image = { name: 'shot.png', mime: 'image/png' as const, data: Buffer.from('png') }
-    await transport.sendImage('1234@lid', image, { caption: 'After' })
-    expect(link.images).toEqual([{ jid: '1234@lid', image, caption: 'After' }])
+    const file = { name: 'shot.png', mime: 'image/png', data: Buffer.from('png'), caption: 'After' }
+    await transport.sendFiles('1234@lid', [file])
+    expect(link.files).toEqual([{ jid: '1234@lid', file }])
+    await transport.sendFiles('1234@lid', [file, { ...file, name: 'two.png' }])
+    expect(link.albums).toEqual([2])
+    expect(link.files.slice(1).map((sent) => [sent.file.name, sent.album])).toEqual([
+      ['shot.png', 'A1'],
+      ['two.png', 'A1'],
+    ])
     stop.abort()
     await done
   })
@@ -434,12 +454,10 @@ describe('WhatsApp channel', () => {
     )
     await transport.edit(jid, 'S1', '**Done** ~~now~~')
     expect(link.edits.at(-1)?.text).toBe('*Done* ~now~')
-    await transport.sendImage(
-      jid,
-      { name: 'a.png', mime: 'image/png', data: Buffer.from('png') },
-      { caption: '**After**' },
-    )
-    expect(link.images.at(-1)?.caption).toBe('*After*')
+    await transport.sendFiles(jid, [
+      { name: 'a.png', mime: 'image/png', data: Buffer.from('png'), caption: '**After**' },
+    ])
+    expect(link.files.at(-1)?.file.caption).toBe('*After*')
     stop.abort()
     await done
   })

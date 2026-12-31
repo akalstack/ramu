@@ -2,9 +2,10 @@ import { mkdir, rm } from 'node:fs/promises'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import { translate } from '@ramu/shared/i18n'
 import { chatMessage, chatMessages } from './format'
+import { isPhoto } from './outgoingFiles'
 import { isQuotedNote, MediaError, mediaName, mergeAlbum, quotedFiles, quotedNote, type IncomingMedia } from './media'
 import type {
-  ChannelImage,
+  ChannelFile,
   ChannelMark,
   ChannelTransport,
   IncomingEvent,
@@ -15,6 +16,8 @@ import type {
 
 /** WhatsApp shows long messages in full, but a reply is easier to read in parts. */
 const MESSAGE_LIMIT = 4000
+/** WhatsApp plays a video up to this size in the chat; a larger one goes as a file. */
+const VIDEO_BYTES = 64_000_000
 const MARKS: Record<ChannelMark, string> = {
   working: '👀',
   done: '✅',
@@ -133,7 +136,14 @@ export interface WhatsAppLink {
   onMessages(listener: (messages: WhatsAppMessage[]) => void): void
   /** Resolves to the sent message's id. */
   sendText(jid: string, text: string, quoted?: WhatsAppMessage): Promise<string | undefined>
-  sendImage(jid: string, image: ChannelImage, caption?: string): Promise<void>
+  /** Sends a file, as part of an album when it has one, quoting a message when given. */
+  sendFile(
+    jid: string,
+    file: ChannelFile,
+    options?: { quoted?: WhatsAppMessage; album?: WhatsAppMessage['key'] },
+  ): Promise<void>
+  /** Starts an album of this many pictures, which each then names. */
+  openAlbum(jid: string, pictures: number, quoted?: WhatsAppMessage): Promise<WhatsAppMessage['key'] | undefined>
   /** Downloads and decrypts the file a message carries. */
   download(message: WhatsAppMessage): Promise<Buffer>
   /** Rewrites a message this number sent. */
@@ -217,16 +227,32 @@ export const openWhatsApp: WhatsAppOpener = async (authDir) => {
       const sent = await socket.sendMessage(jid, { text }, quoted ? { quoted: quoted as WAMessage } : {})
       return sent?.key.id ?? undefined
     },
-    sendImage: async (jid, image, caption) => {
-      const text = caption ? { caption } : {}
-      // WhatsApp has no GIF messages, so one goes as a file that keeps moving.
+    sendFile: async (jid, file, { quoted, album } = {}) => {
+      const caption = file.caption ? { caption: file.caption } : {}
+      const mimetype = file.mime
+      const media = isPhoto(file)
+        ? { image: file.data, mimetype, ...caption }
+        : mimetype === 'video/mp4' && file.data.length <= VIDEO_BYTES
+          ? { video: file.data, mimetype, ...caption }
+          : // As a file, audio keeps its name and caption and a GIF keeps moving.
+            { document: file.data, mimetype, fileName: file.name, ...caption }
       await socket.sendMessage(
         jid,
-        image.mime === 'image/gif'
-          ? { document: image.data, mimetype: image.mime, fileName: image.name, ...text }
-          : { image: image.data, mimetype: image.mime, ...text },
+        {
+          ...media,
+          ...(album ? { association: { type: 'MEDIA_ALBUM' as const, parent: album as WAMessage['key'] } } : {}),
+        },
+        quoted ? { quoted: quoted as WAMessage } : {},
       )
     },
+    openAlbum: async (jid, pictures, quoted) =>
+      (
+        await socket.sendMessage(
+          jid,
+          { album: { expectedImageCount: pictures } },
+          quoted ? { quoted: quoted as WAMessage } : {},
+        )
+      )?.key,
     download: async (message) =>
       await baileys.downloadMediaMessage(
         message as WAMessage,
@@ -659,9 +685,26 @@ export class WhatsAppTransport implements ChannelTransport {
     return last
   }
 
-  async sendImage(conversationId: string, image: ChannelImage, options: { caption?: string } = {}): Promise<void> {
-    const caption = options.caption && chatMessage(options.caption, 'whatsapp', MESSAGE_LIMIT).text
-    await this.paced(() => this.linked().sendImage(conversationId, image, caption))
+  async sendFiles(
+    conversationId: string,
+    files: ChannelFile[],
+    options: Pick<OutgoingOptions, 'replyTo'> = {},
+  ): Promise<void> {
+    const quoted = options.replyTo ? this.recent.get(`${conversationId}:${options.replyTo}`) : undefined
+    const album =
+      files.length > 1
+        ? await this.paced(() => this.linked().openAlbum(conversationId, files.length, quoted))
+        : undefined
+    for (const [index, file] of files.entries()) {
+      const caption = file.caption && chatMessage(file.caption, 'whatsapp', MESSAGE_LIMIT).text
+      await this.paced(() =>
+        this.linked().sendFile(
+          conversationId,
+          { ...file, caption },
+          { ...(album ? { album } : index === 0 && quoted ? { quoted } : {}) },
+        ),
+      )
+    }
   }
 
   /**

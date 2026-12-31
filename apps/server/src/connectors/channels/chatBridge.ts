@@ -10,7 +10,11 @@ import {
 } from '@ramu/shared/types'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { latestSurfaces, type InlineSurface, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
+import type { ChannelKind } from '@ramu/shared/types/channels'
+import type { ExportedFile, HostExportFormat } from '@ramu/shared/interactiveExport'
 import type { AgentService } from '../../agent'
+import { heldAttachments } from '../../agent/heldFiles'
+import type { AttachmentStore } from '../../attachments'
 import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
 import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
@@ -19,7 +23,10 @@ import { ASKER_PROVIDERS } from '../../agent/askerLimit'
 import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import { questionKey } from '@ramu/shared/chat/questions'
 import { readInputSummaries } from '../../agent/inputSummaries'
+import { readOutgoing, type OutgoingFile } from './outgoingFiles'
+import type { ChannelFile } from './transport'
 import {
+  answersAsker,
   askerThread,
   conversationThread,
   markAskerThread,
@@ -172,9 +179,33 @@ export interface ChannelHost {
   /** Puts an item in Needs you, on the thread it is about. */
   needsOwner(item: { id: string; taskId: string; title: string; body: string }): void
   resolved(id: string): void
+  /** A file a reply of the thread embeds, or why it does not go to a chat app. */
+  outgoingFile(sessionId: string, written: string): Promise<OutgoingFile>
+  /** Shows files that went to a chat app in the thread, and keeps them so they can be sent again. */
+  filesSent(sessionId: string, app: ChannelKind, files: SentFile[]): Promise<void>
   /** A thread's title, for a notice about it in the owner's direct messages. */
   threadTitle?(taskId: string): string | null
 }
+
+/** A file that went to a chat app: what was sent, where it was read and what the agent wrote for it. */
+export interface SentFile {
+  file: ChannelFile
+  path: string
+  written: string
+}
+
+/** Where the files of replies come from and are kept. */
+export interface ChatFiles {
+  dataDir: string
+  attachments: Pick<AttachmentStore, 'saveSent'>
+  /** The thread's own folder, the only one a **Can ask** sender's thread writes to. */
+  folderOf(taskId: string): string
+  /** A Page or Doc as a file a chat app can open. */
+  exportArtifact(sessionId: string, id: string, format: HostExportFormat): Promise<ExportedFile>
+}
+
+/** An artifact in a reply: its id, after the host's when there is one, and `#docx` for Word. */
+const ARTIFACT = /^ramu:\/\/artifact\/(?:[^/?#]+\/)?([\w-]{1,80})(?:\?[^#]*)?(?:#(pdf|docx))?$/i
 
 /** No agent on this host can answer a Can ask sender: only a provider that keeps their limit may (`askerLimit.ts`). */
 export class CannotAnswerOthers extends Error {}
@@ -210,6 +241,7 @@ export class ChatBridge implements ChannelHost {
     private readonly notices: { raise(notice: NeedsYouNotice): void; dismiss(id: string): void },
     private readonly meter: (sessions: string[], since: number) => number,
     private readonly clearing: Pick<ThreadClear, 'clear'>,
+    private readonly files: ChatFiles,
   ) {}
 
   async clearConversation(place: ConversationPlace): Promise<boolean> {
@@ -634,6 +666,49 @@ export class ChatBridge implements ChannelHost {
 
   resolved(id: string) {
     this.notices.dismiss(id)
+  }
+
+  async outgoingFile(sessionId: string, written: string): Promise<OutgoingFile> {
+    const { taskId, cwd } = this.agents.get(sessionId)
+    const asker = answersAsker(this.db, taskId)
+    const artifact = asker ? null : ARTIFACT.exec(written)
+    if (artifact) {
+      try {
+        const format = artifact[2]?.toLowerCase() === 'docx' ? 'docx' : 'pdf'
+        const made = await this.files.exportArtifact(sessionId, artifact[1]!, format)
+        const data = Buffer.from(made.content, made.encoding ?? 'utf8')
+        return { path: written, file: { name: made.name, mime: made.mimeType, data } }
+      } catch (error) {
+        console.error('Channel:', error instanceof Error ? error.message : error)
+        return 'gone'
+      }
+    }
+    const events = this.agents.eventsOfKinds(sessionId, ['user', 'files-sent'])
+    const rules = {
+      dataDir: this.files.dataDir,
+      held: heldAttachments(events),
+      ...(asker ? { only: this.files.folderOf(taskId) } : { cwd }),
+    }
+    const found = await readOutgoing(written, rules)
+    if (found !== 'gone' && found !== 'not-theirs') return found
+    // Sent before and cleaned up since: the copy kept with the conversation goes again.
+    for (const event of events.toReversed()) {
+      const at = event.kind === 'files-sent' ? event.from.indexOf(written) : -1
+      if (event.kind !== 'files-sent' || at < 0) continue
+      return await readOutgoing(event.files[at]!.path, rules)
+    }
+    return found
+  }
+
+  async filesSent(sessionId: string, app: ChannelKind, sent: SentFile[]) {
+    const held = heldAttachments(this.agents.eventsOfKinds(sessionId, ['user', 'files-sent']))
+    const files = await Promise.all(
+      sent.map(
+        ({ file, path }) =>
+          held.find((attachment) => attachment.path === path) ?? this.files.attachments.saveSent(file.name, file.data),
+      ),
+    )
+    this.agents.filesSent(sessionId, { app, files, from: sent.map(({ written }) => written) })
   }
 
   threadTitle(taskId: string): string | null {
