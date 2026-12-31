@@ -50,6 +50,11 @@ try {
   const place = (name) => desktop.locator(`.sidebar-place[data-place="${name}"]`).click()
   const tap = (words, which = 'first') => seen(phone, words, { exact: true })[which]().click()
   const settle = () => delay(900)
+  /** The summary opens by itself beside a project's first threads. */
+  const showSummary = async (open) => {
+    const button = desktop.locator('[data-summary-button]').first()
+    if (((await button.getAttribute('aria-pressed')) === 'true') !== open) await button.click()
+  }
 
   await world.send()
   await seen(desktop, PROJECT).first().click()
@@ -69,11 +74,10 @@ try {
   )
   // The notice of the question lies over the top of the screen.
   await phone.getByRole('button', { name: 'Move to activity' }).filter({ visible: true }).first().click()
-  const summary = desktop.locator('[data-summary-button]').first()
-  await summary.click()
+  await showSummary(true)
   await settle()
   await Promise.all([picture('desktop-project', desktop), picture('phone-project', phone)])
-  await summary.click()
+  await showSummary(false)
 
   await Promise.all([seen(desktop, receipts.title).first().click(), tap('Answer', 'last')])
   await settle()
