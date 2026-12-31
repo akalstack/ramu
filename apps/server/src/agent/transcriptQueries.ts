@@ -67,7 +67,11 @@ interface StoredRow {
 export function readTranscript(db: DatabaseSync, job: TranscriptJob): TranscriptRead {
   const { sessionId: id } = job
   const head = db
-    .prepare('SELECT COALESCE(MAX(rev), 0) AS rev, COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ?')
+    .prepare(
+      // Each its own query: asked for together, neither can be read off the end of its index.
+      `SELECT COALESCE((SELECT MAX(rev) FROM agent_events WHERE session_id = ?1), 0) AS rev,
+         COALESCE((SELECT MAX(seq) FROM agent_events WHERE session_id = ?1), 0) AS seq`,
+    )
     .get(id) as { rev: number; seq: number }
   const parse = ({ seq, event }: { seq: number; event: string }): TranscriptRow => {
     const parsed = JSON.parse(event) as AgentEvent
@@ -329,7 +333,7 @@ function readWork(
   }
   // Calls made together are answered together, so a result can follow the next thing the agent said.
   const resultOf = db.prepare(
-    "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-result' AND seq > ? AND json_extract(event, '$.toolUseId') = ? ORDER BY seq LIMIT 1",
+    "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-result' AND seq > ? AND json_extract(event, '$.toolUseId') = ? ORDER BY +seq LIMIT 1",
   )
   for (const call of open) {
     const row = resultOf.get(id, to, call) as { seq: number; event: string } | undefined

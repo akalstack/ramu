@@ -7,6 +7,8 @@ import type { Db } from '../db'
 const MAX_WRITES = 64
 const MAX_BYTES = 1_000_000
 const HOLD_MS = 50
+/** Helpers whose place is remembered; past this they are looked up anew. */
+const MAX_CARDS = 5000
 /** How long a thread nobody has on screen keeps its streamed row updates off the disk while the host is under load. */
 const OFF_SCREEN_HOLD_MS = 1500
 
@@ -125,15 +127,41 @@ export class EventWrites {
    * The row of a session's message by its id, seen with the held updates and without writing them: an update can
    * replace a message and its id, so a held row is matched by its newest text and a stored row a held update replaced
    * is passed over. Streamed replies look their row up on every update; writing every held update first for that made
-   * each update a write of its own.
+   * each update a write of its own. Ordering by `+seq` keeps SQLite on the message index; by `seq` it walks the whole
+   * thread, a tenth of a second for each piece of a reply in a long one.
    */
   messageRow(sessionId: string, ids: readonly string[]): number | undefined {
     for (const update of this.updates.values())
       if (update.sessionId === sessionId && update.messageId && ids.includes(update.messageId)) return update.seq
     const rows = this.statement(
-      "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.messageId') IN (?, ?) ORDER BY seq",
+      "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.messageId') IN (?, ?) ORDER BY +seq",
     ).all(sessionId, ids[0] ?? null, ids[1] ?? null) as { seq: number }[]
     return rows.find((row) => !this.updates.has(`${sessionId}\0${row.seq}`))?.seq
+  }
+
+  /** Where each helper's card was found last. A thread of thousands of cards is asked for one with every step of it. */
+  private readonly cards = new Map<string, number>()
+
+  /** A helper's one card as stored, seen like `read`. Its remembered place is only a guess until the row proves it. */
+  card(sessionId: string, agentId: string): { seq: number; event: string } | undefined {
+    const key = `${sessionId}\0${agentId}`
+    const at = this.cards.get(key)
+    const card = "json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.agentId') = ?"
+    const found = (at !== undefined &&
+      this.statement(`SELECT seq, event FROM agent_events WHERE session_id = ? AND seq = ? AND ${card}`).get(
+        sessionId,
+        at,
+        agentId,
+      )) as { seq: number; event: string } | undefined | false
+    if (found) return found
+    const row = this.statement(`SELECT seq, event FROM agent_events WHERE session_id = ? AND ${card} LIMIT 1`).get(
+      sessionId,
+      agentId,
+    ) as { seq: number; event: string } | undefined
+    if (this.cards.size >= MAX_CARDS) this.cards.clear()
+    if (row) this.cards.set(key, row.seq)
+    else this.cards.delete(key)
+    return row
   }
 
   /** Writes what is held and commits it; `all` also writes the updates kept back for threads off screen. */

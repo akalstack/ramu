@@ -50,7 +50,8 @@
     "perf:switching": "node --no-warnings scripts/load/switching.mjs --check",
     "perf:writes": "node --no-warnings scripts/perf/perf.mjs --writes --attempts 2",
     "perf:service": "node --no-warnings scripts/load/many-threads.mjs --check",
-    "perf:growth": "node --no-warnings scripts/perf/perf.mjs --growth --attempts 2"
+    "perf:growth": "node --no-warnings scripts/perf/perf.mjs --growth --attempts 2",
+    "perf:aged": "node --no-warnings scripts/load/switching.mjs --aged --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

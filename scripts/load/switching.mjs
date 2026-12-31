@@ -6,6 +6,8 @@
 //   pnpm build
 //   node scripts/load/switching.mjs                    the built app of this checkout, about three minutes
 //   node scripts/load/switching.mjs --check            the same, failing above budgets.json; part of `pnpm perf:check`
+//   node scripts/load/switching.mjs --aged             only a window that has been open for long, about three minutes; with
+//                                                      --check that is `pnpm perf:aged`
 //   node scripts/load/switching.mjs --desktop ../main --label before --profile output/switching
 //
 // Two made-up hosts run beside each other (host.mjs): one with many threads, projects with long conversations and an
@@ -38,6 +40,7 @@ const { values: args } = parseArgs({
     attempt: { type: 'string', default: '1' },
     // Only the steps over the slow link, naming their largest answers; half a minute.
     far: { type: 'boolean', default: false },
+    aged: { type: 'boolean', default: false },
     // Prints every step as it is taken.
     verbose: { type: 'boolean', default: false },
   },
@@ -60,7 +63,14 @@ const freePort = () =>
 const port = await freePort()
 const front = await freePort()
 const sizes = { entry, eventsEach: 440, longEvents: 20_000, reviewsEach: 20 }
-const own = loadHost({ ...sizes, threads: 190, waiting: 20, isolated: 46, projects: 12, working: 3, chats: 6 })
+/** Threads that write all the time while a window left open is read. */
+const WRITING = 4
+const own = loadHost({
+  ...sizes,
+  ...{ threads: 190, waiting: 20, isolated: 46, projects: 12, working: 3, chats: 6 },
+  // Four threads at work, and a project gone back to for weeks, which started more threads than the others together.
+  ...(args.aged ? { threads: 260, working: WRITING, longChat: true } : {}),
+})
 const other = loadHost({
   ...sizes,
   ...{ threads: 40, waiting: 4, isolated: 10, projects: 3, working: 1, chats: 12 },
@@ -80,6 +90,8 @@ let failure
 /** What came over the slow link for each step there. */
 const far = {}
 const connections = []
+/** What a window left open holds and does at rest. */
+const window_ = {}
 
 /**
  * Clicks and watches every frame until `parts` hold: words each part must show. Runs in the page, so nothing between
@@ -89,7 +101,11 @@ const watched = ({ click, parts, limit }) =>
   new Promise((done, fail) => {
     const pane = () => document.querySelector('section.task-pane[data-panel-visible]:not([data-panel-visible] *)')
     const inside = {
-      chat: () => pane()?.querySelector('[role="region"][aria-label="Conversation"]'),
+      // Threads of one folder take turns in a pane, which keeps the others' conversations out of sight.
+      chat: () => {
+        const all = [...(pane()?.querySelectorAll('[role="region"][aria-label="Conversation"]') ?? [])]
+        return all.find((each) => each.checkVisibility({ visibilityProperty: true })) ?? all[0]
+      },
       head: () => document.querySelector('.task-header'),
       beside: () =>
         pane()?.querySelector(
@@ -137,7 +153,11 @@ const watched = ({ click, parts, limit }) =>
         shifts.disconnect()
         done({ at, blank, shift })
       } else if (now - clicked > limit)
-        fail(new Error(`Not shown after ${click}: ${JSON.stringify(Object.fromEntries(missing))}`))
+        fail(
+          new Error(
+            `Not shown after ${click}: ${JSON.stringify(Object.fromEntries(missing))}; on screen: ${inside.head()?.textContent.slice(0, 80)}, ${chat?.textContent.slice(-80)}`,
+          ),
+        )
       else requestAnimationFrame(check)
     }
     requestAnimationFrame(check)
@@ -179,6 +199,9 @@ const TABS = {
   Files: '[aria-label="Refresh explorer"]',
   Changes: '[aria-label^="Collapse area-"]',
 }
+
+/** Any row of the conversation: one still being written has no last words to look for. */
+const SOME_ROW = '[role="region"][aria-label="Conversation"] [data-transcript-row]'
 
 const row = (id) => `nav.app-sidebar [data-task-row][data-task-id="${id}"]`
 const end = (title) => `This is the end of ${title}.`
@@ -417,6 +440,96 @@ async function measure() {
       await toOwn(n)
     }
   }
+  /**
+   * A window that stays open while several threads work: four write without a pause, in turns that have already taken
+   * thousands of steps. The person has been everywhere once or twice, and then goes on switching. What the window holds
+   * is read before and after that, and how busy it is when they only read.
+   */
+  const aged = async () => {
+    const { connection, copies } = places[0]
+    const working = copies.slice(-WRITING)
+    await Promise.all(
+      working.map(({ session }) => connection.invoke('agent.send', session, '[stream secs=900 rate=100 steps=2500]')),
+    )
+    await delay(5000)
+    if (args.verbose) console.error('at work', working.map(({ title }) => title).join(', '), 'of', copies.length)
+    const listed = new Set((await desktop.visible()).map(({ id }) => id))
+    const near = threads.filter(({ id }) => listed.has(id)).slice(0, 24)
+    const atWork = working.filter(({ task }) => listed.has(task)).map(({ task, title }) => ({ id: task, title }))
+    const everywhere = async (mode) => {
+      for (const thread of near) await toThread('going everywhere', mode, thread)
+      for (const project of [...projects, ...away.slice(0, 6)])
+        await toProject('going everywhere', mode, project, false)
+      for (const thread of atWork)
+        await step('going everywhere', mode, row(thread.id), {
+          main: [
+            ['head', thread.title],
+            ['seen', SOME_ROW],
+          ],
+        })
+    }
+    const heapMb = async () => {
+      await cdp.send('HeapProfiler.collectGarbage')
+      return round((await cdp.send('Runtime.getHeapUsage')).usedSize / 1024 / 1024)
+    }
+    await everywhere('start')
+    await everywhere('start')
+    window_.heapMb = await heapMb()
+    if (near.length < 12 || !atWork.length) throw new Error(`Listed: ${near.length}, and ${atWork.length} at work`)
+    await kept('aged', async () => {
+      // From the list of the longest project's threads, which stays beside the one that is open.
+      // A wide window, where that list has room beside the thread.
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 2400,
+        height: 1000,
+        deviceScaleFactor: 0,
+        mobile: false,
+      })
+      await delay(500)
+      await toProject('to its threads', 'start', projects[0], false)
+      await openPanel()
+      await toTab('to its threads', 'start', 'Threads')
+      await page.waitForSelector(
+        'section.task-pane[data-panel-visible] [role="group"][aria-label="Threads"] [data-task-row]:visible',
+        { timeout: 20_000 },
+      )
+      await delay(1000)
+      await toBeside('to its threads', 'start', 5)
+      for (let n = 0; n < 15; n += 1) await toBeside('thread to thread, one project', 'aged', n % 5)
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+      await delay(500)
+      for (let n = 0; n < 15; n += 1) await toThread('thread to thread, sidebar', 'aged', near[n % near.length])
+      for (let n = 0; n < 18; n += 1)
+        await toProject('project to project', 'aged', projects[n % projects.length], false)
+      for (let n = 0; n < 12; n += 1) {
+        await toProject('thread to the longest project', 'aged', projects[0], false)
+        await toThread('project to a thread of another', 'aged', near[n % near.length])
+      }
+      for (let n = 0; n < 12; n += 1) {
+        await toProject('to the other host', 'aged', away[n % 4], false)
+        await toProject('back to the own host', 'aged', projects[n % projects.length], false)
+      }
+      for (let n = 0; n < 12; n += 1) {
+        await toProject('thread at work to a project', 'aged', projects[(n % 5) + 1], false)
+        await step('to a thread at work', 'aged', row(atWork[n % atWork.length].id), {
+          main: [
+            ['head', atWork[n % atWork.length].title],
+            ['seen', SOME_ROW],
+          ],
+        })
+      }
+    })
+    await everywhere('start')
+    window_.heapGrowthMb = round((await heapMb()) - window_.heapMb)
+    await toProject('at rest', 'start', projects[1], false)
+    await delay(3000)
+    await kept('aged-rest', async () => {
+      const before = await busyMs()
+      await delay(15_000)
+      window_.restBusyPercent = round(((await busyMs()) - before) / 150)
+    })
+    for (const { session } of working) await connection.invoke('agent.interrupt', session)
+  }
   if (args.profile) await cdp.send('Profiler.enable')
   const kept = async (mode, run) => {
     if (!args.profile) return run()
@@ -427,6 +540,7 @@ async function measure() {
     mkdirSync(args.profile, { recursive: true })
     writeFileSync(join(args.profile, `${args.label}-${mode}.cpuprofile`), JSON.stringify(profile))
   }
+  if (args.aged) return aged()
   if (args.far) return overSlowLink(places[1].copies.at(-1), threads[0], toThread)
   await kept('quiet', () => round_('quiet', threads.slice(0, 6), projects.slice(1, 3), away.slice(0, 4)))
   await kept('paused', () => round_('paused', threads.slice(6, 12), projects.slice(3, 4), away.slice(4, 8)))
@@ -489,7 +603,10 @@ const summary = Object.fromEntries(
 )
 if (args.out) {
   mkdirSync(args.out, { recursive: true })
-  writeFileSync(join(args.out, `${args.label}-switching.json`), JSON.stringify({ summary, read }, null, 2))
+  writeFileSync(
+    join(args.out, `${args.label}-switching.json`),
+    JSON.stringify({ summary, read, ...(args.aged ? { window: window_ } : {}) }, null, 2),
+  )
 }
 for (const [mode, steps] of Object.entries(summary)) {
   if (mode === 'start') continue
@@ -500,6 +617,7 @@ if (Object.keys(far).length) {
   console.log('\nA very long thread over a slow link')
   console.table(far)
 }
+if (args.aged) console.log('\nThe window itself', window_)
 if (desktop?.errors.length) console.log('Errors in the window:', desktop.errors)
 if (failure) {
   console.error(own.log().slice(-1500), other.log().slice(-1500))
@@ -511,17 +629,23 @@ if (args.check) {
   // Every step of a kind together, with the service at rest and stopped at the click: neither may show in the wait.
   const of = (wanted) =>
     ['quiet', 'paused'].flatMap((mode) =>
-      Object.entries(read[mode]).flatMap(([name, { ms, own }]) => (own.length && wanted(name) ? ms : [])),
+      Object.entries(read[mode] ?? {}).flatMap(([name, { ms, own }]) => (own.length && wanted(name) ? ms : [])),
     )
   const again = of((name) => !name.includes('first time') && !name.includes('other'))
   const first = of((name) => /^(thread|project)(,| beside)/.test(name) && name.includes('first time'))
   const host = of((name) => name.includes('other'))
-  const failed = Object.entries({
-    switchAgainP95Ms: [again, 0.95],
-    switchFirstP95Ms: [first, 0.95],
-    switchHostP50Ms: [host, 0.5],
-    switchHostP95Ms: [host, 0.95],
-  }).filter(([name, [ms, share]]) => {
+  const near = args.aged ? Object.entries(read.aged).flatMap(([name, { ms }]) => (/host/.test(name) ? [] : ms)) : []
+  const between = args.aged ? Object.entries(read.aged).flatMap(([name, { ms }]) => (/host/.test(name) ? ms : [])) : []
+  const failed = Object.entries(
+    args.aged
+      ? { agedSwitchP50Ms: [near, 0.5], agedSwitchP95Ms: [near, 0.95], agedHostP95Ms: [between, 0.95] }
+      : {
+          switchAgainP95Ms: [again, 0.95],
+          switchFirstP95Ms: [first, 0.95],
+          switchHostP50Ms: [host, 0.5],
+          switchHostP95Ms: [host, 0.95],
+        },
+  ).filter(([name, [ms, share]]) => {
     const limit = ci ? budgets.ci[name] : budgets[name].limit * budgets.checkHeadroom.limit
     const actual = round(percentile(ms, share))
     console.log(`${name}: ${actual} ms over ${ms.length} steps (fails above ${limit} ms).`)
@@ -532,6 +656,16 @@ if (args.check) {
       const limit = budgets[name][what] * budgets.checkHeadroom.limit
       console.log(`${name}: ${n} ${what} (fails above ${limit}).`)
       if (n > limit) failed.push([name])
+    }
+  if (args.aged)
+    for (const [name, actual] of Object.entries({
+      agedHeapMb: window_.heapMb + window_.heapGrowthMb,
+      agedHeapGrowthMb: window_.heapGrowthMb,
+      agedRestBusyPercent: window_.restBusyPercent,
+    })) {
+      const limit = budgets[name].limit * budgets.checkHeadroom.limit
+      console.log(`${name}: ${round(actual)} (fails above ${limit}).`)
+      if (actual > limit) failed.push([name])
     }
   // One slow moment of the computer is not the window's: a second reading decides.
   if (failed.length && args.attempt === '1') {

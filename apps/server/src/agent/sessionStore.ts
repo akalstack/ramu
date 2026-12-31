@@ -45,6 +45,7 @@ import { eventWrites } from './eventWrites'
 import type { Page } from '@ramu/shared/paging'
 import { pageOf, readCursor } from '../paging'
 import { readInputSummaries } from './inputSummaries'
+import { transcriptOutline } from './transcriptOutline'
 import { readSessionHelperSummary } from './helperSummaries'
 
 /** What SessionStore needs from the rest of the service. */
@@ -611,6 +612,11 @@ export class SessionStore {
     return rows.map((r) => JSON.parse(r.event) as AgentEvent)
   }
 
+  /** Every event in order, a tool's input and output and the agent's thinking left out: see `transcriptOutline`. */
+  outline(id: string): AgentEvent[] {
+    return [...transcriptOutline(this.db, id)]
+  }
+
   rootOf(id: string): string {
     return (
       (
@@ -672,6 +678,27 @@ export class SessionStore {
   latestEvent<K extends AgentEvent['kind']>(id: string, ...kinds: K[]): Extract<AgentEvent, { kind: K }> | undefined {
     const row = this.newest(id, kinds, 1, false)[0]
     return row ? (JSON.parse(row.event) as Extract<AgentEvent, { kind: K }>) : undefined
+  }
+
+  private readonly queues = new Map<
+    string,
+    { revision: number; rewinds: number; queue: Extract<AgentEvent, { kind: 'queue' }> | undefined }
+  >()
+
+  /**
+   * What waits to be sent, as last recorded. Every list asks this of each of its threads, nearly all of them as they
+   * were, so with the transcript's `revision` at hand it is read again only for those that changed.
+   */
+  lastQueue(id: string, revision?: number): Extract<AgentEvent, { kind: 'queue' }> | undefined {
+    const kept = revision === undefined ? undefined : this.queues.get(id)
+    const rewinds = this.rewindsOf(id)
+    if (kept && kept.revision === revision && kept.rewinds === rewinds) return kept.queue
+    const queue = this.latestEvent(id, 'queue')
+    if (revision !== undefined) {
+      if (this.queues.size > 5000) this.queues.clear()
+      this.queues.set(id, { revision, rewinds, queue })
+    }
+    return queue
   }
 
   /**
@@ -736,7 +763,7 @@ export class SessionStore {
   sourceDetail(sessionId: string, toolUseId: string): SourceCallDetail | null {
     const row = this.db.prepare(
       `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.toolUseId') = ?
-         AND json_extract(event, '$.kind') = ? ORDER BY seq LIMIT 1`,
+         AND json_extract(event, '$.kind') = ? ORDER BY +seq LIMIT 1`,
     )
     const use = row.get(sessionId, toolUseId, 'tool-use') as { event: string } | undefined
     if (!use) return null
@@ -781,6 +808,26 @@ export class SessionStore {
       .map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
   }
 
+  /**
+   * What each of a thread's helpers wrote, in order and as stored, from one pass over the transcript: a reader that
+   * asks helper by helper would read a long thread once for each of them.
+   */
+  helperRows(id: string): Map<string, { seq: number; event: string }[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT seq, json_extract(event, '$.agentId') AS agentId, event FROM agent_events
+         WHERE session_id = ? AND json_extract(event, '$.agentId') IS NOT NULL ORDER BY seq`,
+      )
+      .all(id) as { seq: number; agentId: string; event: string }[]
+    const helpers = new Map<string, { seq: number; event: string }[]>()
+    for (const { agentId, ...row } of rows) {
+      const own = helpers.get(agentId)
+      if (own) own.push(row)
+      else helpers.set(agentId, [row])
+    }
+    return helpers
+  }
+
   private readonly trails = new Map<string, CheckTrail>()
 
   /**
@@ -799,12 +846,15 @@ export class SessionStore {
       trail = { revision: -1, rewinds: this.rewindsOf(id), calls: new Map(), edited: null }
     if (revision !== null && revision > trail.revision) {
       // The first read seeks by kind; later ones by revision, which passes over everything already read.
-      const changed = trail.revision < 0 ? '' : 'INDEXED BY agent_events_rev'
+      const first = trail.revision < 0
+      const from = first ? 'agent_events' : 'agent_events INDEXED BY agent_events_rev'
+      const since = first ? '' : 'AND rev > ?'
+      const bounds = first ? [id] : [id, trail.revision]
       const calls = this.db
         .prepare(
-          `SELECT seq, event FROM agent_events ${changed} WHERE session_id = ? AND rev > ? AND json_extract(event, '$.kind') = 'tool-use'`,
+          `SELECT seq, event FROM ${from} WHERE session_id = ? ${since} AND json_extract(event, '$.kind') = 'tool-use'`,
         )
-        .all(id, trail.revision) as { seq: number; event: string }[]
+        .all(...bounds) as { seq: number; event: string }[]
       for (const row of calls) {
         const call = JSON.parse(row.event) as ToolCall
         // An edit counts for its place alone, so what it wrote is not kept.
@@ -817,12 +867,12 @@ export class SessionStore {
       // Newest first, so a thread that edits files stops at its latest edit; the text test spares parsing the rest.
       const edited = this.db
         .prepare(
-          `SELECT seq, json_extract(event, '$.toolUseId') AS toolUseId FROM agent_events ${changed}
-           WHERE session_id = ? AND rev > ? AND json_extract(event, '$.kind') = 'tool-result' AND instr(event, '"diff"') > 0
+          `SELECT seq, json_extract(event, '$.toolUseId') AS toolUseId FROM ${from}
+           WHERE session_id = ? ${since} AND json_extract(event, '$.kind') = 'tool-result' AND instr(event, '"diff"') > 0
              AND EXISTS (SELECT 1 FROM json_each(event, '$.content') item WHERE json_extract(item.value, '$.type') = 'diff')
            ORDER BY seq DESC LIMIT 1`,
         )
-        .get(id, trail.revision) as CheckTrail['edited'] | undefined
+        .get(...bounds) as CheckTrail['edited'] | undefined
       if (edited && edited.seq > (trail.edited?.seq ?? 0)) trail.edited = edited
       trail.revision = revision
       this.trails.delete(id)
@@ -1156,12 +1206,9 @@ export class SessionStore {
 
   /** The latest recorded state of one sub-agent. */
   task(id: string, agentId: string): AgentTask | null {
-    const row = this.db
-      .prepare(
-        "SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.agentId') = ? LIMIT 1",
-      )
-      .get(id, agentId) as { event: string } | undefined
-    return row ? (JSON.parse(row.event) as AgentTask) : null
+    const writes = eventWrites(this.db)
+    const row = writes.card(id, agentId)
+    return row ? (JSON.parse(writes.held(id, row.seq) ?? row.event) as AgentTask) : null
   }
 
   /** The background task Claude records for one of its commands, by the call that started it. */

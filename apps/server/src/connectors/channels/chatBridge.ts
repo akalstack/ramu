@@ -495,7 +495,7 @@ export class ChatBridge implements ChannelHost {
   turns(sessionId: string, after: number): FinishedTurn[] {
     const rows = this.db
       .prepare(
-        "SELECT seq, event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') IN ('user', 'text', 'inline-ui', 'result') AND json_extract(event, '$.agentId') IS NULL ORDER BY seq",
+        "SELECT seq, event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') IN ('user', 'text', 'inline-ui', 'result') AND json_extract(event, '$.agentId') IS NULL ORDER BY +seq",
       )
       .all(sessionId, after) as { seq: number; event: string }[]
     const turns: FinishedTurn[] = []

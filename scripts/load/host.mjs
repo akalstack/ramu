@@ -26,6 +26,8 @@ export function loadHost({
   // Projects, as the sidebar calls them, each with a long conversation and its share of the threads.
   chats = 0,
   chatName = 'Project',
+  // The first project started half of the threads the others did not, and its conversation is the longest of all.
+  longChat = false,
   // Where other computers reach it, for a second host.
   listen,
   // Writes down every call the service is asked, at `calls.jsonl`.
@@ -302,7 +304,8 @@ export function loadHost({
       })
       // The last ones work, and have the long history.
       write(ids.session, `Thread ${n}`, n >= threads - working ? longEvents : eventsEach, n)
-      const chat = n < threads - working ? made[n % (made.length * 2)] : undefined
+      const share = n < threads - working ? n % (made.length * 2) : Infinity
+      const chat = made[share] ?? (longChat && share < made.length * 1.5 ? made[0] : undefined)
       if (chat)
         insert('thread_links', {
           id: randomUUID(),
@@ -382,7 +385,7 @@ export function loadHost({
     for (const [n, chat] of made.entries()) {
       rename.run(`${chatName} ${n}`, chat.id)
       // Every third one is as long as the conversation a person comes back to for weeks.
-      const length = n % 3 ? eventsEach * 3 : longEvents / 4
+      const length = n % 3 ? eventsEach * 3 : longChat && !n ? longEvents : longEvents / 4
       write(chat.sessionId, `${chatName} ${n}`, length, `chat-${n}`, lastRow.get(chat.sessionId).seq)
     }
     const state = db.prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')

@@ -16,7 +16,7 @@ const NONCE_LENGTH = 36
 /** Events whose strings add up to less stay whole in their row: the separate write would cost about as much. */
 const BODY_MIN_CHARS = 32_768
 /** Each long string's start kept in the row. */
-const KEPT_CHARS = 2_000
+export const KEPT_CHARS = 2_000
 /** How long a commit waits for the bodies its rows name, so another connection never reads a row before its body. */
 export const BODY_WAIT_MS = 250
 /** How long bodies gather before they are sent to be saved, so a tool's output updated many times is saved once. */

@@ -128,7 +128,7 @@ export interface SessionProcessHost
     Pick<
       SessionStore,
       | 'emit'
-      | 'events'
+      | 'outline'
       | 'eventsOfKinds'
       | 'latestEvent'
       | 'get'
@@ -433,7 +433,7 @@ export class SessionProcess {
     const model = target.model ?? (target.provider === s.provider ? s.settings.model : '')
     const window = contextTokens ?? this.host.modelContextWindow({ ...target, model })
     const saved = freshSession ? null : this.sessions.get(id, target.provider, target.accountId)
-    const plan = planHandoff(this.host.events(id), {
+    const plan = planHandoff(this.host.outline(id), {
       cause,
       from: s.provider,
       to: target.provider,
@@ -526,7 +526,7 @@ export class SessionProcess {
       if (!pending || pending.toSeq !== undefined || pending.mode !== 'delta') return null
     }
     const s = this.host.get(id)
-    const recorded = this.host.events(id)
+    const recorded = this.host.outline(id)
     const events = historyEnd === undefined ? recorded : recorded.slice(0, historyEnd)
     const at = recorded.findLastIndex((e) => e.kind === 'settings' && e.handoff)
     const marked = at >= 0 ? (recorded[at] as Extract<AgentEvent, { kind: 'settings' }>) : null
@@ -618,7 +618,7 @@ export class SessionProcess {
       attachments: attachments.length,
     })
     if (budgetBytes >= SMALL_HANDOFF_BYTES || !this.planTransition(id, settings, 'switch').info) return false
-    return buildHandoff(this.host.events(id), { from: s.provider, to: settings.provider, budgetBytes }).overBudget
+    return buildHandoff(this.host.outline(id), { from: s.provider, to: settings.provider, budgetBytes }).overBudget
   }
 
   /** The summary ahead of a continued session's last exchanges, kept to part of the budget so those still fit. */
@@ -637,7 +637,7 @@ export class SessionProcess {
       bytes: Buffer.byteLength(request, 'utf8'),
       attachments: attachments.length,
     })
-    return !buildHandoff(this.host.events(id), {
+    return !buildHandoff(this.host.outline(id), {
       cause: 'continued',
       from: s.provider,
       to: s.provider,

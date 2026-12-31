@@ -478,6 +478,15 @@ describe('pull requests on thread rows', () => {
     })
   })
 
+  it('reads the saved drafts once for all of a thread its pull requests', async () => {
+    await at(0)
+    for (const number of [2, 3])
+      index.link('worktree', 'repo', { number, url: `https://github.com/o/r/pull/${number}` })
+    index.drafts = vi.fn(() => [])
+    expect(index.linksOf(tasks[0]!).length).toBeGreaterThan(1)
+    expect(index.drafts).toHaveBeenCalledTimes(1)
+  })
+
   it('tracks reviewer stages separately from author threads across drafting, sending and author pushes', async () => {
     const waiting = { approvals: 1, from: ['me'], codeOwner: false, conversations: 0, changesBy: [], queue: false }
     vi.mocked(listPullRequests).mockResolvedValue({

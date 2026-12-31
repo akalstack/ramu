@@ -327,6 +327,8 @@ export class AgentService {
       events: (...a) => this.events(...a),
       readPooled: (job) => parts.store.readPooled(job),
       eventsOfKinds: (...a) => parts.store.eventsOfKinds(...a),
+      outline: (...a) => parts.store.outline(...a),
+      helperRows: (...a) => parts.store.helperRows(...a),
       requestEvents: (...a) => parts.store.requestEvents(...a),
       eventCount: (...a) => parts.store.eventCount(...a),
       eventsUpTo: (...a) => parts.store.eventsUpTo(...a),
@@ -434,9 +436,9 @@ export class AgentService {
       stopMark: (id: string) => this.stopMark(id),
       folderDue: (id: string) => this.folderDue?.(id) ?? null,
       asksOnly: (id: string) => answersAsker(this.db, this.get(id).taskId),
+      switchBack: (...a) => parts.router.switchBack(...a),
       pauseHeld: (id: string) => !!heldByPause(this.db, this.get(id).taskId),
       pauseExempt: (id: string) => exemptFromPause(this.db, this.get(id).taskId),
-      switchBack: (...a) => parts.router.switchBack(...a),
       pauseAnswers: (id: string) => answersWhilePaused(this.db, this.get(id).taskId),
       markStop: (id: string, mark: StopMark | null) => this.markStop(id, mark),
       threadArchived: (...a) => parts.store.threadArchived(...a),
@@ -530,7 +532,7 @@ export class AgentService {
         continuationSummary(this.db, {
           taskId: parts.store.get(id).taskId,
           goal: parts.goals.getGoal(id),
-          events: parts.store.events(id),
+          events: parts.store.outline(id),
           budget,
         }),
       syncTaskStatus: (...a) => parts.recorder.syncTaskStatus(...a),
@@ -1280,9 +1282,12 @@ export class AgentService {
     else this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${STOP_MARK}${sessionId}`)
   }
 
-  /** A thread's paused messages and why, or null when nothing of its is held. */
-  pausedMessages(sessionId: string): PausedMessages | null {
-    const queue = this.parts.store.latestEvent(sessionId, 'queue')
+  /**
+   * A thread's paused messages and why, or null when nothing of its is held. A list that has just read how far the
+   * transcript is passes that as `revision`.
+   */
+  pausedMessages(sessionId: string, revision?: number): PausedMessages | null {
+    const queue = this.parts.store.lastQueue(sessionId, revision)
     if (!queue?.paused || !queue.messages.length) return null
     const messages = queue.messages.length
     if (this.parts.store.threadDone(sessionId)) return { messages, why: 'done' }

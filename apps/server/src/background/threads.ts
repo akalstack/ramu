@@ -7719,7 +7719,7 @@ With continue (the default), a thread with no repository moves into this reposit
         AND NOT EXISTS (SELECT 1 FROM agent_events r WHERE r.session_id = e.session_id AND r.seq > e.seq
           AND json_extract(r.event, '$.requestId') = json_extract(e.event, '$.requestId')
           AND json_extract(r.event, '$.kind') IN ('request-resolved','permission-request','question'))
-      ORDER BY e.seq LIMIT 10`,
+      ORDER BY +e.seq LIMIT 10`,
     )
     const rows = live.flatMap((session) => query.all(session.id)) as {
       kind: string

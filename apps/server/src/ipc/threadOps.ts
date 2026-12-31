@@ -270,7 +270,7 @@ export function threadOps({
         mainSession: main ? { id: main.id, settings: main.settings, cursor: main.cursor, lastSeq: main.lastSeq } : null,
         failure: main && task.status === 'failed' && !task.doneAt ? agents.failureReason(main.id) : null,
         executionState,
-        ...heldQueue(main && !task.doneAt ? agents.pausedMessages(main.id) : null),
+        ...heldQueue(main && !task.doneAt ? agents.pausedMessages(main.id, main.cursor) : null),
         helperSummary: helpers.get(task.id) ?? null,
         hold: holdOf(task.id),
         waitsOn: threads?.waitsOn(task.id) ?? null,

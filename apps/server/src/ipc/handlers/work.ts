@@ -59,9 +59,13 @@ export const registerWorkHandlers: RegisterHandlers = (ctx) => {
         const page = rest.slice(0, limit)
         const last = page.at(-1)
         const place = last && rest.length > page.length ? pullPlace(last) : null
+        // A thread can fill the page with its own, and its rows are made all at once.
+        const rows = new Map(
+          [...new Set(page.map((pull) => pull.threadId))].map((id) => [id, index!.linksOf({ id })] as const),
+        )
         return {
           items: page.flatMap(({ url, threadId, threadTitle, updatedAt }) => {
-            const pullRequest = index!.linksOf({ id: threadId }).find((entry) => entry.url === url)
+            const pullRequest = rows.get(threadId)!.find((entry) => entry.url === url)
             return pullRequest ? [{ pullRequest, threadId, threadTitle, updatedAt }] : []
           }),
           next: place && { ...place, cursor: writeCursor([place.at, place.id]) },

@@ -225,7 +225,7 @@ export class HistoryTrim {
     const newest = this.prepare(
       `SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') IN ('user', 'text', 'content')
          AND json_extract(event, '$.agentId') IS NULL AND json_extract(event, '$.from.title') IS NOT ?
-       ORDER BY seq DESC LIMIT 1 OFFSET ?`,
+       ORDER BY +seq DESC LIMIT 1 OFFSET ?`,
     ).get(sessionId, MARKER_TITLE, KEPT_MESSAGES - 1) as { seq: number } | undefined
     if (!newest) return 0
     const bound = Math.min(limit, newest.seq, this.olderThan(sessionId, time))

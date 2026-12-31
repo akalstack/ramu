@@ -35,15 +35,26 @@ function renderLine(e: AgentEvent): string | null {
 }
 
 /** Transfer visible conversation and tool evidence, never provider-private reasoning or credentials. */
-export function transcriptOf(events: AgentEvent[]): string {
-  const full = events
-    .map(renderLine)
-    .filter((line): line is string => line !== null)
-    .join('\n\n')
-  return full.length > 120_000
-    ? `${full.slice(0, 20_000)}\n[Middle of older transcript omitted]\n${full.slice(-100_000)}`
-    : full
+export function transcriptOf(events: Iterable<AgentEvent>): string {
+  let start: string | null = null
+  let text = ''
+  let first = true
+  for (const event of events) {
+    const line = renderLine(event)
+    if (line === null) continue
+    text += first ? line : `\n\n${line}`
+    first = false
+    // Only the start and the end of a long one are kept, so its middle is dropped as it goes by.
+    if (text.length > 4 * TRANSCRIPT_END) {
+      start ??= text.slice(0, TRANSCRIPT_START)
+      text = text.slice(-TRANSCRIPT_END)
+    }
+  }
+  if (start === null && text.length <= TRANSCRIPT_START + TRANSCRIPT_END) return text
+  return `${start ?? text.slice(0, TRANSCRIPT_START)}\n[Middle of older transcript omitted]\n${text.slice(-TRANSCRIPT_END)}`
 }
+const TRANSCRIPT_START = 20_000
+const TRANSCRIPT_END = 100_000
 
 export interface HandoffOptions {
   /** Why the thread is carried over; default 'switch'. */

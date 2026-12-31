@@ -134,7 +134,7 @@ export class LearningService {
   constructor(
     private readonly db: Db,
     private readonly workspace: Workspace,
-    private readonly agents: Pick<AgentService, 'get' | 'events' | 'rowsOfKinds'>,
+    private readonly agents: Pick<AgentService, 'get' | 'rowsOfKinds'>,
     private readonly memory: MemoryService,
     private readonly root: string,
     private readonly changed: () => void,
@@ -985,7 +985,7 @@ export class LearningService {
         const own = !reference || history.resolve(reference).sessionId === sessionId
         const result = own
           ? {
-              events: ownRecall(this.agents.events(sessionId), startSeq, limit, narrow),
+              events: ownRecall(this.db, sessionId, startSeq, limit, narrow),
             }
           : await history.recallAnywhere(sessionId, reference, scope, startSeq, limit, narrow, repository)
         return { content: [{ type: 'text', text: JSON.stringify(result) }] }

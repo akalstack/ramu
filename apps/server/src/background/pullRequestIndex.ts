@@ -389,7 +389,10 @@ export class PullRequestIndex {
 
   /** Every pull request linked to a thread, newest link last, as its rows show them. */
   linksOf(task: Pick<Task, 'id'>): TaskPullRequest[] {
-    return (this.links()[task.id] ?? []).map((entry) => this.rowOf(task, entry))
+    const linked = this.links()[task.id] ?? []
+    // The review drafts are saved as one value: read once for all of a thread's links, not again for each.
+    const drafts = linked.length ? this.drafts() : []
+    return linked.map((entry) => this.rowOf(task, entry, drafts))
   }
 
   /** A thread's links as they are kept, without the work of a row, for a list that shows only some of them. */
@@ -404,8 +407,8 @@ export class PullRequestIndex {
     }))
   }
 
-  private rowOf(task: Pick<Task, 'id'>, entry: Link): TaskPullRequest {
-    const { draftsReady, agentWorking, prepared, hasReviewDraft } = this.localState(entry.url, [task.id])
+  private rowOf(task: Pick<Task, 'id'>, entry: Link, drafts = this.drafts()): TaskPullRequest {
+    const { draftsReady, agentWorking, prepared, hasReviewDraft } = this.localState(entry.url, [task.id], drafts)
     const role: PullRequestRole | undefined = hasReviewDraft
       ? 'reviewer'
       : (entry.snapshot.role ??

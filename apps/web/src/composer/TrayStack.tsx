@@ -12,6 +12,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { MoreHorizontal } from '@/icons'
 import { cn } from 'cn'
 import { Menu } from '../Menu'
@@ -76,6 +77,7 @@ export function TrayStack({ children }: { children: ReactNode }) {
   // A chip moved into "+N" is not laid out, so its last measured width stands in for it.
   const widths = useRef<number[]>([])
   const [fit, setFit] = useState({ shown: Infinity, labels: [] as string[], hiddenOpen: false })
+  const observer = useRef<{ of: Element; on: ResizeObserver; sizes: WeakSet<Element> }>(null)
   useLayoutEffect(() => {
     const element = row.current
     if (!element) return
@@ -87,8 +89,11 @@ export function TrayStack({ children }: { children: ReactNode }) {
       widths.current.length = triggers.length
       // The open section's actions sit at the end of the row.
       const actions = element.querySelector<HTMLElement>('.composer-tray-actions')
-      const shown = chipsThatFit(widths.current, element.clientWidth - (actions ? actions.offsetWidth + GAP : 0))
-      const labels = triggers.map((trigger) => (trigger?.textContent ?? '').replace(/·/g, ' · '))
+      const fits = chipsThatFit(widths.current, element.clientWidth - (actions ? actions.offsetWidth + GAP : 0))
+      const shown = fits < triggers.length ? fits : Infinity
+      // Only the "+N" menu names chips, so a row that fits is not drawn again for them.
+      const labels =
+        shown === Infinity ? [] : triggers.map((trigger) => (trigger?.textContent ?? '').replace(/·/g, ' · '))
       const hiddenOpen = triggers.some((trigger, index) => index >= shown && trigger?.hasAttribute('data-panel-open'))
       setFit((current) =>
         current.shown === shown && current.hiddenOpen === hiddenOpen && current.labels.join('\n') === labels.join('\n')
@@ -96,11 +101,28 @@ export function TrayStack({ children }: { children: ReactNode }) {
           : { shown, labels, hiddenOpen },
       )
     }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
+    if (observer.current?.of !== element) {
+      observer.current?.on.disconnect()
+      observer.current = { of: element, on: new ResizeObserver(() => flushSync(measure)), sizes: new WeakSet() }
+    }
+    // What is new is measured once this frame is laid out, before it is drawn. Reading it here would lay the whole page
+    // out on every render, several times over while a thread opens.
+    const { on, sizes } = observer.current
+    for (const sized of [element, ...triggersIn(element), element.querySelector('.composer-tray-actions')])
+      if (sized && !sizes.has(sized)) {
+        sizes.add(sized)
+        on.observe(sized)
+      }
+    // A chip in the "+N" menu has no size to follow: its words and its open state are read again here.
+    if (fit.shown !== Infinity) measure()
   })
+  useEffect(
+    () => () => {
+      observer.current?.on.disconnect()
+      observer.current = null
+    },
+    [],
+  )
   // Escape closes the open section from anywhere. A click elsewhere leaves it: it covers nothing, and closing it would
   // move the conversation under the pointer.
   const anyOpen = open !== null

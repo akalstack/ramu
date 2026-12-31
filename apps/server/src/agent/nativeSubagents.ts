@@ -1,6 +1,6 @@
 import { clipTextEnd } from '@ramu/shared/text'
 import { providerName } from '@ramu/shared/providers/providers'
-import type { AgentSettings, AgentTask, AppPreferences, ProviderCatalog } from '@ramu/shared/types'
+import type { AgentEvent, AgentSettings, AgentTask, AppPreferences, ProviderCatalog } from '@ramu/shared/types'
 import { settingsKey, accountKey, nextStep } from '@ramu/shared/providers/routing'
 import { errorMessage } from './util'
 import type { SessionRecorder } from './sessionRecorder'
@@ -15,7 +15,7 @@ export interface NativeSubagentsHost
     Pick<SessionRecorder, 'record'>,
     Pick<FallbackRouter, 'policyOf' | 'routing' | 'withStep' | 'otherAccount' | 'freshAccountUsage' | 'loginsOf'>,
     Pick<FallbackRouterHost, 'apiKeyLogins' | 'signedOutLogins'>,
-    Pick<SessionStore, 'events' | 'get'>,
+    Pick<SessionStore, 'helperRows' | 'get'>,
     Pick<AgentTasks, 'updateTask'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   continueNativeTask(): AgentService['continueNativeTask']
@@ -73,9 +73,9 @@ export class NativeSubagents {
             logins: this.host.loginsOf(id),
           })
       if (!step) return
-      const lines = this.host
-        .events(id)
-        .filter((e) => e.agentId === task.agentId && e.kind !== 'agent')
+      const lines = (this.host.helperRows(id).get(task.agentId) ?? [])
+        .map((row) => JSON.parse(row.event) as AgentEvent)
+        .filter((e) => e.kind !== 'agent')
         .map((e) =>
           e.kind === 'text'
             ? `AGENT: ${e.text}`

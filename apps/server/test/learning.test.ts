@@ -57,7 +57,7 @@ beforeEach(() => {
     { kind: 'result', isError: false, text: 'done', costUsd: null },
   ]
   mode('auto')
-  const agents = { get: () => session, events: () => trace, rowsOfKinds }
+  const agents = { get: () => session, rowsOfKinds }
   memory = new MemoryService(db, workspace, { analyze: vi.fn<AgentService['analyze']>(), list: () => [] }, () => {})
   service = new LearningService(db, workspace, agents, memory, join(root, 'skills'), () => {})
 })
@@ -333,8 +333,15 @@ it('takes a new skill only when it reads as several steps, not a single fact', (
   expect(procedure('Build the app. Then upload the bundle.')).toBe(true)
 })
 
+/** Saves the made-up conversation as the thread's own, which recall reads from the log. */
+const saveTrace = (sessionId: string) => {
+  const insert = db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+  trace.forEach((event, i) => insert.run(sessionId, i + 1, JSON.stringify(event)))
+}
+
 it('recalls original visible evidence by sequence without transferring provider reasoning', async () => {
   trace.splice(1, 0, { kind: 'thinking', text: 'Hidden provider reasoning' })
+  saveTrace('s')
   const handlers = new Map<string, (args: unknown) => unknown>()
   service.register(
     {
@@ -351,6 +358,7 @@ it('recalls original visible evidence by sequence without transferring provider 
 
 it('recalls only the kinds asked for, the last few events, and cuts long text', async () => {
   trace.push({ kind: 'text', text: 'y'.repeat(500) })
+  saveTrace('s')
   const handlers = new Map<string, (args: unknown) => Promise<{ content: { text: string }[] }>>()
   service.register(
     { registerTool: (name: string, _config: unknown, handler: never) => handlers.set(name, handler) } as never,
@@ -373,8 +381,7 @@ it('recalls only the kinds asked for, the last few events, and cuts long text', 
   expect((await recall({ last: 1 })).events[0]!.event.text).toHaveLength(500)
 
   // Another thread's events are read the same way from the log.
-  const insert = db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
-  trace.forEach((event, i) => insert.run('other', i + 1, JSON.stringify(event)))
+  saveTrace('other')
   expect(await seqs({ threadId: 'other', kinds: ['user', 'text'] })).toEqual([1, 4, 6])
   expect((await recall({ threadId: 'other', kinds: ['tool-use', 'tool-result'], limit: 1 })).nextSeq).toBe(3)
   expect(await seqs({ threadId: 'other', last: 2 })).toEqual([5, 6])

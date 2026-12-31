@@ -1,11 +1,11 @@
 // The reads the read pool runs. They need only a connection, so the host's own thread and the pool's workers run the
 // same code and cannot answer differently.
 import type { DatabaseSync } from 'node:sqlite'
-import type { AgentEvent } from '@ramu/shared/types'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
 import { readTranscript, type TranscriptJob, type TranscriptRead } from './transcriptQueries'
 import { storedActivity, storedCostRows, type StoredCostRow } from './costReport'
 import { transcriptOf } from './handoff'
+import { transcriptOutline } from './transcriptOutline'
 import { threadFiles } from './threadFiles'
 import type { ThreadFiles } from '@ramu/shared/chat/workContents'
 
@@ -56,11 +56,7 @@ function answer(db: DatabaseSync, job: ReadJob): ReadAnswers[ReadJob['kind']] {
     }
     case 'files':
       return threadFiles(db, job.taskIds)
-    case 'conversation': {
-      const rows = db
-        .prepare('SELECT event FROM agent_events WHERE session_id = ? ORDER BY seq')
-        .all(job.sessionId) as { event: string }[]
-      return transcriptOf(rows.map((row) => JSON.parse(row.event) as AgentEvent))
-    }
+    case 'conversation':
+      return transcriptOf(transcriptOutline(db, job.sessionId))
   }
 }

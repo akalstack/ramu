@@ -225,6 +225,28 @@ describe('other reads', () => {
     expect(order).toEqual(['short', 'long'])
   })
 
+  it('lets a worker go that a read left large, once nothing waits for it, and starts another for the next', async () => {
+    const large = join(dir, 'large.mjs')
+    writeFileSync(
+      large,
+      `import { parentPort, threadId } from 'node:worker_threads'
+       parentPort.on('message', (message) => {
+         if (message === 'close') return parentPort.close()
+         parentPort.postMessage({ id: message.id, answer: threadId, large: message.job.kind === 'conversation' })
+       })`,
+    )
+    const log = vi.fn()
+    const reads = pool({ script: large, size: 1, log })
+    const conversation = { kind: 'conversation', sessionId: 's' } as const
+    const activity = { kind: 'activity', since: 0 } as const
+    const [first, second] = await Promise.all([reads.run(conversation), reads.run(activity)])
+    // The one waiting behind it is answered by the same worker, which stays since that read was a small one.
+    expect(second).toBe(first)
+    expect(await reads.run(conversation)).toBe(first)
+    expect(await reads.run(activity)).not.toBe(first)
+    expect(log).not.toHaveBeenCalled()
+  })
+
   it('fails only the read that fails, and the worker goes on answering', async () => {
     const log = vi.fn()
     const reads = pool({ script, log })
