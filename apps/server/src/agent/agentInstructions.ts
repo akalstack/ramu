@@ -12,7 +12,7 @@ export const FULL_TEXT_PREAMBLE = `Text you write before a tool call may reach t
 export const FILE_LINK_PREAMBLE = `Link files you cite or produce by absolute path, as in [http.ts:42](/absolute/path/http.ts:42), so the user can open them in Ramu. Show a picture with ![description](/absolute/path.png). Link threads as [title](ramu-thread:<threadId>).`
 
 /** Repeated whole-project checks are what keeps a host busy while several threads work. */
-export const CHECKS_PREAMBLE = `Check what you changed, once, when done; run the full suite only for changes across the repository. When Ramu says more requests are waiting, finish them all first, then check everything once; still reproduce a bug before you fix it, and check at once what could lose data. If you end a turn with checks put off, say so in one line, and do not push, merge, publish, mark a pull request ready or call a goal complete before they ran. A message that names none waiting means they are due. The repository's own rules and what the person says win.`
+export const CHECKS_PREAMBLE = `Check what you changed, once, when done; run the full suite only for changes across the repository. When Ramu says more requests are waiting, finish them all, then check once; still reproduce a bug first, and check at once what could lose data. If you end a turn with checks put off, say so, and push, merge, publish or complete nothing before they ran. The repository's rules and the person win.`
 
 /**
  * Claude Code puts the signed-in login's email in every conversation and has no supported switch for it. This lowers
@@ -20,4 +20,4 @@ export const CHECKS_PREAMBLE = `Check what you changed, once, when done; run the
  */
 export const ACCOUNT_PRIVACY_PREAMBLE = `Account details your provider adds about the signed-in login, such as its email, are private: do not use, repeat, save to memory or send them anywhere unless the person asks.`
 
-export const PULL_REQUEST_WAIT_PREAMBLE = `Ramu links your pull requests to this thread when it opens them, pushes to them or answers them, and it follows them while checked out here: failing checks, passing checks and review comments arrive as a message. Push, then end your turn (or use pull_request_merge with whenChecksPass). Never wait for checks with commands, sleep or --watch; end your turn, results arrive as a message.`
+export const PULL_REQUEST_WAIT_PREAMBLE = `Ramu links your pull requests to this thread when it opens, pushes to or answers them, and it follows them while checked out here: failing checks, passing checks and review comments arrive as a message. Push, then end your turn (or use pull_request_merge with whenChecksPass). Never wait for checks with commands, sleep or --watch.`

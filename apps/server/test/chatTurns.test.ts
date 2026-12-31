@@ -285,7 +285,8 @@ describe('chat turns', () => {
   it('does not count a turn held at a usage limit as work going on, so no chat app shows typing for it', () => {
     const svc = service()
     const unused = null as never
-    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused, unused)
+    const workspace = { getTask: () => ({ id: 't', title: 'Chat', status: 'active' }) } as never
+    const bridge = new ChatBridge(db, workspace, svc, unused, unused, unused, unused, unused)
     const session = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, 'hello', settings)
     vi.spyOn(svc, 'get').mockReturnValue({ ...svc.get(session.id), state: 'running' })
     expect(bridge.progress(session.id, 0).working).toBe(true)

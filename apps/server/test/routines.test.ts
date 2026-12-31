@@ -2,7 +2,7 @@ import { pauseKey } from '../src/workspace/chatPause'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AdmissionQueue } from '../src/background/admission'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
@@ -1013,6 +1013,9 @@ describe('monthly limits', () => {
   })
 
   it("counts a run's share of the plan's weekly window from start to end", async () => {
+    // The run is filed under the month it started in.
+    vi.useFakeTimers({ toFake: ['Date'], now: at('2026-12-01T00:00:00Z') })
+    onTestFinished(() => void vi.useRealTimers())
     let percent = 10
     service.meter = { usd: () => 0, billed: () => false, planPercent: () => percent }
     const s = service.save({ ...input(daily), limit: { planPercent: 3 } }, undefined, at('2026-12-01T00:00:00Z'))

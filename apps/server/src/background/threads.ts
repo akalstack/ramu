@@ -2520,7 +2520,7 @@ export class ThreadService {
             .min(1)
             .max(200)
             .optional()
-            .describe('Rename the thread or project to this. Only when the person asked for the name.'),
+            .describe('Rename it to this. Only when the person asked for the name.'),
           brief: z
             .string()
             .min(1)

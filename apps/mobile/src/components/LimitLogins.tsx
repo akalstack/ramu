@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'expo-router'
 import { loginBadge, threadLogin } from '@ramu/shared/providers/loginBadge'
 import { loginUsage } from '@ramu/shared/providers/loginUsage'
@@ -73,11 +73,9 @@ export function LoginSheet({
   const say = useSay()
   const router = useRouter()
   // The list it opened with stays while it closes, though a move ends the limit at once.
-  const kept = useRef(logins)
-  useEffect(() => {
-    if (logins) kept.current = logins
-  })
-  const shown = logins ?? kept.current
+  const [kept, setKept] = useState(logins)
+  if (logins && logins !== kept) setKept(logins)
+  const shown = logins ?? kept
   return (
     <Sheet open={open && !!shown} onClose={onClose} title={say('Choose another login')}>
       {shown ? (

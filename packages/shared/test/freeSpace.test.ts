@@ -374,9 +374,7 @@ it('lists leftover project folders apart, empty ones together and checked, and m
   expect(freeRequest(items, all, true)).toMatchObject({ asking: 0, confirmed: [], trashed: 3 })
   expect(chosenSize(items, all, fill)).toBe(chosenSize([], [], fill))
   const removed = items.map(({ id, label, bytes }) => ({ id, label, bytes, undo: 'none' as const }))
-  expect(freedSummary({ freedBytes: 0, trashed: 3, removed, skipped: [] }, fill)).toBe(
-    'Moved 3 folders to Ramu’s trash',
-  )
+  expect(freedSummary({ freedBytes: 0, trashed: 3, removed, skipped: [] }, fill)).toBe('Moved 3 folders to the trash')
   // An agent never takes one: it may be the person's own.
   expect(storageFreeDecision({ taskId: 't', related: new Set() }, items[0]!)).toBe('refuse')
 })
