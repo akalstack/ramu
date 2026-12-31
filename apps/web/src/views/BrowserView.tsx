@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, MousePointerClick, Plus, RotateCw, X } from '@/icons'
+import { ArrowRight, ArrowUpRight, MousePointerClick, Plus, RotateCw, X } from '@/icons'
 import { LoadingIcon } from '@/components/loading-icon'
-import { Dialog } from '../Menu'
+import { afterMenuCloses, Dialog } from '../Menu'
+import { AddressField, backButton, BarMenu, toolButton, useBarLayout, type ToolItem } from './BrowserBar'
+import { NAVIGATES, type BarTool } from '../lib/browserBar'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { ViewDescriptor } from '@ramu/shared/types'
@@ -138,6 +140,9 @@ export function LocalBrowserView({
   const editingAddress = useRef(false)
   const startingNew = useRef(false)
   const addressField = useRef<HTMLInputElement>(null)
+  const barMenu = useRef<HTMLSpanElement>(null)
+  const [downloadsOpen, setDownloadsOpen] = useState(false)
+  const [downloadsWait, setDownloadsWait] = useState(false)
   const [threadTabs, setThreadTabs] = useState<BrowserTabInfo[]>([])
   const [listError, setListError] = useState<BrowserViewerProblem | null>(null)
   // Retry starts reading the thread's tabs over.
@@ -217,6 +222,8 @@ export function LocalBrowserView({
         if (next) {
           setTab(next)
           setAddress(next.url)
+          // The page is what is used next, so its address goes to rest.
+          addressField.current?.blur()
         }
         return
       }
@@ -226,6 +233,7 @@ export function LocalBrowserView({
         setPicked(null)
         setTab(opened.tab)
         setAddress(opened.tab.url)
+        addressField.current?.blur()
         if (opened.profileFellBack)
           setError(t('The selected profile is no longer available. This tab opened in Default.'))
       }
@@ -580,20 +588,93 @@ export function LocalBrowserView({
 
   // The start page beside the thread's other tabs is a tab of its own, which closing leaves for the last of them.
   const blank = listed && !tab && !busy && threadTabs.length > 0
-  const newTabButton = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className="browser-tab-new"
-      aria-label={t('New browser tab')}
-      title={t('New browser tab')}
-      disabled={busy}
-      onClick={newTab}
-    >
-      <Plus size={14} />
-    </Button>
-  )
+  const newTabTool: ToolItem = {
+    id: 'newTab',
+    label: t('New browser tab'),
+    icon: <Plus size={14} />,
+    className: 'browser-tab-new',
+    disabled: busy,
+    onSelect: newTab,
+  }
+  const page: ToolItem[] = tab
+    ? [
+        {
+          id: 'pick',
+          label: picking ? t('Stop picking') : t('Pick element'),
+          icon: <MousePointerClick size={14} className={picking ? 'text-primary' : undefined} />,
+          pressed: picking,
+          disabled: busy || tab.crashed || !!tab.resting,
+          onSelect: () => void pick(),
+        },
+        {
+          id: 'external',
+          label: t('Open in system browser'),
+          icon: <ArrowUpRight size={14} />,
+          onSelect: () => void run(() => ramu.invoke('app.openExternal', tab.url)),
+        },
+      ]
+    : []
+  // With no strip there is no tab to close from, so the single page closes from the toolbar.
+  const single: ToolItem[] =
+    tab && threadTabs.length <= 1
+      ? [
+          newTabTool,
+          {
+            id: 'close',
+            label: t('Close tab'),
+            icon: <X size={14} />,
+            disabled: busy,
+            onSelect: () => requestClose([tab]),
+          },
+        ]
+      : []
+  const ids: BarTool[] = ['forward', 'reload', 'downloads', ...[...page, ...single].map(({ id }) => id)]
+  const [layout, barRef] = useBarLayout({
+    tools: ids,
+    host: false,
+    kept: downloadsWait ? 'downloads' : undefined,
+  })
+  const tools: ToolItem[] = [
+    {
+      id: 'forward',
+      label: t('Forward'),
+      icon: <ArrowRight size={14} />,
+      disabled: !tabId || busy || !usable(tab),
+      onSelect: () => call('browser.forward'),
+    },
+    {
+      id: 'reload',
+      label: t('Reload'),
+      icon: <RotateCw size={14} />,
+      disabled: !tabId || busy || !usable(tab),
+      onSelect: () => call('browser.reload'),
+    },
+    {
+      id: 'downloads',
+      label: t('Downloads'),
+      icon: null,
+      onSelect: () => afterMenuCloses(() => setDownloadsOpen(true)),
+      button: (
+        <BrowserDownloads
+          key={`${host}:${taskId}`}
+          host={host}
+          taskId={taskId}
+          tabId={tabId}
+          human={usable(tab)}
+          place={{
+            open: downloadsOpen,
+            onOpenChange: setDownloadsOpen,
+            menu: layout.menu.has('downloads') ? barMenu : null,
+          }}
+          onWaits={setDownloadsWait}
+        />
+      ),
+    },
+    ...page,
+    ...single,
+  ]
+  // The downloads stay in the tree behind the menu, to say when one runs.
+  const shown = tools.filter(({ id }) => id === 'downloads' || !layout.menu.has(id))
   return (
     <div ref={pane} className="browser-view flex min-h-0 min-w-0 flex-1 flex-col">
       {/* One page needs no strip under the pane's own Browser tab: New tab then sits in the toolbar. */}
@@ -614,7 +695,7 @@ export function LocalBrowserView({
               actions={tabActions}
             />
           ))}
-          {blank ? <BlankTabChip onClose={() => select(threadTabs.at(-1)!)} /> : newTabButton}
+          {blank ? <BlankTabChip onClose={() => select(threadTabs.at(-1)!)} /> : toolButton(newTabTool)}
         </div>
       )}
       {websiteDialog && (
@@ -654,48 +735,19 @@ export function LocalBrowserView({
         </div>
       )}
       <form
-        className="@container/bar flex flex-none items-center gap-1 border-b border-(--line) px-2 py-1.5"
+        ref={barRef}
+        className="flex flex-none items-center gap-1 border-b border-(--line) px-2 py-1.5"
         onSubmit={(event) => {
           event.preventDefault()
           if (tab && !usable(tab)) return
           void open(address)
         }}
       >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('Back')}
-          disabled={!tabId || busy || !usable(tab)}
-          onClick={() => call('browser.back')}
-        >
-          <ArrowLeft size={14} />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('Forward')}
-          disabled={!tabId || busy || !usable(tab)}
-          onClick={() => call('browser.forward')}
-        >
-          <ArrowRight size={14} />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('Reload')}
-          disabled={!tabId || busy || !usable(tab)}
-          onClick={() => call('browser.reload')}
-        >
-          <RotateCw size={14} />
-        </Button>
-        <Input
-          ref={addressField}
-          size="sm"
+        {backButton(!tabId || busy || !usable(tab), () => call('browser.back'))}
+        {shown.filter(({ id }) => NAVIGATES.has(id)).map(toolButton)}
+        <AddressField
+          field={addressField}
           aria-label={t('Web address')}
-          placeholder={t('Search or enter a web address')}
           disabled={!!tab && !usable(tab)}
           value={address}
           onFocus={() => {
@@ -705,58 +757,20 @@ export function LocalBrowserView({
             editingAddress.current = false
           }}
           onChange={(event) => setAddress(event.target.value)}
-          className="min-w-0 flex-1"
-        />
-        <BrowserDownloads key={`${host}:${taskId}`} host={host} taskId={taskId} tabId={tabId} human={usable(tab)} />
-        {tab && (
-          <Button
-            type="button"
-            variant={picking ? 'secondary' : 'ghost'}
-            size="icon-sm"
-            aria-label={picking ? t('Stop picking') : t('Pick element')}
-            title={picking ? t('Stop picking') : t('Pick element')}
-            aria-pressed={picking}
-            disabled={busy || tab.crashed || !!tab.resting}
-            onClick={() => void pick()}
-          >
-            <MousePointerClick size={14} className={picking ? 'text-primary' : undefined} />
-          </Button>
-        )}
-        {tab && (
-          <ControlBar
-            bar={bar}
-            nudged={nudged}
-            busy={busy}
-            onTake={() => void take()}
-            onRelease={() => void release()}
-          />
-        )}
-        {tab && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('Open in system browser')}
-            onClick={() => void run(() => ramu.invoke('app.openExternal', tab.url))}
-          >
-            <ArrowUpRight size={14} />
-          </Button>
-        )}
-        {threadTabs.length <= 1 && tab && newTabButton}
-        {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
-        {tab && threadTabs.length <= 1 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('Close tab')}
-            title={t('Close tab')}
-            disabled={busy}
-            onClick={() => requestClose([tab])}
-          >
-            <X size={14} />
-          </Button>
-        )}
+        >
+          {tab && (
+            <ControlBar
+              bar={bar}
+              nudged={nudged}
+              busy={busy}
+              words={layout.control}
+              onTake={() => void take()}
+              onRelease={() => void release()}
+            />
+          )}
+        </AddressField>
+        {shown.filter(({ id }) => !NAVIGATES.has(id)).map(toolButton)}
+        <BarMenu tools={tools.filter(({ id }) => layout.menu.has(id))} anchor={barMenu} />
       </form>
       {tab?.pickRequest && !picking && (
         <div

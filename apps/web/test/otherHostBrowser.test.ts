@@ -209,6 +209,7 @@ beforeEach(() => {
     'hostBrowser.status': (_args, host) => ({ available: true, engine: 'auto', selected: host !== 'local' }),
     'hostBrowser.list': ([taskId], host) => tabs.get(`${host}:${taskId}`) ?? [],
     'hostBrowser.nextFrame': () => new Promise(() => {}),
+    'hostBrowser.downloads': () => [],
     'hostBrowser.open': ([taskId, url], host) => {
       const tab = { id: `${host}-${String(taskId)}-tab`, url: String(url), title: `${host} page`, generation: 1 }
       tabs.set(`${host}:${String(taskId)}`, [tab])
@@ -352,29 +353,29 @@ it('keeps a project’s and its thread’s browsers apart, each on its own host'
   const { rerender } = render(draw(project, { host: 'studio', taskId: 'thread', sessionId: 's' }))
   const address = (taskId: string) => (pane(taskId).getByLabelText('Address') as HTMLInputElement).value
   fireEvent.click((await inMenu('thread')).find((row) => row.textContent!.startsWith('Browser'))!)
-  await waitFor(() => expect(address('thread')).toBe('https://thread.test/'))
+  await waitFor(() => expect(address('thread')).toBe('thread.test'))
   expect(pane('thread').getByText('On studio name')).toBeTruthy()
   expect(pane('project').queryByLabelText('Address')).toBeNull()
 
   act(() => openBrowser(stores.api('mini') as never, 'project', { id: 'p', url: 'https://project.test/' }))
-  await waitFor(() => expect(address('project')).toBe('https://project.test/'))
+  await waitFor(() => expect(address('project')).toBe('project.test'))
   expect(pane('project').getByText('On mini name')).toBeTruthy()
 
   // A new tab opens in the pane it was asked in, on that pane's host, and leaves the other one as it was.
   act(() => openBrowser(stores.api('mini') as never, 'project', NEW_TAB))
   expect(await pane('project').findByText('Type an address or search')).toBeTruthy()
   expect(address('project')).toBe('')
-  expect(address('thread')).toBe('https://thread.test/')
+  expect(address('thread')).toBe('thread.test')
   act(() => openBrowser(stores.api('mini') as never, 'project', { id: 'p', url: 'https://project.test/' }))
-  await waitFor(() => expect(address('project')).toBe('https://project.test/'))
+  await waitFor(() => expect(address('project')).toBe('project.test'))
 
   // Another thread takes the thread's place, then the first comes back: each shows its own host's tabs.
   act(() => openBrowser(stores.api('studio') as never, 'loose', { id: 'l', url: 'https://loose.test/' }))
   rerender(draw(project, { host: 'studio', taskId: 'loose', sessionId: 's' }))
-  await waitFor(() => expect(address('loose')).toBe('https://loose.test/'))
-  expect(address('project')).toBe('https://project.test/')
+  await waitFor(() => expect(address('loose')).toBe('loose.test'))
+  expect(address('project')).toBe('project.test')
   rerender(draw(project, { host: 'studio', taskId: 'thread', sessionId: 's' }))
-  await waitFor(() => expect(address('thread')).toBe('https://thread.test/'))
+  await waitFor(() => expect(address('thread')).toBe('thread.test'))
   expect(
     state.calls.filter(
       ({ host, method, args }) => method === 'hostBrowser.list' && (host === 'mini') !== (args[0] === 'project'),

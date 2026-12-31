@@ -137,10 +137,20 @@ it('keeps the address draft and refuses a retained submit and download access af
     'https://kept.example',
   )
 })
+// What the toolbar holds for the downloads: whether their list is open.
+let downloadsOpen = false
+beforeEach(() => {
+  downloadsOpen = false
+})
+const inBar = () => ({
+  visible: false,
+  place: { open: downloadsOpen, onOpenChange: (open: boolean) => void (downloadsOpen = open), menu: null },
+  onWaits() {},
+})
 it('refuses a retained download approval after its parent revokes access', async () => {
   const render = () => {
     state.cursor = 0
-    return HostBrowserDownloads({ taskId: 'task', tabId: 'tab', own: true, canAccess: () => state.allowed })
+    return HostBrowserDownloads({ taskId: 'task', tabId: 'tab', own: true, canAccess: () => state.allowed, ...inBar() })
   }
   const allow = nodes(render()).find((node) => node.props.children === 'Allow next download')!
   state.allowed = false
@@ -171,7 +181,7 @@ it('closes a restricted downloads popup without discarding its save-path draft',
   const canAccess = () => state.allowed
   const RenderDownloads = () => {
     state.cursor = 0
-    return HostBrowserDownloads({ taskId: 'task', own: true, canAccess })
+    return HostBrowserDownloads({ taskId: 'task', own: true, canAccess, ...inBar() })
   }
   const first = RenderDownloads()
   first.props.onOpenChange(true)

@@ -9,12 +9,16 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, string> = {}) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]!),
 }))
 
-const draw = (holder: ControlHolder, over: { turn?: boolean; nudged?: boolean } = {}) =>
+const draw = (
+  holder: ControlHolder,
+  over: { turn?: boolean; nudged?: boolean; words?: 'status' | 'short' | 'dot' | 'brief' } = {},
+) =>
   renderToStaticMarkup(
     createElement(ControlBar, {
       bar: controlBar({ holder, thing: 'page', turn: over.turn ?? true, mayUse: true }),
       nudged: over.nudged ?? false,
       busy: false,
+      words: over.words,
       onTake() {},
       onRelease() {},
     }),
@@ -34,6 +38,18 @@ it('is one status and at most one button, a real one with its word always in it'
     expect(button).not.toContain('sr-only')
     expect(button).not.toContain('tabindex="-1"')
   }
+})
+
+it('says less in a narrower bar, with the whole of it in the tooltips', () => {
+  const words = (words: 'status' | 'short' | 'dot' | 'brief') => draw('you', { words })
+  expect(words('status')).toMatch(/truncate">You&#x27;re using this page</)
+  expect(words('short')).toMatch(/truncate">You</)
+  for (const narrow of [words('dot'), words('brief')]) {
+    expect(narrow).not.toContain('truncate')
+    expect(narrow).toContain('title="You&#x27;re using this page"')
+  }
+  expect(words('dot')).toMatch(/>Let agent continue<\/button>/)
+  expect(words('brief')).toMatch(/aria-label="Let agent continue" title="Let agent continue"[^>]*>Continue<\/button>/)
 })
 
 it('tells a screen reader the full status, and once more only when a click was refused', () => {

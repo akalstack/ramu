@@ -17,7 +17,7 @@ On the desktop each opens as a workspace tab beside the thread: **Browser**, **C
 | **Reconnecting…** | This device lost its connection. The page is kept for it for about 10 seconds. | None |
 | Nothing | It is free: click, type or tap as usual. | None |
 
-It says **this screen** for the computer, **this device** for a test device, and an app's name when only that app is shared: **Agent is using Notes**. In a browser it stands in the toolbar beside **Take over**; in a narrow pane only its dot is left, with the words in its tooltip.
+It says **this screen** for the computer, **this device** for a test device, and an app's name when only that app is shared: **Agent is using Notes**. In a browser it stands at the end of the address field, beside **Take over**; in a narrow pane only its dot is left, with the words in its tooltip, and **Let agent continue** says **Continue**. The address keeps its place first: tools that no longer fit beside it, such as **Keys** and **Downloads**, are under **⋯**. A small screen at the start of the address marks a browser that runs on another host, with that host's name in its tooltip.
 
 While the agent acts, the status says what it does for a moment, such as **Agent is tapping Sign in** or **Agent is typing**. It names a button or link, never a field, and never says what is typed. The picture then also has a thin outline in the accent color, which goes when the page or screen is free.
 
