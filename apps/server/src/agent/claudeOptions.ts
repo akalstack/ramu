@@ -1,7 +1,7 @@
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY, type CanUseTool, type Options } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionInfo, AppPreferences, McpConnection } from '@ramu/shared/types'
 import { ACCOUNT_PRIVACY_PREAMBLE } from './agentInstructions'
-import { ASKER_GUIDANCE, ASKER_TOOLS } from './askerLimit'
+import { askerGuidance, ASKER_TOOLS } from './askerLimit'
 import { HELPER_PROMPT, helperPromptTail } from './guidance'
 import { claudeMcpServers, claudeMcpEnvironment } from '../providers/claudeMcp'
 import { providerAdapter } from '../providers/adapters'
@@ -121,10 +121,11 @@ export function claudeAskerOptions({
   resume,
   preferences,
   hooks,
-}: Pick<
-  ClaudeLaunch,
-  'session' | 'connection' | 'abort' | 'canUseTool' | 'resume' | 'preferences' | 'hooks'
->): Options {
+  folder,
+}: Pick<ClaudeLaunch, 'session' | 'connection' | 'abort' | 'canUseTool' | 'resume' | 'preferences' | 'hooks'> & {
+  /** The only folder it may write in. */
+  folder: string | null
+}): Options {
   const env = providerEnvironment(
     'claude-code',
     preferences?.().providerBinaries,
@@ -133,8 +134,8 @@ export function claudeAskerOptions({
   )
   return {
     cwd: s.cwd,
-    systemPrompt: ASKER_GUIDANCE,
-    tools: ASKER_TOOLS,
+    systemPrompt: askerGuidance(folder),
+    tools: folder ? ASKER_TOOLS : ASKER_TOOLS.filter((tool) => tool !== 'Write'),
     settingSources: [],
     strictMcpConfig: true,
     mcpServers: connection?.externalUrl

@@ -9961,7 +9961,28 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Reaksi tidak menjawab yang ini. Balas dengan kata-kata, atau putuskan di aplikasi.',
   'A reply did not reach {0}': 'Balasan tidak sampai ke {0}',
   '{0} Open this thread to read it.': '{0} Buka thread ini untuk membacanya.',
-  'Open Ramu to see the image.': 'Buka Ramu untuk melihat gambarnya.',
+  'Sent on {0}': 'Terkirim di {0}',
+  'The owner can open it in Ramu.': 'Pemiliknya bisa membukanya di Ramu.',
+  'Open this thread in Ramu to get it.': 'Buka thread ini di Ramu untuk mengambilnya.',
+  '{0} could not be sent on {1}.': '{0} tidak bisa dikirim di {1}.',
+  '{0} was not sent: it is {1} MB, and {2} takes files up to {3} MB.':
+    '{0} tidak dikirim: ukurannya {1} MB, sedangkan {2} menerima file sampai {3} MB.',
+  '{0} was not sent: it is larger than 100 MB.': '{0} tidak dikirim: ukurannya lebih dari 100 MB.',
+  'Only the first {0} files were sent.': 'Hanya {0} file pertama yang dikirim.',
+  '{0} was not sent: the file could not be found.': '{0} tidak dikirim: filenya tidak ditemukan.',
+  '{0} was not sent: only files made for you or sent by you here can be sent.':
+    '{0} tidak dikirim: hanya file yang dibuat untukmu atau yang kamu kirim di sini yang bisa dikirim.',
+  '{0} was not sent: passwords, keys and .env files never go out through a chat app.':
+    '{0} tidak dikirim: kata sandi, kunci, dan file .env tidak pernah dikirim lewat aplikasi chat.',
+  '{0} was not sent: files from Ramu’s own data folder never go out through a chat app.':
+    '{0} tidak dikirim: file dari folder data Ramu sendiri tidak pernah dikirim lewat aplikasi chat.',
+  'Ramu could not send a file on {0}. {1}': 'Ramu tidak bisa mengirim file di {0}. {1}',
+  'In the Telegram group’s permissions, allow members to send media, or make Ramu’s bot an admin.':
+    'Di izin grup Telegram, bolehkan anggota mengirim media, atau jadikan bot Ramu admin.',
+  'Give Ramu’s bot the Attach Files permission in the Discord server or channel settings.':
+    'Beri bot Ramu izin Attach Files di pengaturan server atau channel Discord.',
+  'Add the files:write permission under OAuth & Permissions in the Slack app, then reinstall the app to the workspace.':
+    'Tambahkan izin files:write di OAuth & Permissions pada aplikasi Slack, lalu pasang ulang aplikasinya ke workspace.',
   'Ramu could not read a file sent on {0}. {1}': 'Ramu tidak dapat membaca file yang dikirim di {0}. {1}',
   'Two parts conflict in {0}': 'Dua bagian bentrok di {0}',
   'Rebase on the other': 'Rebase ke yang lain',

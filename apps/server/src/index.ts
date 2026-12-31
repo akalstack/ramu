@@ -120,11 +120,12 @@ import { BROWSER_SUMMARY, COMPUTER_SUMMARY, registerToolGuides, TEST_DEVICE_SUMM
 import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from './agent/threadGuide'
 import { PageStore } from './interactive/pages'
 import { ArtifactExports } from './interactive/exports'
+import { hostExportFormats } from '@ramu/shared/interactiveExport'
 import { PageAi, webSearch, type PageExternal, type PageExternalTool } from './interactive/pageAi'
 import type { JsonValue } from '@ramu/shared/interactive'
 import { PublicPages } from './interactive/publicPages'
 import { ArtifactFolders } from './interactive/folders'
-import type { ArtifactInfo } from '@ramu/shared/artifacts'
+import { artifactKind, type ArtifactInfo } from '@ramu/shared/artifacts'
 import type {
   AgentSessionState,
   ForgeStatus,
@@ -2809,7 +2810,7 @@ const appPreferences = (): AppPreferences => ({
   // An earlier version could turn it off.
   inAppChat: true,
 })
-const heldFiles = new HeldFiles((sessionId) => agents.eventsOfKinds(sessionId, ['user']), attachmentStore)
+const heldFiles = new HeldFiles((sessionId) => agents.eventsOfKinds(sessionId, ['user', 'files-sent']), attachmentStore)
 const notifyPage = (page: ArtifactInfo, title: string, body: string) => {
   const id = `artifact:${page.id}:${Date.now()}`
   send('artifacts:changed', {
@@ -3497,6 +3498,7 @@ agents.turnNote = (session) => {
 const inAppChat = new InAppChat(db, workspace, channelLanguage, () => send('workspace:changed', {}))
 agents.threadCommand = (sessionId, text) =>
   threadClear.command(sessionId, text, (error) => console.error('Clearing a thread:', error))
+const artifactExports = new ArtifactExports(db)
 const channelBridge = new ChatBridge(
   db,
   workspace,
@@ -3505,6 +3507,18 @@ const channelBridge = new ChatBridge(
   notices,
   (sessions, since) => routines.meter.usd(sessions, since),
   threadClear,
+  {
+    dataDir: userData,
+    attachments: attachmentStore,
+    folderOf: (taskId) => workspace.scratchpads.pathOf(taskId),
+    exportArtifact: async (sessionId, id, format) => {
+      const document = pages.has(id)
+        ? pages.document(id)
+        : interactive.get(sessionId, id, interactive.latest(sessionId, id).version)
+      const formats = hostExportFormats(artifactKind(document.reference.kind))
+      return artifactExports.make(document, formats.includes(format) ? format : 'pdf')
+    },
+  },
 )
 const channels = new ChannelService(
   channelBridge,
@@ -3782,7 +3796,7 @@ const dispatcher = createDispatcher(
     threadTitles,
     interactive,
     pages,
-    artifactExports: new ArtifactExports(db),
+    artifactExports,
     pageAi,
     notifyPage,
     publicPages,

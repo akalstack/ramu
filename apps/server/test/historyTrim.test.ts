@@ -295,6 +295,13 @@ describe('chat history', () => {
       attachments: [{ id: 'a-old', name: 'a.png', mimeType: 'image/png', size: 1, path: '/a' }],
       at: OLD,
     })
+    add(id, {
+      kind: 'files-sent',
+      app: 'telegram',
+      from: ['/tmp/report.pdf'],
+      files: [{ id: 'a-sent', name: 'report.pdf', mimeType: 'application/pdf', size: 1, path: '/s' }],
+      at: OLD,
+    })
     const question = add(id, { kind: 'question', requestId: 'q1', questions: [], at: OLD })
     add(id, { kind: 'question', requestId: 'q2', questions: [], at: OLD })
     add(id, { kind: 'request-resolved', requestId: 'q2', outcome: 'answered', at: OLD })
@@ -329,7 +336,7 @@ describe('chat history', () => {
     expect(seqs).toContain(card)
     expect(rows(id).some((row) => row.event.kind === 'threads-started' && row.seq !== card)).toBe(false)
     expect(rows(id).some((row) => row.event.kind === 'request-resolved')).toBe(false)
-    expect(host.removeAttachment.mock.calls).toEqual([['a-old']])
+    expect(host.removeAttachment.mock.calls).toEqual([['a-old'], ['a-sent']])
   })
 
   it('leaves a thread’s messages alone however old they are', async () => {

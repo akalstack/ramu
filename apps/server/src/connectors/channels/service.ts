@@ -38,6 +38,7 @@ import {
   type Conversation,
   type ConversationThread,
   type FinishedTurn,
+  type SentFile,
 } from './chatBridge'
 import type { ConversationPlace } from '../../workspace/channelThreads'
 import type { RoutineAnswer } from '../../background/routines'
@@ -51,12 +52,15 @@ import {
   type PersonPrompt,
   type SavedPerson,
 } from './people'
-import { readImage, splitImages, type LocalImage } from './replyImages'
+import { splitEmbeddedFiles, type EmbeddedFile } from '@ramu/shared/chat/fileEmbeds'
+import { isPhoto, type FileRefusal } from './outgoingFiles'
 import { MediaError, isQuotedNote, kindLabel, mediaLabel, quotedFiles, quotedNote } from './media'
 import { MAX_ATTACHMENTS, attachmentLimit } from '../../attachments'
 import {
   ANSWER_REACTIONS,
   ChannelNotReady,
+  ALBUM_SIZE,
+  CHANNEL_FILE_LIMITS,
   TokenRefused,
   type ListedChat,
   type ChannelTransport,
@@ -132,6 +136,14 @@ const OWNER_LINES = new RegExp(OWNER_LINE.source, 'gim')
 /** Asks for the message that goes out as soon as the agent starts on a request; an answer without steps needs none. */
 const FIRST_LINE =
   'If this needs more than a quick look, first write one short sentence in their language saying what you will do, before your first tool call: it is sent to them at once, and your final message when you are done. If you hand the work to a thread, that sentence says so. Leave it out when you can answer right away, promise no time in it, and do not repeat it in your final message.'
+/** How the agent sends a file, in one explicit way, so none goes just because a turn touched it. */
+const sendingFiles = (group: boolean) =>
+  `To send a file with your reply, put ![what it is](/absolute/path) in your final message: a picture, PDF, Word, Excel, slides, CSV, ZIP, audio, video or any other file. For a Page or Doc write ![title](ramu://artifact/ID), which goes as a PDF, or as Word with #docx after the ID. A plain link only names a file. Send only files you made for this request or that they asked for${group ? ', and in this group only what the request is about' : ''}. To send one again, write the same path again instead of making it anew.`
+/** The most files one reply sends. */
+const FILES_PER_REPLY = 10
+/** What of each reply went out already, so a retry or a restart never sends a file twice. */
+const HANDED = 'channel-handed'
+const HANDED_KEPT = 300
 const APP_NAMES = CHANNEL_APP_NAMES
 /** Notices that are only for reading later, which a muted chat app sends without notifying. */
 const FYI: ReadonlySet<NoticeKind> = new Set(['artifacts'])
@@ -333,6 +345,9 @@ interface Cursor {
 
 /** A turn's outcome, ready to send to the chat app. */
 interface Outcome {
+  /** The finished turn it comes from, which names what of it was sent. */
+  seq?: number
+  at?: number
   failed: boolean
   reply: string | null
   quiet?: boolean
@@ -1287,16 +1302,19 @@ export class ChannelService {
     }
   }
 
-  /** Tells the owner once per app and fix what to change so files can be read, in the app itself. */
+  /** Tells the owner once per app and fix what to change so files can be read or sent, in the app itself. */
   private readonly warnedMedia = new Set<string>()
-  private async warnMedia(channel: SavedChannel, fix: string) {
+  private async warnMedia(channel: SavedChannel, fix: string, doing: 'read' | 'send' = 'read') {
     const key = `${channel.id}:${fix}`
     if (this.warnedMedia.has(key) || !channel.ownerChat) return
     this.warnedMedia.add(key)
     await this.transport(channel.id)
       .send(
         channel.ownerChat,
-        this.say('Ramu could not read a file sent on {0}. {1}', { 0: APP_NAMES[channel.kind], 1: fix }),
+        this.say(
+          doing === 'read' ? 'Ramu could not read a file sent on {0}. {1}' : 'Ramu could not send a file on {0}. {1}',
+          { 0: APP_NAMES[channel.kind], 1: this.say(fix) },
+        ),
         loudness(channel, channel.ownerChat, 'once'),
       )
       .catch(logFailure)
@@ -1903,7 +1921,7 @@ export class ChannelService {
         PENDING,
         this.pending().map((item) => (ids.has(item.id) ? { ...item, told } : item)),
       )
-    const body = splitImages(this.introductions(channel, entry, text, now).replace(OWNER_LINES, '')).text.trim()
+    const body = splitEmbeddedFiles(this.introductions(channel, entry, text, now).replace(OWNER_LINES, '')).text.trim()
     // A question is for the end of the turn, where it can be answered.
     if (!body || lastQuestion(body)) return tell('')
     // Kept before it is sent: a restart in between must not send it twice.
@@ -2283,8 +2301,18 @@ export class ChannelService {
       await live.mark(entry.conversationId, entry.messageId, reaction)
       return
     }
-    // A chat app can't read a file on this host: its picture goes as an attachment or not at all.
-    const { text: said, images } = splitImages(answer ?? '')
+    const { text: said, files } = splitEmbeddedFiles(answer ?? '')
+    // An app that can't send silently gets the turn as one message where its cards fit in it.
+    const merged =
+      surfaces.length && muted(channel, entry.conversationId) && !CHANNEL_SILENT_SEND[channel.kind]
+        ? this.writeCards(entry, surfaces, now)
+        : null
+    const fits = merged && merged.choices.length <= MERGED_CHOICES ? merged : null
+    const turn = outcome.seq === undefined ? entry.id : `${entry.sessionId}:${outcome.seq}:${outcome.at ?? 0}`
+    const rest = (alone: boolean) =>
+      this.sendRest(channel, entry, { turn, files, surfaces: fits ? [] : surfaces, alone }, target, now)
+    // Ramu stopped after the words went out: only what follows them is left.
+    if (this.isHanded(`${turn}:text`)) return await rest(false)
     const change = entry.askedBy ? OWNER_LINE.exec(said) : null
     // The agent added nothing to what already went out before it started, so that is not sent a second time.
     const text = entry.told && entry.told === outcome.reply ? '' : said
@@ -2295,8 +2323,7 @@ export class ChannelService {
         ? this.say('That did not work this time.')
         : surfaces.length || change
           ? ''
-          : // The images go to the owner only; a Can ask sender's agent must not be able to send this host's files out.
-            images.length && !entry.askedBy
+          : files.length
             ? ''
             : this.say('Done.'))
     if (change && entry.askedBy) {
@@ -2304,12 +2331,6 @@ export class ChannelService {
       await this.askOwner(channel, entry.id, entry.askedBy, change[1]!.trim())
     }
     const question = !change && answer ? lastQuestion(answer) : null
-    // An app that can't send silently gets the turn as one message where its cards fit in it.
-    const merged =
-      surfaces.length && muted(channel, entry.conversationId) && !CHANNEL_SILENT_SEND[channel.kind]
-        ? this.writeCards(entry, surfaces, now)
-        : null
-    const fits = merged && merged.choices.length <= MERGED_CHOICES ? merged : null
     const body = fits
       ? [reply, ...fits.texts].filter(Boolean).join('\n\n') || (fits.choices.length ? this.say('Choose:') : '')
       : reply
@@ -2320,7 +2341,10 @@ export class ChannelService {
           ...(fits?.choices.length ? { choices: fits.choices } : {}),
         })
       : undefined
-    if (body) this.sendWorked(target)
+    if (body) {
+      if (files.length || surfaces.length) this.hand([`${turn}:text`])
+      this.sendWorked(target)
+    }
     if (markable) await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)
     if (sentId) {
       this.note({
@@ -2335,23 +2359,38 @@ export class ChannelService {
       })
       if (question && entry.senderId) this.asked(entry, sentId, question, now)
     }
-    // The reply has gone: what follows it is not sent again, so a failure here is only shown.
+    await rest(!body)
+  }
+
+  /** What follows a reply's words: its files, then its cards. Each goes once, so a failure here is only shown. */
+  private async sendRest(
+    channel: SavedChannel,
+    entry: Pending,
+    {
+      turn,
+      files,
+      surfaces,
+      alone,
+    }: { turn: string; files: EmbeddedFile[]; surfaces: NonNullable<Outcome['surfaces']>; alone: boolean },
+    target: Target,
+    now: number,
+  ): Promise<void> {
     try {
-      if (!entry.askedBy) await this.sendImages(channel, entry, images, !body)
-      if (!fits) {
-        // A turn that only showed cards still notifies once, with the first of them.
-        let notify: 'once' | 'never' = body ? 'never' : 'once'
-        for (const surface of surfaces) {
-          const card = this.writeCards(entry, [surface], now)
-          if (!card.texts.length && !card.choices.length) continue
-          this.keepCardChoices(card.saved)
-          await live.send(entry.conversationId, card.texts[0] || this.say('Choose:'), {
-            ...(entry.chatThread ? { thread: entry.chatThread } : {}),
-            ...(card.choices.length ? { choices: card.choices } : {}),
-            ...loudness(channel, entry.conversationId, notify),
-          })
-          notify = 'never'
-        }
+      await this.sendFiles(channel, entry, turn, files, alone)
+      // A turn that only showed cards still notifies once, with the first of them.
+      let notify: 'once' | 'never' = alone && !files.length ? 'once' : 'never'
+      for (const [index, surface] of surfaces.entries()) {
+        const card = this.writeCards(entry, [surface], now)
+        const key = `${turn}:card:${index}`
+        if ((!card.texts.length && !card.choices.length) || this.isHanded(key)) continue
+        this.hand([key])
+        this.keepCardChoices(card.saved)
+        await this.transport(channel.id).send(entry.conversationId, card.texts[0] || this.say('Choose:'), {
+          ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+          ...(card.choices.length ? { choices: card.choices } : {}),
+          ...loudness(channel, entry.conversationId, notify),
+        })
+        notify = 'never'
       }
     } catch (error) {
       logFailure(error)
@@ -2359,27 +2398,115 @@ export class ChannelService {
     }
   }
 
-  private async sendImages(channel: SavedChannel, entry: Pending, images: LocalImage[], alone: boolean) {
-    if (!images.length) return
-    const live = this.transport(channel.id)
-    let notify: 'once' | 'never' = alone ? 'once' : 'never'
-    let missing = 0
-    for (const image of images) {
-      const file = live.sendImage ? await readImage(image.path) : null
-      if (!file) {
-        missing++
+  private isHanded(key: string): boolean {
+    return this.getState<string[]>(HANDED, []).includes(key)
+  }
+
+  private hand(keys: string[]) {
+    this.setState(HANDED, [...this.getState<string[]>(HANDED, []), ...keys].slice(-HANDED_KEPT))
+  }
+
+  /**
+   * Sends the files a reply embeds, in its order, pictures next to each other as an album. The host decides which may
+   * go; what can't is named in one line each. `alone` when the reply had no words.
+   */
+  private async sendFiles(
+    channel: SavedChannel,
+    entry: Pending,
+    turn: string,
+    files: EmbeddedFile[],
+    alone: boolean,
+  ): Promise<void> {
+    const app = APP_NAMES[channel.kind]
+    const limit = CHANNEL_FILE_LIMITS[channel.kind]
+    const problems: string[] = []
+    let first = alone
+    /** The first thing sent for a reply without words answers the message, as the words would. */
+    const options = () => {
+      const own = first
+        ? quoting(channel, entry)
+        : {
+            ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+            ...loudness(channel, entry.conversationId, 'never'),
+          }
+      first = false
+      return own
+    }
+    const where = this.say(entry.askedBy ? 'The owner can open it in Ramu.' : 'Open this thread in Ramu to get it.')
+    let batch: (SentFile & { key: string })[] = []
+    const flush = async () => {
+      const sending = batch
+      batch = []
+      if (!sending.length) return
+      // Kept before it is sent: a restart in between must not send it twice.
+      this.hand(sending.map(({ key }) => key))
+      try {
+        await this.transport(channel.id).sendFiles(
+          entry.conversationId,
+          sending.map(({ file }) => file),
+          options(),
+        )
+      } catch (error) {
+        logFailure(error)
+        if (error instanceof MediaError && error.fix) await this.warnMedia(channel, error.fix, 'send')
+        const names = sending.map(({ file }) => file.name).join(', ')
+        problems.push(`${this.say('{0} could not be sent on {1}.', { 0: names, 1: app })} ${where}`)
+        return
+      }
+      await this.host.filesSent(entry.sessionId, channel.kind, sending).catch(logFailure)
+    }
+    for (const [index, { path: written, caption }] of files.slice(0, FILES_PER_REPLY).entries()) {
+      const key = `${turn}:file:${index}`
+      if (this.isHanded(key)) continue
+      const found = await this.host.outgoingFile(entry.sessionId, written)
+      if (typeof found === 'string') {
+        this.hand([key])
+        problems.push(this.notSent(caption || fileName(written), found, where))
         continue
       }
-      await live.sendImage!(entry.conversationId, file, {
-        ...(image.alt ? { caption: image.alt } : {}),
-        ...(entry.chatThread ? { thread: entry.chatThread } : {}),
-        ...loudness(channel, entry.conversationId, notify),
-      })
-      notify = 'never'
+      const size = found.file.data.length
+      if (size > limit) {
+        this.hand([key])
+        problems.push(
+          `${this.say('{0} was not sent: it is {1} MB, and {2} takes files up to {3} MB.', {
+            0: found.file.name,
+            1: String(Math.ceil(size / 1_000_000)),
+            2: app,
+            3: String(Math.floor(limit / 1_000_000)),
+          })} ${where}`,
+        )
+        continue
+      }
+      const photo = isPhoto(found.file)
+      const held = batch.reduce((sum, { file }) => sum + file.data.length, 0)
+      if (!photo || batch.length === ALBUM_SIZE || held + size > limit) await flush()
+      batch.push({ key, written, path: found.path, file: { ...found.file, ...(caption ? { caption } : {}) } })
+      if (!photo) await flush()
     }
-    // A reply that was only pictures none of which can go still says there was something to see.
-    if (alone && missing === images.length)
-      await live.send(entry.conversationId, this.say('Open Ramu to see the image.'), quoting(channel, entry))
+    await flush()
+    if (files.length > FILES_PER_REPLY)
+      problems.push(this.say('Only the first {0} files were sent.', { 0: String(FILES_PER_REPLY) }))
+    if (problems.length) await this.transport(channel.id).send(entry.conversationId, problems.join('\n'), options())
+  }
+
+  /** Why a file stayed here, in one line for the conversation. */
+  private notSent(name: string, why: FileRefusal, where: string): string {
+    switch (why) {
+      case 'gone':
+        return this.say('{0} was not sent: the file could not be found.', { 0: name })
+      case 'not-theirs':
+        return this.say('{0} was not sent: only files made for you or sent by you here can be sent.', { 0: name })
+      case 'secret':
+        return this.say('{0} was not sent: passwords, keys and .env files never go out through a chat app.', {
+          0: name,
+        })
+      case 'private':
+        return this.say('{0} was not sent: files from Ramu’s own data folder never go out through a chat app.', {
+          0: name,
+        })
+      case 'large':
+        return `${this.say('{0} was not sent: it is larger than 100 MB.', { 0: name })} ${where}`
+    }
   }
 
   /**
@@ -2946,6 +3073,9 @@ function lastQuestion(reply: string): string | null {
   return last && /[?？]$/.test(last) ? clipText(last, 300) : null
 }
 
+/** A file's name in the path or link an agent wrote for it. */
+const fileName = (written: string) => written.split(/[\\/]/).at(-1) || written
+
 function ownerPrompt(app: string, message: IncomingMessage, context: PromptContext): string {
   const group = message.conversation.kind === 'group'
   return [
@@ -2959,6 +3089,7 @@ function ownerPrompt(app: string, message: IncomingMessage, context: PromptConte
       ? `Your reply is posted in that group, quoting their message: keep it short, in the group's language, and keep costs, other repositories and anything private out of it.`
       : `Your reply is sent back to them on ${app}.`,
     FIRST_LINE,
+    sendingFiles(group),
     ...profile(context, group),
     ...reacting(context.reactions),
   ].join('\n\n')
@@ -2982,7 +3113,7 @@ function askerPrompt(app: string, message: IncomingMessage, context: PromptConte
     ...replied(message, context.chain),
     ...recent(context.recent, context.speakers),
     // The host holds the thread to this and checks every call (see agent/askerLimit.ts).
-    `You can reach only what is in this message, the files that came with it, web search and any shared_mcp tools you have: those are the ones the owner lets people in this chat use, so use them when the request needs them. When it needs anything else on this computer, say you can't reach it here. Answer for ${message.sender.name}; your reply is sent back to them, so keep costs and anything private out of it. If the request needs anything changed (files, commits, pushes, messages, settings), do not try it: say so and end your reply with one line "NEEDS OWNER: <the change, in one sentence>". The owner then decides.`,
+    `You can reach only what is in this message, the files that came with it, web search and any shared_mcp tools you have: those are the ones the owner lets people in this chat use, so use them when the request needs them. When it needs anything else on this computer, say you can't reach it here. Answer for ${message.sender.name}; your reply is sent back to them, so keep costs and anything private out of it. If the request needs anything on this computer changed (its files, commits, pushes, messages, settings), do not try it: say so and end your reply with one line "NEEDS OWNER: <the change, in one sentence>". The owner then decides.`,
     FIRST_LINE,
     ...profile(context, message.conversation.kind === 'group'),
     ...reacting(context.reactions),

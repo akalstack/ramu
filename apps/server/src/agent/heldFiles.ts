@@ -6,7 +6,13 @@ import { resolveInRoot } from '../workspace/files'
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
 
-/** Files a thread may hand to a tool: attachments the person sent in it, and files inside its folder. */
+/** Every attachment a thread holds: what was sent in it, and what it sent to a chat app. */
+export const heldAttachments = (events: AgentEvent[]) =>
+  events.flatMap((event) =>
+    event.kind === 'user' ? (event.attachments ?? []) : event.kind === 'files-sent' ? event.files : [],
+  )
+
+/** Files a thread may hand to a tool: the attachments it holds, and files inside its folder. */
 export class HeldFiles {
   constructor(
     private readonly events: (sessionId: string) => AgentEvent[],
@@ -14,10 +20,8 @@ export class HeldFiles {
   ) {}
 
   private held(sessionId: string, ref: string) {
-    const sent = this.events(sessionId).some(
-      (event) => event.kind === 'user' && event.attachments?.some((file) => file.id === ref),
-    )
-    if (!sent) throw new Error('That attachment is not in this thread.')
+    if (!heldAttachments(this.events(sessionId)).some((file) => file.id === ref))
+      throw new Error('That attachment is not in this thread.')
     return this.attachments.get(ref)
   }
 

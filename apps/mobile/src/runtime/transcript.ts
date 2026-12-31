@@ -418,6 +418,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'continued') items.push({ kind: 'continued', id, event: e })
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
     else if (e.kind === 'project-started') items.push({ ...e, id })
+    else if (e.kind === 'files-sent') items.push({ kind: 'files-sent', id, app: e.app, files: e.files })
     else if (e.kind === 'project-chosen') items.push({ ...e, id })
     else if (e.kind === 'project-context') items.push({ ...e, id })
     else if (e.kind === 'turn-diff' && e.diff.trim()) items.push({ kind: 'turn-diff', id, diff: e.diff })

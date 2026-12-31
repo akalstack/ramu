@@ -121,6 +121,7 @@ const ROW_SHAPES: {
   goal: 'line',
   memory: 'line',
   'project-started': 'line',
+  'files-sent': 'block',
   'project-chosen': 'line',
   'project-context': 'line',
   'repository-rename': 'line',

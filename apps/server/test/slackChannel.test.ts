@@ -309,10 +309,10 @@ describe('Slack channel', () => {
     const { calls, request } = fakeApi({
       'files.getUploadURLExternal': { ok: true, upload_url: 'https://files.slack.test/up', file_id: 'F1' },
     })
-    await new SlackTransport('xoxb-bot', 'xapp-app', request).sendImage(
+    await new SlackTransport('xoxb-bot', 'xapp-app', request).sendFiles(
       'C1',
-      { name: 'shot.png', mime: 'image/png', data: Buffer.from('png') },
-      { caption: 'After', thread: '1.5' },
+      [{ name: 'shot.png', mime: 'image/png', data: Buffer.from('png'), caption: 'After' }],
+      { thread: '1.5' },
     )
     expect(calls.map((call) => call.method)).toEqual([
       'files.getUploadURLExternal',
@@ -325,6 +325,22 @@ describe('Slack channel', () => {
       channel_id: 'C1',
       thread_ts: '1.5',
     })
+  })
+
+  it('shares several pictures in one message, and names the permission when it is missing', async () => {
+    const { calls, request } = fakeApi({
+      'files.getUploadURLExternal': { ok: true, upload_url: 'https://files.slack.test/up', file_id: 'F1' },
+    })
+    const files = ['a.png', 'b.png'].map((name) => ({ name, mime: 'image/png', data: Buffer.from('x') }))
+    await new SlackTransport('xoxb-bot', 'xapp-app', request).sendFiles('C1', files)
+    expect(calls.filter((call) => call.method === 'files.completeUploadExternal')).toHaveLength(1)
+    expect(JSON.parse(calls.at(-1)!.params.files!)).toHaveLength(2)
+    const refusing = fakeApi({
+      'files.getUploadURLExternal': { ok: false, error: 'missing_scope', needed: 'files:write' },
+    })
+    await expect(
+      new SlackTransport('xoxb-bot', 'xapp-app', refusing.request).sendFiles('C1', files),
+    ).rejects.toMatchObject({ fix: expect.stringContaining('files:write') })
   })
 
   it('writes bold, links and edits as mrkdwn', async () => {

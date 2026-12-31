@@ -267,9 +267,7 @@ export class HistoryTrim {
       if (!rows.length) break
       next = rows.at(-1)!.seq + 1
       const gone = rows.filter((row) => !stays(row.event))
-      for (const row of gone)
-        if (row.event.kind === 'user' || row.event.kind === 'queue')
-          for (const attachment of attachmentIds(row.event)) attachments.add(attachment)
+      for (const row of gone) for (const attachment of attachmentIds(row.event)) attachments.add(attachment)
       const last = gone.findLast((row) => row.event.kind !== 'result')
       if (last) marker = { seq: last.seq, at: last.event.at }
       if (!gone.length) continue
@@ -339,7 +337,7 @@ export function deleteConversation(db: DatabaseSync, sessionId: string, now = Da
   const prepare = bodiesOf(db)?.raw ?? db.prepare.bind(db)
   const attachments = new Set<string>()
   for (const row of prepare(
-    "SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') IN ('user', 'queue')",
+    "SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') IN ('user', 'queue', 'files-sent')",
   ).all(sessionId) as unknown as Row[])
     for (const id of attachmentIds(parse(row.event))) attachments.add(id)
   db.exec('BEGIN IMMEDIATE')
@@ -358,6 +356,7 @@ export function deleteConversation(db: DatabaseSync, sessionId: string, now = Da
 
 function attachmentIds(event: AgentEvent): string[] {
   if (event.kind === 'user') return (event.attachments ?? []).map((attachment) => attachment.id)
+  if (event.kind === 'files-sent') return event.files.map((attachment) => attachment.id)
   if (event.kind === 'queue') return event.messages.flatMap((message) => message.attachments ?? []).map((a) => a.id)
   return []
 }

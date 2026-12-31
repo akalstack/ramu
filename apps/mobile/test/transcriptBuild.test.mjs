@@ -749,3 +749,16 @@ test('helpers started at random build the rows of building every event, mostly r
   }
   assert.ok(kept > helper * 0.9, `${kept} of ${helper} helper updates replaced only helper rows`)
 })
+
+test('files that went to a chat app follow the reply that sent them, which links the ones that are no picture', () => {
+  const file = { id: 'f1', name: 'report.pdf', size: 3, mimeType: 'application/pdf', path: '/x' }
+  const items = transcript([
+    { kind: 'text', text: 'Here.\n\n![Report](/tmp/report.pdf)' },
+    { kind: 'result', text: '', isError: false },
+    { kind: 'files-sent', app: 'whatsapp', files: [file], from: ['/tmp/report.pdf'] },
+  ])
+  assert.match(items.find((item) => item.kind === 'text').text, /^Here\.\n\n\[Report\]\(<\/tmp\/report\.pdf>\)$/)
+  const sent = items.find((item) => item.kind === 'files-sent')
+  assert.equal(sent.app, 'whatsapp')
+  assert.deepEqual(sent.files, [file])
+})

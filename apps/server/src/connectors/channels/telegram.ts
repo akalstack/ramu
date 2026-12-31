@@ -3,19 +3,36 @@ import {
   isSilent,
   TokenRefused,
   type ChannelMark,
-  type ChannelImage,
+  UPLOAD_MS,
+  type ChannelFile,
   type ChannelTransport,
   type IncomingEvent,
   type IncomingMessage,
   type OutgoingOptions,
 } from './transport'
-import { chatMessage, chatMessages, type ChatMessage } from './format'
+import { chatMessage, chatMessages } from './format'
+import { isPhoto } from './outgoingFiles'
 import { MediaError, mediaName, quotedNote, mergeAlbum, readBody, type IncomingMedia } from './media'
 
 const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */
 const MESSAGE_LIMIT = 4096
 const CAPTION_LIMIT = 1024
+/** Telegram shows a picture up to this size as a photo; a larger one goes as a file. */
+const PHOTO_BYTES = 10_000_000
+type SentAs = 'photo' | 'audio' | 'video' | 'document'
+/** A GIF sent as a photo would stop moving, and Telegram plays only MP3, M4A and MP4 as audio and video. */
+const sentAs = (file: ChannelFile): SentAs =>
+  isPhoto(file) && file.data.length <= PHOTO_BYTES
+    ? 'photo'
+    : ['audio/mpeg', 'audio/mp4'].includes(file.mime)
+      ? 'audio'
+      : file.mime === 'video/mp4'
+        ? 'video'
+        : 'document'
+
+/** Telegram read the request and did nothing. */
+class TelegramRefused extends Error {}
 const POLL_SECONDS = 25
 /** Telegram allows only its own reaction set, which has no check mark, cross or tears of joy. */
 const MARKS: Record<ChannelMark, string> = {
@@ -140,7 +157,12 @@ export class TelegramTransport implements ChannelTransport {
   /** Albums being gathered, by chat and group id. */
   private readonly albums = new Map<string, { message: IncomingMessage; timer: ReturnType<typeof setTimeout> }>()
 
-  private async call<T>(method: string, body: Record<string, unknown> | FormData, signal?: AbortSignal): Promise<T> {
+  private async call<T>(
+    method: string,
+    body: Record<string, unknown> | FormData,
+    signal?: AbortSignal,
+    limitMs = 30_000,
+  ): Promise<T> {
     let response: Response
     try {
       response = await this.request(`${API}/bot${this.token}/${method}`, {
@@ -148,7 +170,7 @@ export class TelegramTransport implements ChannelTransport {
         // A file goes as a form, which names its own content type.
         ...(body instanceof FormData ? {} : { headers: { 'content-type': 'application/json' } }),
         body: body instanceof FormData ? body : JSON.stringify(body),
-        signal: signal ?? AbortSignal.timeout(30_000),
+        signal: signal ?? AbortSignal.timeout(limitMs),
       })
     } catch (error) {
       if (signal?.aborted) throw error
@@ -165,7 +187,9 @@ export class TelegramTransport implements ChannelTransport {
       const wait = Math.min(60, answer.parameters?.retry_after ?? 5)
       throw new Error(`Telegram asked Ramu to wait ${wait} seconds.`)
     }
-    throw new Error(`Telegram refused ${method}: ${(answer.description ?? `status ${response.status}`).slice(0, 200)}`)
+    throw new TelegramRefused(
+      `Telegram refused ${method}: ${(answer.description ?? `status ${response.status}`).slice(0, 200)}`,
+    )
   }
 
   async connect(signal?: AbortSignal) {
@@ -426,24 +450,75 @@ export class TelegramTransport implements ChannelTransport {
     return sent
   }
 
-  async sendImage(
+  async sendFiles(
     conversationId: string,
-    image: ChannelImage,
-    options: Pick<OutgoingOptions, 'thread' | 'notify'> & { caption?: string } = {},
+    files: ChannelFile[],
+    options: Pick<OutgoingOptions, 'thread' | 'notify' | 'replyTo'> = {},
   ): Promise<void> {
-    // A GIF sent as a photo would stop moving.
-    const [method, field] = image.mime === 'image/gif' ? ['sendDocument', 'document'] : ['sendPhoto', 'photo']
+    const kinds = files.map(sentAs)
+    try {
+      await this.upload(conversationId, files, kinds, options)
+    } catch (error) {
+      if (!(error instanceof TelegramRefused)) throw error
+      if (/not enough rights|CHAT_SEND_\w+_FORBIDDEN/i.test(error.message))
+        throw new MediaError(
+          'this chat does not let Ramu send files',
+          'In the Telegram group’s permissions, allow members to send media, or make Ramu’s bot an admin.',
+        )
+      // A picture too long, too wide or damaged for a photo still goes as a file. The first try sent nothing.
+      if (!kinds.includes('photo') || !/photo|image|dimensions|IMAGE_PROCESS/i.test(error.message)) throw error
+      await this.upload(
+        conversationId,
+        files,
+        files.map(() => 'document'),
+        options,
+      )
+    }
+  }
+
+  private async upload(
+    conversationId: string,
+    files: ChannelFile[],
+    kinds: SentAs[],
+    options: Pick<OutgoingOptions, 'thread' | 'notify' | 'replyTo'>,
+  ): Promise<void> {
+    const captions = files.map((file) => file.caption && chatMessage(file.caption, 'telegram', CAPTION_LIMIT))
+    const blob = (file: ChannelFile) => new Blob([new Uint8Array(file.data)], { type: file.mime })
     const form = new FormData()
     form.set('chat_id', conversationId)
-    form.set(field!, new Blob([new Uint8Array(image.data)], { type: image.mime }), image.name)
-    if (options.caption) {
-      const caption: ChatMessage = chatMessage(options.caption, 'telegram', CAPTION_LIMIT)
+    if (options.thread) form.set('message_thread_id', options.thread)
+    if (options.replyTo)
+      form.set(
+        'reply_parameters',
+        JSON.stringify({ message_id: Number(options.replyTo), allow_sending_without_reply: true }),
+      )
+    if (isSilent(options.notify, true)) form.set('disable_notification', 'true')
+    if (files.length > 1) {
+      form.set(
+        'media',
+        JSON.stringify(
+          files.map((_file, index) => {
+            const caption = captions[index]
+            return {
+              type: kinds[index],
+              media: `attach://file${index}`,
+              ...(caption ? { caption: caption.text } : {}),
+              ...(caption && caption.entities ? { caption_entities: caption.entities } : {}),
+            }
+          }),
+        ),
+      )
+      for (const [index, file] of files.entries()) form.set(`file${index}`, blob(file), file.name)
+      await this.call('sendMediaGroup', form, undefined, UPLOAD_MS)
+      return
+    }
+    const [file, kind, caption] = [files[0]!, kinds[0]!, captions[0]]
+    form.set(kind, blob(file), file.name)
+    if (caption) {
       form.set('caption', caption.text)
       if (caption.entities) form.set('caption_entities', JSON.stringify(caption.entities))
     }
-    if (options.thread) form.set('message_thread_id', options.thread)
-    if (isSilent(options.notify, true)) form.set('disable_notification', 'true')
-    await this.call(method!, form)
+    await this.call(`send${kind[0]!.toUpperCase()}${kind.slice(1)}`, form, undefined, UPLOAD_MS)
   }
 
   async edit(conversationId: string, messageId: string, text: string): Promise<void> {

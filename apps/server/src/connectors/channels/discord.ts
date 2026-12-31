@@ -3,7 +3,8 @@ import { MediaError, mediaName, quotedNote, readBody, type IncomingMedia } from 
 import {
   isSilent,
   TokenRefused,
-  type ChannelImage,
+  UPLOAD_MS,
+  type ChannelFile,
   type ChannelMark,
   type ChannelTransport,
   type IncomingEvent,
@@ -26,8 +27,20 @@ const SUPPRESS_NOTIFICATIONS = 1 << 12
  * Content turned on.
  */
 const INTENTS = (1 << 9) | (1 << 10) | (1 << 12) | (1 << 13) | (1 << 15)
-/** View channels, send messages, add reactions and read message history: what a bot needs to answer in a server. */
-export const DISCORD_PERMISSIONS = 1024 + 2048 + 64 + 65536
+/** View channels, send messages, attach files, add reactions and read message history: what a bot needs in a server. */
+export const DISCORD_PERMISSIONS = 1024 + 2048 + 32768 + 64 + 65536
+/** Discord's error code for something the bot's roles don't allow. */
+const MISSING_PERMISSIONS = 50013
+
+class DiscordRefused extends Error {
+  constructor(
+    message: string,
+    readonly code?: number,
+  ) {
+    super(message)
+  }
+}
+
 const MARKS: Record<ChannelMark, string> = {
   working: '👀',
   done: '✅',
@@ -119,7 +132,13 @@ export class DiscordTransport implements ChannelTransport {
     private readonly socket: SocketFactory = (url) => new WebSocket(url),
   ) {}
 
-  private async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  private async call<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    limitMs = 30_000,
+  ): Promise<T> {
     let response: Response
     try {
       response = await this.request(`${API}${path}`, {
@@ -130,7 +149,7 @@ export class DiscordTransport implements ChannelTransport {
           ...(body === undefined || body instanceof FormData ? {} : { 'content-type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
-        signal: signal ?? AbortSignal.timeout(30_000),
+        signal: signal ?? AbortSignal.timeout(limitMs),
       })
     } catch (error) {
       if (signal?.aborted) throw error
@@ -138,14 +157,19 @@ export class DiscordTransport implements ChannelTransport {
       throw new Error('Discord could not be reached. Check this host’s internet connection.')
     }
     if (response.status === 204) return undefined as T
-    const answer = (await response.json().catch(() => ({}))) as T & { message?: string; retry_after?: number }
+    const answer = (await response.json().catch(() => ({}))) as T & {
+      message?: string
+      code?: number
+      retry_after?: number
+    }
     if (response.ok) return answer
     if (response.status === 401)
       throw new TokenRefused('Discord refused the bot token. Reset it in the Developer Portal and paste the new one.')
     if (response.status === 429)
       throw new Error(`Discord asked Ramu to wait ${Math.ceil(Math.min(60, answer.retry_after ?? 5))} seconds.`)
-    throw new Error(
+    throw new DiscordRefused(
       `Discord refused ${method} ${path.split('/')[1]}: ${(answer.message ?? `status ${response.status}`).slice(0, 200)}`,
+      answer.code,
     )
   }
 
@@ -406,22 +430,35 @@ export class DiscordTransport implements ChannelTransport {
     return lists.flat()
   }
 
-  async sendImage(
+  async sendFiles(
     conversationId: string,
-    image: ChannelImage,
-    options: Pick<OutgoingOptions, 'thread' | 'notify'> & { caption?: string } = {},
+    files: ChannelFile[],
+    options: Pick<OutgoingOptions, 'notify' | 'replyTo'> = {},
   ): Promise<void> {
+    const captions = files.flatMap((file) => file.caption ?? [])
     const form = new FormData()
     form.set(
       'payload_json',
       JSON.stringify({
-        ...(options.caption ? { content: chatMessage(options.caption, 'discord', MESSAGE_LIMIT).text } : {}),
+        ...(captions.length ? { content: chatMessage(captions.join('\n'), 'discord', MESSAGE_LIMIT).text } : {}),
         ...(isSilent(options.notify, true) ? { flags: SUPPRESS_NOTIFICATIONS } : {}),
+        ...(options.replyTo ? { message_reference: { message_id: options.replyTo, fail_if_not_exists: false } } : {}),
         allowed_mentions: { parse: [] },
       }),
     )
-    form.set('files[0]', new Blob([new Uint8Array(image.data)], { type: image.mime }), image.name)
-    await this.call('POST', `/channels/${conversationId}/messages`, form)
+    for (const [index, file] of files.entries())
+      form.set(`files[${index}]`, new Blob([new Uint8Array(file.data)], { type: file.mime }), file.name)
+    try {
+      await this.call('POST', `/channels/${conversationId}/messages`, form, undefined, UPLOAD_MS)
+    } catch (error) {
+      // The text of the same reply went through, so what is missing is the permission for files.
+      if (error instanceof DiscordRefused && error.code === MISSING_PERMISSIONS)
+        throw new MediaError(
+          'Ramu’s bot may not attach files here',
+          'Give Ramu’s bot the Attach Files permission in the Discord server or channel settings.',
+        )
+      throw error
+    }
   }
 
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {

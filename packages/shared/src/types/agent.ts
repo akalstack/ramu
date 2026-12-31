@@ -814,6 +814,8 @@ type AgentEventBody =
   | { kind: 'project-chosen'; repositories: { id: string; name: string }[] }
   /** The agent started another of the person's projects, which stands on its own; `moved` threads report there now. */
   | { kind: 'project-started'; taskId: string; title: string; moved?: number }
+  /** Files of the reply before it that went to a chat app, kept as attachments; `from` is where the agent had each. */
+  | { kind: 'files-sent'; app: import('./channels').ChannelKind; files: Attachment[]; from: string[] }
   /** Recorded by hosts up to 1.1.0-beta.10, which made commands wait for another thread's; no longer shown. */
   | { kind: 'command-wait'; taskId: string | null }
   /** This thread continues on another host. The original stays and links to it. */

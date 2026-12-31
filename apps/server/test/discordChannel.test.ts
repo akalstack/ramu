@@ -255,15 +255,25 @@ describe('Discord channel', () => {
 
   it('uploads a picture to the conversation without pinging anyone', async () => {
     const { calls, request } = fakeRest()
-    await new DiscordTransport('t', request).sendImage(
-      '300',
-      { name: 'shot.png', mime: 'image/png', data: Buffer.from('png') },
-      { caption: 'After' },
-    )
+    await new DiscordTransport('t', request).sendFiles('300', [
+      { name: 'shot.png', mime: 'image/png', data: Buffer.from('png'), caption: 'After' },
+      { name: 'two.png', mime: 'image/png', data: Buffer.from('png') },
+    ])
     expect(calls).toMatchObject([{ method: 'POST', path: '/channels/300/messages' }])
     const body = calls[0]!.body as Record<string, unknown>
     expect(JSON.parse(body.payload_json as string)).toEqual({ content: 'After', allowed_mentions: { parse: [] } })
     expect((body['files[0]'] as File).name).toBe('shot.png')
+    expect((body['files[1]'] as File).name).toBe('two.png')
+  })
+
+  it('says which permission is missing when the server does not let it attach files', async () => {
+    const request = (async () =>
+      Response.json({ message: 'Missing Permissions', code: 50013 }, { status: 403 })) as typeof fetch
+    await expect(
+      new DiscordTransport('t', request).sendFiles('300', [
+        { name: 'a.pdf', mime: 'application/pdf', data: Buffer.from('x') },
+      ]),
+    ).rejects.toMatchObject({ fix: expect.stringContaining('Attach Files') })
   })
 
   it('keeps Discord’s bold and turns what it cannot show into text', async () => {

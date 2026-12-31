@@ -216,6 +216,13 @@ export type TranscriptItem = (
   | { kind: 'continued'; id: string; event: import('@ramu/shared/continuation').ContinuedEvent }
   /** Another thread edited the same file in this checkout during the turn. */
   | { kind: 'checkout-clash'; id: string; path: string; taskId: string }
+  /** Files of the reply above that went to a chat app. */
+  | {
+      kind: 'files-sent'
+      id: string
+      app: import('@ramu/shared/types').ChannelKind
+      files: import('@ramu/shared/types').Attachment[]
+    }
   | { kind: 'project-started'; id: string; taskId: string; title: string; moved?: number }
   | { kind: 'project-chosen'; id: string; repositories: { id: string; name: string }[] }
   | { kind: 'project-context'; id: string; repositories: { id: string; name: string }[]; suggested?: true }
