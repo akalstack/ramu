@@ -230,18 +230,20 @@ Each linked app, in its settings under **Settings → Hosts and devices → Chat
 
 Muted, only a question waiting for you, a finished answer, a request from a **Can ask** sender and a notice that needs you notify, once each. Replies to your own commands and taps, extra parts of a long reply, cards after the first message, and notices only to read (a plan near its limit, an artifact, something gone quiet) don't. With mute off, every message notifies.
 
-Ramu sends no progress or tool messages: one answer comes when the turn ends. Muting changes only what notifies: every reply in a conversation is still sent. What muting does beyond that depends on the app:
+Muted, the [first message](#replies) that says what Ramu will do arrives silently where the app allows it, since the answer is what notifies you. Muting changes only what notifies: every reply in a conversation is still sent. What muting does beyond that depends on the app:
 
 | App      | Muted                                                                                                                                                             |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Telegram | Other messages arrive silently: they show, without sound.                                                                                                           |
 | Discord  | Other messages send no push or desktop notification.                                                                                                                |
-| Slack    | Slack has no silent send for bots, so every message can notify. Ramu puts an answer and its cards in one message where they fit. To silence it, mute it in Slack.    |
-| WhatsApp | WhatsApp has no silent send, so every message can notify. Ramu puts an answer and its cards in one message and sets no status reactions. To silence it, mute the chat. |
+| Slack    | Slack has no silent send for bots, so every message can notify. That includes the first message. Ramu puts an answer and its cards in one message where they fit. To silence it, mute it in Slack.    |
+| WhatsApp | WhatsApp has no silent send, so every message can notify. That includes the first message. Ramu puts an answer and its cards in one message and sets no status reactions. To silence it, mute the chat. |
 
 If **Reach me on** is the phone, a chat app's answer still replaces the phone push for that work, so you are not told twice.
 
 ## Replies
+
+When your message needs several steps, Ramu says in one short message what it is going to do, as soon as it starts, and sends the answer when it is done. A quick answer comes as one message. What it writes between steps stays in Ramu while the chat shows "typing…" (Slack has none for bots). If the agent starts without saying anything, only "typing…" and the 👀 mark show that it is working. **Can ask** senders get the first message too; routines, thread reports and what you type in Ramu don't. If it can't be sent, the answer still comes.
 
 What the conversation's agent says at the end of a turn goes back to the app once, whatever started the turn: your message, a report from a thread it started, a routine, or something you typed in that conversation in Ramu. A report itself is not forwarded, only what the agent says about it. The result of a routine you asked for there [comes back there too](background-work.md#asked-for-in-a-chat-app), also when it works in a thread of its own.
 
@@ -265,7 +267,7 @@ In Slack, the owner's reactions can start routines with the **Slack message reac
 
 ## Answers and waiting
 
-The answer is sent when the thread's turn ends. When a thread needs your approval, the channel says so and the answer follows once you approve in the app. When it asks you a question, the question comes to the conversation with its answers as buttons (numbered lines on WhatsApp); tap one or write your own answer. A form of several questions is answered in the app. When it needs you to do something, such as approving a login, the channel sends the steps with **Done** and **I can't**. Cards the agent shows arrive as messages with up to five buttons; only the owner's first tap counts.
+The answer is sent when the thread's turn ends, after the [first message](#replies) if there was one. When a thread needs your approval, the channel says so and the answer follows once you approve in the app. When it asks you a question, the question comes to the conversation with its answers as buttons (numbered lines on WhatsApp); tap one or write your own answer. A form of several questions is answered in the app. When it needs you to do something, such as approving a login, the channel sends the steps with **Done** and **I can't**. Cards the agent shows arrive as messages with up to five buttons; only the owner's first tap counts.
 
 An answer replaces the phone push for that work.
 
