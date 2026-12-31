@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import type { ChangeFile } from '@ramu/shared/types'
 import { foldTableRows, MAX_TABLE_ROWS, tableDiff, type TableDiffRow } from '@ramu/shared/review/tableDiff'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
+import { SidewaysScroll } from './SidewaysScroll'
 import { T, tap } from './ui'
 
 /** A column as wide as its longest cell needs, within what a phone row can carry. */
@@ -58,8 +59,7 @@ export function ReviewTableDiff({ file }: { computerId: string; reviewId: string
   const line = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }
   return (
     <View style={{ padding: space.m, gap: space.s }}>
-      <ScrollView
-        horizontal
+      <SidewaysScroll
         showsHorizontalScrollIndicator={false}
         style={{ borderRadius: radius.s, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line }}
       >
@@ -140,7 +140,7 @@ export function ReviewTableDiff({ file }: { computerId: string; reviewId: string
             ),
           )}
         </View>
-      </ScrollView>
+      </SidewaysScroll>
       {diff.truncated ? (
         <T size={font.caption} tone="text2">
           {say('Only the first {0} rows are compared; see the source for the rest.', { '0': MAX_TABLE_ROWS })}

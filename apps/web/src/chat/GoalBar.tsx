@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { CircleAlert, CirclePause, Clock3, Pause, Play, Target, Trash2, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
+import { ShowMore } from '@/components/show-more'
 import type { ChatGoal } from '@ramu/shared/types'
 import { goalNoteCopy, goalRunNote, type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
@@ -30,17 +31,7 @@ export function GoalDetails({ goal, whole = false }: { goal: ChatGoal; whole?: b
       {text(goal.objective, 'goal-objective-full text-foreground')}
       {reason && text(reason, 'goal-reason text-muted-foreground')}
       {earlier && more && text(earlier, 'goal-reason-earlier text-muted-foreground')}
-      {earlier && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="-ml-2 self-start font-normal"
-          aria-expanded={more}
-          onClick={() => setMore((open) => !open)}
-        >
-          {more ? t('Show less') : t('Show more')}
-        </Button>
-      )}
+      {earlier && <ShowMore open={more} onToggle={() => setMore((open) => !open)} />}
       {goal.resumedBy && goal.status !== 'completed' && (
         <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
           {t('Resumed by “{0}”', { '0': goal.resumedBy.title })}

@@ -5,7 +5,8 @@ import type { Chat } from '../runtime/types'
 import { font, space } from '../theme'
 import { GoalSheet, GoalStateText } from './GoalSheet'
 import { confirmClearGoal } from './confirmClearGoal'
-import { ClampedText, Sheet, T } from './ui'
+import { ClampedText } from './ClampedText'
+import { Sheet, T } from './ui'
 
 /**
  * The thread's goal as a sheet, which its chip opens: the goal in full with every control, as the desktop's goal strip

@@ -5,7 +5,9 @@ import type { ChatGoal } from '@ramu/shared/types'
 import { goalContinues, goalReasons, goalRowStatus } from '@ramu/shared/chat/goalHold'
 import { font, space } from '../theme'
 import { useSay } from '../i18n'
-import { Button, ClampedText, T } from './ui'
+import { ClampedText } from './ClampedText'
+import { ShowMore } from './ShowMore'
+import { Button, T } from './ui'
 import { goalLoop } from '@ramu/shared/chat/goalHistory'
 import { providerNames } from '../runtime/types'
 
@@ -67,13 +69,7 @@ export function GoalSheet({
         <ClampedText text={goal.objective} style={{ lineHeight: 22 }} />
         {reason ? <ClampedText text={reason} size={font.control} tone="text2" /> : null}
         {earlier && more ? <ClampedText text={earlier} size={font.control} tone="text2" /> : null}
-        {earlier ? (
-          <Button
-            kind="ghost"
-            title={more ? say('Show less') : say('Show more')}
-            onPress={() => setMore((open) => !open)}
-          />
-        ) : null}
+        {earlier ? <ShowMore open={more} onToggle={() => setMore((open) => !open)} /> : null}
         {goal.resumedBy && goal.status !== 'completed' ? (
           <T size={font.caption} tone="text2">
             {say('Resumed by “{0}”', { 0: goal.resumedBy.title })}

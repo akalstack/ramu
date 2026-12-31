@@ -1,15 +1,7 @@
 import { ActionError } from './Screen'
+import { SidewaysScroll } from './SidewaysScroll'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  Image as Picture,
-  Linking,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type ImageStyle,
-  type ViewStyle,
-} from 'react-native'
+import { Image as Picture, Linking, Pressable, Text, View, type ImageStyle, type ViewStyle } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import {
   Archive,
@@ -540,9 +532,9 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
     }
     case 'List':
       return component.direction === 'horizontal' ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
+        <SidewaysScroll showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
           {children(component.children)}
-        </ScrollView>
+        </SidewaysScroll>
       ) : (
         <View accessibilityLabel={label} style={[{ gap: allOf(component.children, 'Item') ? 0 : space.s }, flex]}>
           {children(component.children)}

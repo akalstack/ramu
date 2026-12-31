@@ -12,7 +12,8 @@ import { RequestLoading, useRequestLoad } from './InputRequests'
 import { ApprovalAnswers } from './RequestCard'
 import { StatusGlyph } from './StatusGlyph'
 import { ApprovalsAboveComposer, InlineRequests, StepAside, TranscriptItemView } from './Transcript'
-import { Button, ClampedText, Sheet, T } from './ui'
+import { ClampedText } from './ClampedText'
+import { Button, Sheet, T } from './ui'
 import { afterDismissals } from '../runtime/presentation'
 
 /**

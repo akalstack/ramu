@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { Image, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native'
+import { Image, StyleSheet, Text, View, type TextStyle } from 'react-native'
 import { openLink } from '../runtime/feedback'
 import { openLinkMenu, openWebLink } from '../runtime/linkMenu'
 import { linkHold } from './LinkMenu'
@@ -38,6 +38,7 @@ import {
   nativeMarkdownSource,
   splitCodeFences,
 } from '../runtime/nativeMarkdownSource'
+import { SidewaysScroll } from './SidewaysScroll'
 import { SmoothImage } from './SmoothImage'
 
 // Markdown on the phone. The native Markdown view (NativeMarkdown) draws it in every app build, with native selection and
@@ -453,8 +454,7 @@ function BlockView({ block }: { block: Block }) {
             overflow: 'hidden',
           }}
         >
-          <ScrollView
-            horizontal
+          <SidewaysScroll
             nestedScrollEnabled
             directionalLockEnabled
             showsHorizontalScrollIndicator
@@ -498,7 +498,7 @@ function BlockView({ block }: { block: Block }) {
                 </View>
               ))}
             </View>
-          </ScrollView>
+          </SidewaysScroll>
         </View>
       )
     }

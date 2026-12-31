@@ -10,12 +10,14 @@ import { projectNamesHost } from '@ramu/shared/workspace/projectPlace'
 import { useSay } from '../i18n'
 import { useStoreFields } from '../runtime/store'
 import { STANDALONE, type Chat, type Computer } from '../runtime/types'
-import { font, useTheme } from '../theme'
+import { useTheme } from '../theme'
+import { FittingLine, type FittingPart } from './FittingLine'
 import { ProjectIcon } from './ProjectIcon'
-import { BAR_TEXT_CAP } from './Screen'
 import { SwitchThreadsButton, ThreadsButton } from './StartedCounts'
 import { StatusGlyph } from './StatusGlyph'
-import { ConnectionDot, T } from './ui'
+import { ConnectionDot } from './ui'
+
+const LINE = { flexDirection: 'row', alignItems: 'center', gap: 5, width: '100%' } as const
 
 /** What the thread's host is doing, in words. */
 export const hostStatusText = (computer: Computer | undefined, tr: (text: string) => string) =>
@@ -64,110 +66,114 @@ export function ThreadSubtitle({
   const headerTone = (
     { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
   )[headerEmphasis]
-  // The mark always comes with its word: a glyph alone under the title read as a stray red dot.
-  const headerGlyph = headerWaits ? (
-    <>
-      <StatusGlyph
-        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'running'}
-        size={11}
-        label={null}
-      />
-      <T
-        maxFontSizeMultiplier={BAR_TEXT_CAP}
-        size={font.caption}
-        tone={headerTone}
-        numberOfLines={1}
-        style={{ flexShrink: 1, minWidth: 0 }}
-      >
-        {`${tr(headerWaits.text, headerWaits.values)} ·`}
-      </T>
-    </>
-  ) : headerStatus && headerKind && headerKind !== 'running' ? (
-    <>
-      <StatusGlyph status={headerKind} held={headerEmphasis === 'held'} size={11} />
-      <T
-        maxFontSizeMultiplier={BAR_TEXT_CAP}
-        size={font.caption}
-        tone={headerTone}
-        numberOfLines={1}
-        style={[{ flexShrink: 1, minWidth: 0 }, headerEmphasis === 'held' ? { opacity: 0.7 } : null]}
-      >
-        {`${tr(rowStateWord(headerStatus), headerStatus.values)} ·`}
-      </T>
-    </>
-  ) : null
-  return chat.projectId !== STANDALONE ? (
+  const waits = headerWaits && tr(headerWaits.text, headerWaits.values)
+  const state =
+    headerStatus && headerKind && headerKind !== 'running' && tr(rowStateWord(headerStatus), headerStatus.values)
+  // A project waiting on its threads says so with the button's count, never twice.
+  const stands: FittingPart[] =
+    inChat && waits
+      ? []
+      : waits
+        ? [
+            {
+              mark: (
+                <StatusGlyph
+                  status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'running'}
+                  size={11}
+                  label={null}
+                />
+              ),
+              markWidth: 11,
+              word: `${waits} ·`,
+              tone: headerTone,
+              rank: 0,
+            },
+          ]
+        : state
+          ? [
+              {
+                mark: <StatusGlyph status={headerKind!} held={headerEmphasis === 'held'} size={11} label={null} />,
+                markWidth: 11,
+                word: `${state} ·`,
+                tone: headerTone,
+                opacity: headerEmphasis === 'held' ? 0.7 : undefined,
+                rank: 0,
+              },
+            ]
+          : []
+  const spoken = stands.length ? [waits || state] : []
+  const button = inChat ? (
+    <ThreadsButton chat={chat} onPress={onThreads} />
+  ) : chat.pending ? null : (
+    <SwitchThreadsButton id={chat.id} onPress={() => onThreads(null)} />
+  )
+  if (chat.projectId !== STANDALONE) {
     // One short line: the thread's state and its project. Branch, host, checkout, model and origin are in the
     // details the title opens; the host is named here only while it is not reachable, since that blocks work.
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}>
-      {chat.pending ? null : <SwitchThreadsButton id={chat.id} onPress={() => onThreads(null)} />}
-      <View
-        accessible
-        accessibilityLabel={
-          hostOnline
-            ? tr('Repository {0}', { 0: project ?? '' })
-            : tr('Repository {0} on {1}', { 0: project ?? '', 1: `${hostName} · ${hostStatus}` })
-        }
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 }}
-      >
-        {headerGlyph}
-        {projectEntry ? <ProjectIcon project={projectEntry} size={14} /> : null}
-        <T
-          maxFontSizeMultiplier={BAR_TEXT_CAP}
-          size={font.caption}
-          tone="text2"
-          numberOfLines={1}
-          style={{ flexShrink: 1 }}
-        >
-          {project}
-        </T>
-        {hostOnline ? null : (
-          <>
-            <ConnectionDot status={hostBusy ? 'connecting' : (computer?.status ?? 'offline')} size={5} />
-            <T
-              maxFontSizeMultiplier={BAR_TEXT_CAP}
-              size={font.caption}
-              tone="text2"
-              numberOfLines={1}
-              style={{ flexShrink: 1 }}
-            >
-              {hostBusy ? hostStatus : hostName}
-            </T>
-          </>
-        )}
+    const place = hostOnline
+      ? tr('Repository {0}', { 0: project ?? '' })
+      : tr('Repository {0} on {1}', { 0: project ?? '', 1: `${hostName} · ${hostStatus}` })
+    return (
+      <View style={LINE}>
+        {button}
+        <FittingLine
+          label={[...spoken, place].join(' · ')}
+          parts={[
+            ...stands,
+            ...(projectEntry
+              ? [
+                  {
+                    mark: <ProjectIcon project={projectEntry} size={14} />,
+                    markWidth: 14,
+                    word: projectEntry.name,
+                    rank: 2,
+                  },
+                ]
+              : []),
+            ...(hostOnline
+              ? []
+              : [
+                  {
+                    mark: <ConnectionDot status={hostBusy ? 'connecting' : (computer?.status ?? 'offline')} size={5} />,
+                    markWidth: 5,
+                    word: hostBusy ? hostStatus : hostName,
+                    rank: 1,
+                  },
+                ]),
+          ]}
+        />
       </View>
-    </View>
-  ) : (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}>
-      {inChat ? (
-        <ThreadsButton chat={chat} onPress={onThreads} />
-      ) : chat.pending ? null : (
-        <SwitchThreadsButton id={chat.id} onPress={() => onThreads(null)} />
-      )}
-      {/* A chat waiting on its threads says so with the button's count, never twice. */}
-      {inChat && headerWaits ? null : headerGlyph}
-      {/* A project names its host only with several to tell apart, or while it is not reachable. */}
-      {!inChat || projectNamesHost(shown.hosts, hostOnline) ? (
-        <View
-          accessible
-          accessibilityLabel={`${hostName} · ${hostStatus}`}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 }}
-        >
-          {/* The host's dot belongs to its icon, so a long line never pushes it into the actions. */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-            <Monitor size={11} color={c.text2} />
-            <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
-          </View>
-          <T
-            maxFontSizeMultiplier={BAR_TEXT_CAP}
-            size={font.caption}
-            tone="text2"
-            numberOfLines={1}
-            style={{ flexShrink: 1, minWidth: 0 }}
-          >
-            {hostName}
-          </T>
-        </View>
+    )
+  }
+  // A project names its host only with several to tell apart, or while it is not reachable.
+  const namesHost = !inChat || projectNamesHost(shown.hosts, hostOnline)
+  const parts: FittingPart[] = [
+    ...stands,
+    ...(namesHost
+      ? [
+          {
+            // The host's dot belongs to its icon.
+            mark: (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                <Monitor size={11} color={c.text2} />
+                <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
+              </View>
+            ),
+            markWidth: 19,
+            word: hostName,
+            rank: 1,
+          },
+        ]
+      : []),
+  ]
+  return (
+    <View style={LINE}>
+      {button}
+      {parts.length ? (
+        <FittingLine
+          label={[...spoken, ...(namesHost ? [`${hostName} · ${hostStatus}`] : [])].join(' · ')}
+          parts={parts}
+        />
       ) : null}
     </View>
   )

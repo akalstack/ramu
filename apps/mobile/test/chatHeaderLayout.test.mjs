@@ -7,22 +7,14 @@ const screen = readFileSync(new URL('../src/app/chat/[id]/index.tsx', import.met
 // The line under the title is a component of its own, shared by the light first page and the thread that takes over.
 const line = readFileSync(new URL('../src/components/ThreadSubtitle.tsx', import.meta.url), 'utf8')
 
-// The header's status line sits in a column the bar sizes to what its actions leave, at any text size: every word in it
-// gives way (and cuts with an ellipsis) instead of pushing the host's dot or the thread count into the action pill.
-test('the chat header line truncates instead of running into the actions', () => {
-  const subtitle = line.slice(line.indexOf('  return chat.projectId'))
-  for (const text of subtitle.matchAll(/<T\b[^>]*>/g)) assert.match(text[0], /flexShrink: 1/, text[0])
-  const glyph = line.slice(line.indexOf('const headerGlyph'), line.indexOf('  return chat.projectId'))
-  for (const text of glyph.matchAll(/<T\b[\s\S]*?>/g)) assert.match(text[0], /flexShrink: 1, minWidth: 0/, text[0])
+test('the line under the title holds only marks and whole words', () => {
+  // Every word goes through FittingLine, which leaves out what does not fit; nothing there is cut or pushed out.
+  assert.doesNotMatch(line, /<T\b/)
+  assert.equal(line.match(/<FittingLine/g).length, 2)
 })
 
-test('a chat names its host with the online dot beside the host icon, not after the name', () => {
-  const chatLine = line.slice(line.indexOf('<ThreadsButton'))
-  const icon = chatLine.indexOf('<Monitor')
-  const dot = chatLine.indexOf('<ConnectionDot')
-  // The words on screen, on a line of their own; the label a screen reader says comes before the icon.
-  const name = chatLine.search(/^\s*\{hostName\}$/m)
-  assert.ok(icon >= 0 && dot > icon && name > dot)
+test('a chat names its host with the online dot beside the host icon', () => {
+  assert.match(line, /<Monitor[^>]*>\s*<ConnectionDot[^>]*>\s*<\/View>\s*\),\s*markWidth: 19,\s*word: hostName/)
 })
 
 test('a chat has one Threads button in its header, and the list in its menu and its details', () => {

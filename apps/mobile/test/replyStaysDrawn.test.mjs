@@ -56,6 +56,7 @@ const { Markdown } = real(new URL('../src/components/Markdown.tsx', import.meta.
   '../runtime/imageRatio': {},
   './ImagePreview': {},
   './SmoothImage': {},
+  './SidewaysScroll': { SidewaysScroll: 'SidewaysScroll' },
   './NativeMarkdown': { NativeMarkdown: 'NativeMarkdown', TextMarkContext: { value: null }, nativeMarkdown: true },
 })
 

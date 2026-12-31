@@ -1,8 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
-import { Button } from '@/components/desktop-button'
-import { ChevronDown } from '@/icons'
-import { t, useLanguage } from '../i18n'
+import { ShowMore } from './show-more'
 
 /** Clamped text hides some of itself when its box is shorter than what it holds; a pixel of rounding is not hidden text. */
 export const clampOverflows = (box: { scrollHeight: number; clientHeight: number }) =>
@@ -25,7 +23,6 @@ export function ClampedText({
   /** The same text drawn another way, such as in code colours. */
   children?: ReactNode
 }) {
-  useLanguage()
   const box = useRef<HTMLParagraphElement>(null)
   const [open, setOpen] = useState(false)
   const [overflows, setOverflows] = useState(false)
@@ -53,18 +50,7 @@ export function ClampedText({
       >
         {children || text}
       </p>
-      {(overflows || open) && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="-ml-2 gap-1 font-normal"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? t('Show less') : t('Show more')}
-          <ChevronDown size={12} className={cn('transition-transform', open && 'rotate-180')} aria-hidden="true" />
-        </Button>
-      )}
+      {(overflows || open) && <ShowMore open={open} onToggle={() => setOpen((value) => !value)} />}
     </div>
   )
 }

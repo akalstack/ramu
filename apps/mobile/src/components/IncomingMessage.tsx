@@ -9,6 +9,7 @@ import { markSource } from '../runtime/textMark'
 import { font, radius, slopFor, space, TEXT_SCALE, useTheme } from '../theme'
 import { Markdown } from './Markdown'
 import { useRememberedOpen } from './openRows'
+import { ShowMore } from './ShowMore'
 import { clearOf, gradientStyle } from './OverflowRow'
 import { TextMarkContext } from './NativeMarkdown'
 import { RowTime } from './TranscriptRow'
@@ -72,10 +73,9 @@ export function IncomingMessage({
   const folds = preview !== null || foldsText(words, height, LINES, line)
   const long = !!read || folds
   const folded = folds && !open
-  useRowResize(`${open}:${long}:${folds}`)
+  useRowResize(`${open}:${long}:${folds}`, open, 'foot')
   // Past a few thousand points iOS leaves a text blank, so a closed one draws only its beginning.
   const shown = open ? words : (preview ?? words)
-  const more = open ? say('Show less') : say('Show more')
   return (
     <View style={{ alignSelf: 'flex-end', maxWidth: '86%', alignItems: 'flex-end' }}>
       <View
@@ -143,21 +143,7 @@ export function IncomingMessage({
           ) : null}
         </View>
         {read && open ? <Markdown text={read} density="compact" muted /> : null}
-        {long && !(reveal && !asked) ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: open }}
-            hitSlop={8}
-            onPress={() => {
-              tap()
-              setAsked(!asked)
-            }}
-          >
-            <T size={font.control} weight="500" style={{ color: c.accent }}>
-              {more}
-            </T>
-          </Pressable>
-        ) : null}
+        {long && !(reveal && !asked) ? <ShowMore open={open} onToggle={() => setAsked(!asked)} /> : null}
       </View>
       {status}
     </View>

@@ -205,7 +205,6 @@ import {
   Button,
   Card,
   Chip,
-  ClampedText,
   IconButton,
   SHEET_SETTLE_MS,
   Sheet,
@@ -294,6 +293,8 @@ import { ActionAnswers, OpenThreadViewer } from './ActionPlaceButton'
 import { useOpenThread } from './paneContext'
 import { afterDismissals, whenUncovered } from '../runtime/presentation'
 import { SmoothImage } from './SmoothImage'
+import { ClampedText } from './ClampedText'
+import { ShowMore } from './ShowMore'
 import { useRowResize } from './useRowResize'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
@@ -1903,7 +1904,7 @@ export function UserBubble({
   // The row this message is; one still on its way has none, and comes after every row.
   const row = useContext(GalleryItem)
   const [expanded, setExpanded] = useRememberedOpen(row && `text:${row}`)
-  useRowResize(expanded)
+  useRowResize(expanded, expanded, 'foot')
   const actions = useContext(ReferenceContext)
   const segments = composerDraft(text + ' ').segments
   const quotes = segments.filter((part): part is DraftChip => part.kind === 'quote')
@@ -1979,8 +1980,7 @@ export function UserBubble({
           .join('')
           .trim()
       : null
-  // Code and tables scroll sideways, which needs a width to scroll within: a bubble that only fits its content gave
-  // them none, so it came out shorter than its own content and was drawn over the reply below.
+  // Code and tables scroll sideways, so their bubble is as wide as it can be, whatever its lines need.
   const wide = plain !== null && /^\s*(```|~~~|\|.*\|)/m.test(plain)
   const chipsLong =
     plain === null &&
@@ -2021,16 +2021,7 @@ export function UserBubble({
         >
           {plain !== null ? (
             <ReferenceContext.Provider value={quoteActions}>
-              <LongMessage
-                text={plain}
-                expanded={expanded}
-                label={expanded ? say('Show less') : say('Show more')}
-                accent={c.accent}
-                onToggle={() => {
-                  tap()
-                  setExpanded((open) => !open)
-                }}
-              />
+              <LongMessage text={plain} expanded={expanded} onToggle={() => setExpanded((open) => !open)} />
             </ReferenceContext.Provider>
           ) : hasText ? (
             <>
@@ -2043,21 +2034,7 @@ export function UserBubble({
               >
                 {body}
               </T>
-              {chipsLong ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded }}
-                  hitSlop={8}
-                  onPress={() => {
-                    tap()
-                    setExpanded((open) => !open)
-                  }}
-                >
-                  <T size={font.control} weight="500" style={{ color: c.accent }}>
-                    {expanded ? say('Show less') : say('Show more')}
-                  </T>
-                </Pressable>
-              ) : null}
+              {chipsLong ? <ShowMore open={expanded} onToggle={() => setExpanded((open) => !open)} /> : null}
             </>
           ) : null}
         </View>
@@ -2082,7 +2059,7 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
   const context = useMemo(() => sentContext(raw), [raw])
   const [open, setOpen] = useState<number | null>(null)
   const [openElement, setOpenElement] = useState<number | null>(null)
-  useRowResize(`${open}:${openElement}`)
+  useRowResize(`${open}:${openElement}`, open !== null || openElement !== null)
   if (!hasSentContext(context)) return null
   const where = (comment: SentReviewComment) => {
     if (comment.scope === 'file') return say('File')
@@ -2185,19 +2162,7 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
 const FOLDED_LINES = 12
 
 /** A sent message, or only its beginning with a control to show the rest when it is long. */
-function LongMessage({
-  text,
-  expanded,
-  label,
-  accent,
-  onToggle,
-}: {
-  text: string
-  expanded: boolean
-  label: string
-  accent: string
-  onToggle: () => void
-}) {
+function LongMessage({ text, expanded, onToggle }: { text: string; expanded: boolean; onToggle: () => void }) {
   const preview = useMemo(() => messagePreview(text), [text])
   const marks = useContext(TextMarkContext)
   const target = useFindTarget()
@@ -2215,13 +2180,7 @@ function LongMessage({
   return (
     <>
       <Markdown text={expanded || reveal ? text : preview} />
-      {reveal && !expanded ? null : (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded }} hitSlop={8} onPress={onToggle}>
-          <T size={font.control} weight="500" style={{ color: accent }}>
-            {label}
-          </T>
-        </Pressable>
-      )}
+      {reveal && !expanded ? null : <ShowMore open={expanded} onToggle={onToggle} />}
     </>
   )
 }
@@ -2431,6 +2390,7 @@ function askedBeside(
 function ToolDiff({ diff }: { diff: { path: string; oldText?: string | null; newText: string } }) {
   const say = useSay()
   const [whole, setWhole] = useState(false)
+  useRowResize(whole)
   const file = useMemo(
     () => changedFile(diff.path, '', diff.oldText ?? '', diff.newText),
     [diff.path, diff.oldText, diff.newText],
@@ -2997,9 +2957,7 @@ function ActionCard({ item, chatId }: { item: QuestionItem; chatId: string }) {
 
 /** Why the person is asked, small and quiet; a long one shows its start until it is opened. */
 function ActionReason({ text, open, onToggle }: { text: string; open: boolean; onToggle: () => void }) {
-  const say = useSay()
-  const { c } = useTheme()
-  useRowResize(open)
+  useRowResize(open, open, 'foot')
   if (text.trim().length <= REASON_LETTERS) return <Markdown text={text} density="compact" muted />
   return (
     <View style={{ gap: space.xs }}>
@@ -3010,20 +2968,7 @@ function ActionReason({ text, open, onToggle }: { text: string; open: boolean; o
           {questionPreview(text, REASON_LETTERS)}
         </T>
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        hitSlop={8}
-        onPress={() => {
-          tap()
-          onToggle()
-        }}
-        style={{ alignSelf: 'flex-start' }}
-      >
-        <T size={font.control} weight="500" style={{ color: c.accent }}>
-          {open ? say('Show less') : say('Show more')}
-        </T>
-      </Pressable>
+      <ShowMore open={open} onToggle={onToggle} />
     </View>
   )
 }
@@ -3233,7 +3178,7 @@ function QuestionOptions({
 }) {
   const say = useSay()
   const [expanded, setExpanded] = useRememberedOpen(`more:${questionKey(q)}`)
-  useRowResize(expanded)
+  useRowResize(expanded, expanded, 'foot')
   const { rows, hidden } = questionOptionRows(q.options, { expanded, picked: new Set(picked) })
   // A heading starts a list of its own, so the choices under it stay together.
   const groups: { heading?: string; options: AgentQuestion['options'] }[] = []
@@ -3860,6 +3805,7 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
     })
   }
   const [all, setAll] = useState(false)
+  useRowResize(all)
   const shown = all ? item.files : item.files.slice(0, FIRST_FILES)
   const single = item.files.length === 1
   const name = (path: string) => path.split('/').pop() ?? path
@@ -4578,6 +4524,8 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   const [steps, setSteps] = useState<readonly string[]>([])
   const [open, setOpen] = useFold([`work:${item.from}`, ...steps], [])
   const [work, setWork] = useState<readonly TranscriptItem[] | 'loading' | 'failed' | null>(null)
+  // What it holds arrives after it is opened.
+  useRowResize(work, Array.isArray(work))
   const reading = useRef(false)
   // Read by Find already, when a match of it is what opens this row.
   const readByFind = useContext(FindWork).get(workKey(item))

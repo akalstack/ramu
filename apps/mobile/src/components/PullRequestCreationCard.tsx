@@ -10,7 +10,8 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { Spinner } from './Spinner'
-import { Button, Card, ClampedText, T } from './ui'
+import { ClampedText } from './ClampedText'
+import { Button, Card, T } from './ui'
 
 /** Where a pull request being created will be, as on the desktop: what the host is doing, or why it could not. */
 export function PullRequestCreationCard({
