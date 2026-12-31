@@ -217,7 +217,7 @@ it('gives a helper that is all its card holds the card’s own corners, and one 
   expect(draw(false)).not.toContain('p-1')
 })
 
-it('fills a closed group’s card whole, and keeps its line inside once rows are under it', () => {
+it('fills a group’s card to its edges with its line, shut or open', () => {
   const line = (memoryKey: string, tasks: AgentTask[]) =>
     classes(
       renderToStaticMarkup(
@@ -232,9 +232,8 @@ it('fills a closed group’s card whole, and keeps its line inside once rows are
       'bg-clip-border',
     )
   const [a, b] = [helper('a', 'completed'), helper('b', 'completed')]
-  expect(line('closed', [a, b])).toEqual(expect.arrayContaining([CORNER, '-m-1', 'h-9', 'px-3']))
+  const whole = expect.arrayContaining(['card-head', '-m-1', 'h-9', 'px-3'])
+  expect(line('closed', [a, b])).toEqual(whole)
   // One helper with others before it starts open.
-  const open = line('open', [a])
-  expect(open).toEqual(expect.arrayContaining(['rounded-(--radius-row)', 'h-7', 'px-2']))
-  expect(open).not.toContain('-m-1')
+  expect(line('open', [a])).toEqual(whole)
 })

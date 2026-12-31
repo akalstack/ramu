@@ -79,7 +79,7 @@ function Group({
       <h3 className="m-0 text-control font-medium">
         <Button
           variant="ghost"
-          className="h-auto w-full justify-start font-medium gap-2 rounded-(--radius-m) px-3 py-2 text-left hover:bg-hover"
+          className="card-head h-auto w-full justify-start font-medium gap-2 [--card-corner:var(--radius-m)] px-3 py-2 text-left hover:bg-hover"
           aria-expanded={open}
           onClick={onToggle}
         >
@@ -166,7 +166,7 @@ function CallResult({ call, number, total }: { taskId: string; call: SourceCall;
     <li className="rounded-(--radius-s) bg-muted/40">
       <Button
         variant="ghost"
-        className="h-auto w-full justify-start font-normal gap-2 rounded-(--radius-s) px-2 py-1 text-left text-caption hover:bg-hover"
+        className="card-head h-auto w-full justify-start font-normal gap-2 [--card-corner:var(--radius-s)] px-2 py-1 text-left text-caption hover:bg-hover"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >

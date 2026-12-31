@@ -405,6 +405,8 @@ kbd,
     .workspace-tools,
     .composer,
     .composer-tray,
+    .composer-tray-header,
+    [data-state-line],
     .msg.user,
     .settings-page,
     .dialog,
@@ -971,6 +973,17 @@ kbd,
   --hover: var(--over-row);
   --row-hover: var(--over-row);
   --fill-hover: var(--over-row);
+}
+
+/* `card-head`: the line a card opens and folds with. Its fill reaches the card's edges with the card's own corners, and is
+   straight at the bottom while the card is open, where the rest of the card goes on. `--card-corner` is the corner inside
+   the card's border, for a card that is not the usual one. */
+.card-head {
+  border-radius: var(--card-corner, calc(var(--radius-m) - 1px));
+}
+.card-head:is([aria-expanded='true'], :has(> .row-main[aria-expanded='true'])) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 /* `swap-row`: a row whose buttons (`swap-actions`) take the place of its time or mark (`swap-rest`) while it is pointed

@@ -39,7 +39,7 @@ export function ElsewhereChanges({
     <div className="flex flex-col gap-1">
       {groups.map((group) => (
         <Collapsible key={groupKey(group)} className="rounded-(--radius-s) bg-card">
-          <div className="row-fill flex items-center gap-1 rounded-(--radius-s) p-[2px_4px]">
+          <div className="card-head row-fill flex items-center gap-1 p-[2px_4px] [--card-corner:var(--radius-s)]">
             <CollapsibleTrigger
               render={<Button variant="ghost" size="sm" className="row-main group min-w-0 flex-1 justify-start" />}
             >

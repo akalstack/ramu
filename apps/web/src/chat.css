@@ -26,9 +26,21 @@
   min-width: 0;
   box-sizing: border-box;
   margin: 0 auto calc(-1 * var(--composer-tray-overlap));
-  padding: 2px 6px calc(2px + var(--composer-tray-overlap));
+  --tray-gutter: 6px;
+  padding: 2px var(--tray-gutter) calc(2px + var(--composer-tray-overlap));
   border-radius: var(--radius-l) var(--radius-l) 0 0;
   background: var(--composer-tray);
+}
+/* What a line of the tray reaches past itself: up to the tray's edge when it is the first, and under the message box when
+   nothing shows below it. */
+.composer-tray > :first-child {
+  --line-above: 2px;
+  --line-corner: var(--radius-l);
+}
+.composer-tray > :last-child,
+.composer-tray:not(:has(> .composer-tray-stack .composer-tray-chip-trigger))
+  > :is(.composer-tray-section, [data-thread-states], [data-state-line]):nth-last-child(2):has(+ .composer-tray-stack) {
+  --line-below: calc(2px + var(--composer-tray-overlap));
 }
 .composer-tray.start-chips {
   flex-direction: column;
@@ -51,6 +63,11 @@
 }
 .chat-tray > * + * {
   border-top: 1px solid var(--line);
+  /* From edge to edge of the tray, past the line's own box. */
+  border-image: linear-gradient(var(--line) 0 0) 1 / 1px 0 0 / 0 var(--tray-gutter);
+}
+.chat-tray > .row-fill {
+  border-image-outset: 0;
 }
 /* Sections with nothing to show draw no chip. A row without chips goes, and its divider with it; a tray holding only
    that row goes too, so no empty panel sits behind the composer. */
@@ -174,8 +191,21 @@
   border-radius: var(--radius-s);
 }
 .composer-tray-section:has([data-panel-open]) > .composer-tray-header {
+  --line-below: 0px;
   border-bottom: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--line-corner, 0) var(--line-corner, 0) 0 0;
+}
+/* A line that can be pressed fills the tray from edge to edge, with the tray's own corners. What it gains as padding it
+   takes back as margin, so its words stand where they would without a fill. */
+.composer-tray .composer-tray-header,
+.composer-tray .row-fill[data-state-line] {
+  min-height: calc(28px + var(--line-above, 0px) + var(--line-below, 0px));
+  margin: calc(-1 * var(--line-above, 0px)) calc(-1 * var(--tray-gutter)) calc(-1 * var(--line-below, 0px));
+  padding: var(--line-above, 0px) var(--tray-gutter) var(--line-below, 0px);
+  border-radius: var(--line-corner, 0) var(--line-corner, 0) 0 0;
+}
+.composer-tray .row-fill[data-state-line] {
+  padding-inline: calc(var(--tray-gutter) + 4px);
 }
 .composer-tray-trigger {
   display: flex;
