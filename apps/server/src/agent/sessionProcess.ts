@@ -11,6 +11,9 @@ import { ruleDelivery } from '@ramu/shared/rules'
 import { UPDATE_EVENT_SQL } from './eventRevision'
 import { providerName } from '@ramu/shared/providers/providers'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
+import type { RestoredWorktree } from '../workspace/worktreeRestore'
+import { DriveNotConnected } from '../workspace/worktreeRestore'
+import { driveAway } from '../workspace/ramuFolder'
 import { FolderGone, ResumeUnavailable, SessionInUse, type AgentRunner, type AgentRunnerFactory } from './agentRunner'
 import type {
   AppPreferences,
@@ -151,6 +154,9 @@ export interface SessionProcessHost
   turnNote(): AgentService['turnNote']
   loadsLearned(): AgentService['loadsLearned']
   scratchpad(): AgentService['scratchpad']
+  restoreFolder(): AgentService['restoreFolder']
+  worktreeMissing(): AgentService['worktreeMissing']
+  stopMark(id: string): StopMark | null
   scratchpadFull(): AgentService['scratchpadFull']
   takeHeldClaudeTokens(): string[]
   preferences(): AppPreferences | undefined
@@ -660,6 +666,53 @@ export class SessionProcess {
   }
 
   /**
+   * Makes the thread's missing folder again before a turn whose message is already recorded, and says so in one line.
+   * False when the turn does not go on: the thread then says why, or was stopped meanwhile.
+   */
+  async bringFolderBack(id: string): Promise<boolean> {
+    const { taskId, cwd } = this.host.get(id)
+    // A process still open from the last turn stays in the folder that is gone, even once another is in its place.
+    if (!existsSync(cwd)) this.halt(id)
+    this.host.setState(id, 'starting')
+    const revision = this.host.revisions.get(id) ?? 0
+    const mark = this.host.stopMark(id)?.at
+    let failure: unknown = null
+    let restored: RestoredWorktree[] = []
+    try {
+      await this.host.draining.get(id)
+      restored = (await this.host.restoreFolder()?.(taskId)) ?? []
+      if (!existsSync(cwd)) failure = driveAway(cwd) ? new DriveNotConnected(cwd) : new FolderGone(cwd)
+    } catch (error) {
+      failure = error
+    }
+    if (this.host.shutdown()) return false
+    if (restored.length) this.host.record(id, { kind: 'worktree-restored', worktrees: restored })
+    if (revision !== (this.host.revisions.get(id) ?? 0)) return false
+    // Stop while nothing ran yet had no process to end.
+    if (mark !== this.host.stopMark(id)?.at) {
+      this.host.setState(id, 'stopped')
+      return false
+    }
+    // Only another repository's folder is missing: the thread goes on in its own, and is not held up again for it.
+    if (failure && existsSync(cwd)) {
+      console.warn('Bringing a thread’s worktree back:', failure)
+      this.unrestorable.add(id)
+      return true
+    }
+    if (failure) this.fail(id, failure)
+    return !failure
+  }
+
+  /** Threads missing a repository's folder, though not the one they work in, that could not be brought back. */
+  private readonly unrestorable = new Set<string>()
+
+  /** Whether the folder the thread works in, or that of another repository of it, has to be made again first. */
+  folderMissing(id: string): boolean {
+    const { cwd, taskId } = this.host.get(id)
+    return !existsSync(cwd) || (!this.unrestorable.has(id) && (this.host.worktreeMissing()?.(taskId) ?? false))
+  }
+
+  /**
    * `forkAt` forks `resume` as a new provider session ending at that message (Claude Code only), leaving it as it is.
    * `historyEnd` says how many events came before the message when it is already recorded (see `carry`). Throws
    * `MessageTooLarge`, with nothing sent or recorded, when a message still to be recorded cannot go out.
@@ -681,15 +734,24 @@ export class SessionProcess {
       prompt = `${unsent.text}${goals < 0 ? '' : prompt.slice(goals)}`
       attachments = unsent.attachments
     }
+    if (this.folderMissing(id)) {
+      // Counted before the message, which is recorded now and so is not part of what went before it.
+      const before = recordUser ? this.host.eventCount(id) : historyEnd
+      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
+      void this.bringFolderBack(id).then((back) => {
+        if (!back) return
+        try {
+          this.launch(id, prompt, resume, false, attachments, from, forkAt, before)
+        } catch (error) {
+          this.fail(id, error)
+        }
+      })
+      return
+    }
     // In a chat the words reach the agent as they are, and it starts a thread with that goal.
     const explicitGoal =
       this.host.offersGoals(id) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal && !unsent) this.host.setGoal(id, explicitGoal[1]!, true)
-    if (!existsSync(s.cwd)) {
-      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
-      this.fail(id, new FolderGone(s.cwd))
-      return
-    }
     // It answers someone who may only ask: the host gives it nothing of the owner's (see askerLimit.ts).
     const asker = answersAsker(this.db, s.taskId)
     if (asker && !ASKER_PROVIDERS.has(s.provider)) {

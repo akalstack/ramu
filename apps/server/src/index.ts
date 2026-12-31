@@ -3538,6 +3538,12 @@ const historyTrim = new HistoryTrim(db, {
 // A chat's agent is told with each message which work it already has going, so it continues that work there.
 // Each thread carries its agent's state, goal and wait for room, so one queued for a host slot never reads as finished.
 agents.scratchpad = (taskId) => workspace.scratchpads.ensure(taskId)
+agents.worktreeMissing = (taskId) => workspace.worktreeMissing(taskId)
+agents.restoreFolder = async (taskId) => {
+  const restored = await workspace.bringWorktreesBack(taskId)
+  if (restored.length) send('workspace:changed', {})
+  return restored
+}
 agents.scratchpadFull = (taskId) => workspace.scratchpads.fullMessage(taskId)
 agents.threadHold = (taskId) => threadHolds({ computer, admission, agents, commandQueue, pauser })(taskId)
 agents.turnNote = (session) => {

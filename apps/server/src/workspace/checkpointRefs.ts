@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path'
 import { GitError, git } from './git'
 
 /** Checkpoint and marker commits are Ramu's own, so they never borrow the person's Git author. */
-const RAMU_AUTHOR = {
+export const RAMU_AUTHOR = {
   GIT_AUTHOR_NAME: 'Ramu',
   GIT_AUTHOR_EMAIL: 'checkpoint@ramu.invalid',
   GIT_COMMITTER_NAME: 'Ramu',

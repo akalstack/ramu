@@ -13602,5 +13602,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This profile already has cookies for every website you chose. Replace one, or choose others.': 'Profil ini sudah punya cookie untuk semua situs web yang Anda pilih. Ganti salah satunya, atau pilih yang lain.',
   'The cookies could not be saved, so this profile is as it was before.': 'Cookie tidak bisa disimpan, jadi profil ini tetap seperti semula.',
   'Some cookies could not be removed. Close the tabs of this profile and try again.': 'Sebagian cookie tidak bisa dihapus. Tutup tab profil ini lalu coba lagi.',
+  'The drive is not connected': 'Drive tidak terhubung',
+  'The missing worktree was made again on {0}.': 'Worktree yang hilang dibuat lagi di {0}.',
+  'The missing worktrees of {0} were made again.': 'Worktree {0} yang hilang dibuat lagi.',
+  'Changes that were not committed are not in it. Ramu kept a copy in Git: {0}':
+    'Perubahan yang belum di-commit tidak ada di dalamnya. Ramu menyimpan salinannya di Git: {0}',
+  'Changes that were not committed could not be brought back.':
+    'Perubahan yang belum di-commit tidak bisa dikembalikan.',
   'That request expired. Ask the device to try again.': 'Permintaan itu sudah kedaluwarsa. Minta perangkatnya mencoba lagi.',
 }

@@ -189,6 +189,13 @@ export class AgentService {
   onRewound: ((id: string, seq: number) => void) | undefined
   /** The thread's scratchpad, made now if it is not there yet; set by the host, absent in tests. */
   scratchpad: ((taskId: string) => string) | undefined
+  /** Whether a folder of the thread's own worktrees is not on disk; set by the host, absent in tests. */
+  worktreeMissing: ((taskId: string) => boolean) | undefined
+  /**
+   * Makes the missing folders of a thread's own worktrees again, saying which, or throws with why it cannot; set by the
+   * host, absent in tests.
+   */
+  restoreFolder: ((taskId: string) => Promise<import('./workspace/worktreeRestore').RestoredWorktree[]>) | undefined
   /** What the agent is told once the thread's scratchpad is at its cap, or null while it has room. */
   scratchpadFull: ((taskId: string) => Promise<string | null>) | undefined
   /** Names of saved Claude tokens to tell the person about, once. */
@@ -496,6 +503,10 @@ export class AgentService {
       turnNote: () => this.turnNote,
       loadsLearned: () => this.loadsLearned,
       scratchpad: () => this.scratchpad,
+      restoreFolder: () => this.restoreFolder,
+      worktreeMissing: () => this.worktreeMissing,
+      folderMissing: (id) => parts.process.folderMissing(id),
+      bringFolderBack: (id) => parts.process.bringFolderBack(id),
       scratchpadFull: () => this.scratchpadFull,
       takeHeldClaudeTokens: () => this.takeHeldClaudeTokens?.() ?? [],
       settleTasks: (...a) => parts.tasks.settleTasks(...a),

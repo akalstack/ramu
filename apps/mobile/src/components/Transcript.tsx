@@ -1148,7 +1148,8 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
   const retrying = useRef(false)
   // While a usage limit holds the thread, the tray above the composer owns trying again.
   const canRetry =
-    (action === 'retry' || action === 'switch-back') &&
+    !!action &&
+    ['retry', 'switch-back', 'continue'].includes(action) &&
     last &&
     !limitWaitOf(chat.items, chat.doneAt) &&
     !!chat.sessionId &&
@@ -1170,30 +1171,33 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
         ongoing
         line={{ text: first, tone: 'bad', preview: true }}
         actions={
-          canRetry ? (
-            <RowAction
-              label={say(action === 'retry' ? 'Try again' : SWITCH_BACK)}
-              primary
-              onPress={() => {
-                if (retrying.current) return
-                retrying.current = true
-                void Promise.resolve(menu?.beforeRetry?.())
-                  .then(() =>
-                    store.invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], []),
-                  )
-                  .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-                  .finally(() => {
-                    retrying.current = false
-                  })
-              }}
-            />
-          ) : canContinue ? (
-            <RowAction
-              label={menu.inChat ? say('Continue in new project') : say('Continue in new thread')}
-              primary
-              onPress={() => menu.continueElsewhere?.()}
-            />
-          ) : null
+          <>
+            {canContinue ? (
+              <RowAction
+                label={menu.inChat ? say('Continue in new project') : say('Continue in new thread')}
+                primary
+                onPress={() => menu.continueElsewhere?.()}
+              />
+            ) : null}
+            {canRetry ? (
+              <RowAction
+                label={say(action === 'switch-back' ? SWITCH_BACK : 'Try again')}
+                primary={!canContinue}
+                onPress={() => {
+                  if (retrying.current) return
+                  retrying.current = true
+                  void Promise.resolve(menu?.beforeRetry?.())
+                    .then(() =>
+                      store.invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], []),
+                    )
+                    .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+                    .finally(() => {
+                      retrying.current = false
+                    })
+                }}
+              />
+            ) : null}
+          </>
         }
       >
         {/* Drawn by the Markdown view so its words select with the same native menu as any reply. */}
@@ -1834,7 +1838,7 @@ function NoteRow({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> }) 
   const title = item.titleCopy
     ? say(item.titleCopy.text, item.titleCopy.values)
     : say(item.goalNote ? GOAL_NOTE_LABELS[item.goalNote] : item.title)
-  const detail = item.detail ? (item.detailIsCopy ? say(item.detail) : item.detail) : ''
+  const detail = item.detail ? (item.detailIsCopy ? say(item.detail, item.detailValues) : item.detail) : ''
   const { first, more } = rowPreview(detail)
   return (
     <TranscriptRow

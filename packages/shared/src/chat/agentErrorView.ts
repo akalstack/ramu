@@ -12,7 +12,9 @@ const KINDS: [RegExp, AgentErrorView][] = [
     new RegExp(`^${ASKER_PROVIDER_REFUSED.slice(0, 60)}`),
     { title: 'This thread runs on Claude Code', action: 'switch-back' },
   ],
-  // Nothing can run in a folder that is not there; trying again only helps once it is back.
+  // A folder on a drive that is unplugged is not gone: once the drive is back, the same message goes on.
+  [/^The drive with this folder is not connected\b/, { title: 'The drive is not connected', action: 'retry' }],
+  // Nothing can run in a folder that is not there. Trying again makes it again, once what the message names is put right.
   [/^The folder this thread works in is gone\b/, { title: 'The folder is gone', action: 'continue' }],
   // Every login of the provider is off (or none is on): another model cannot fix it, turning a login on can.
   [
@@ -56,6 +58,13 @@ const KINDS: [RegExp, AgentErrorView][] = [
     { title: 'Connection problem', action: 'retry' },
   ],
 ]
+
+/**
+ * Whether the error's own card carries the step that goes on, a new thread, so the strip above the message box would
+ * only say the same again with a step that may not work.
+ */
+export const cardGoesOn = (message: string | undefined | null) =>
+  !!message && agentErrorView(message).action === 'continue'
 
 /** Reads a provider's error text, which has no codes across providers, into a title and a way forward. */
 export function agentErrorView(message: string): AgentErrorView {

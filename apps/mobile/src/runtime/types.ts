@@ -410,6 +410,8 @@ export type TranscriptItem = (
       titleCopy?: { text: string; values?: import('@ramu/shared/i18n').TranslationValues }
       /** The detail is Ramu's own catalog copy rather than text from the person or an agent, so it is translated. */
       detailIsCopy?: true
+      /** What fills the detail's places when it is catalog copy. */
+      detailValues?: import('@ramu/shared/i18n').TranslationValues
       detail?: string
       failed?: boolean
       /** Set on a goal's turning-point note, so the title follows the app language. */

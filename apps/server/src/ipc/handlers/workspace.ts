@@ -743,6 +743,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
                   prefix: input.branchPrefix,
                 })
               },
+          true,
         )
       },
     },

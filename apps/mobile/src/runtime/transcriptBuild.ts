@@ -63,6 +63,7 @@ const TURN_LOCAL: ReadonlySet<AgentEvent['kind']> = new Set<AgentEvent['kind']>(
   'repository-rename',
   'tool-suggestion',
   'checkout-clash',
+  'worktree-restored',
   'project-context',
   'project-started',
   'files-sent',

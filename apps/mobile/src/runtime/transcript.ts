@@ -27,6 +27,7 @@ import {
   type MatchedApproval,
 } from '@ramu/shared/chat/resolvedApprovals'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
+import { worktreeRestoredLine } from '@ramu/shared/chat/worktreeRestored'
 import { DONE_REASON_LINES } from '@ramu/shared/threadCleanup'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
 import { QUEUE_CHANGED_LINES, QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
@@ -298,7 +299,18 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({ kind: 'note', id, thread: e, ...noteTitle('“{0}” started.', { 0: e.title }) })
     else if (e.kind === 'subagent-held')
       items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle(SUBAGENT_HOLD_LINES[e.why]) })
-    else if (e.kind === 'queue-resumed')
+    else if (e.kind === 'worktree-restored') {
+      const { title, detail } = worktreeRestoredLine(e)
+      items.push({
+        kind: 'note',
+        id,
+        icon: 'recovery',
+        ...noteTitle(title.text, title.values),
+        detail: detail.text,
+        detailIsCopy: true,
+        detailValues: detail.values,
+      })
+    } else if (e.kind === 'queue-resumed')
       items.push({
         kind: 'note',
         id,

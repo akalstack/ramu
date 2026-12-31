@@ -1,5 +1,6 @@
 // What the line above a thread's message box says it needs, from the items Needs you lists. No React Native in here, so
 // it is unit tested.
+import { cardGoesOn } from '@ramu/shared/chat/agentErrorView'
 import type { NeedsYouChat } from '@ramu/shared/needsYou'
 import { isHostRow } from '@ramu/shared/needsYou'
 import { byUrgency } from '@ramu/shared/needsYouOrder'
@@ -35,7 +36,7 @@ export function lineReasons({
     return [row, ...rest].flatMap(rowReasons)
   })
   return [
-    ...(failed ? rowReasons({ kind: 'failure', chat: failed }) : []),
+    ...(failed && !cardGoesOn(failed.failure) ? rowReasons({ kind: 'failure', chat: failed }) : []),
     ...listed.filter(({ kind }) => kind !== 'failure' && !(asked && kind === 'request')),
   ].sort(byUrgency)
 }

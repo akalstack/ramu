@@ -79,10 +79,10 @@ export function ErrorNote({
                 {inChat ? t('Continue in new project') : t('Continue in new thread')}
               </Button>
             )}
-            {(action === 'retry' || action === 'switch-back') && onRetry && (
+            {(action === 'retry' || action === 'switch-back' || action === 'continue') && onRetry && (
               <Button variant="secondary" size="xs" className="gap-1.5" onClick={onRetry}>
                 <RotateCcw size={13} />
-                {t(action === 'retry' ? 'Try again' : SWITCH_BACK)}
+                {t(action === 'switch-back' ? SWITCH_BACK : 'Try again')}
               </Button>
             )}
             <CopyButton text={message} />

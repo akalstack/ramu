@@ -801,6 +801,76 @@ describe('a thread whose folder is gone', () => {
     mkdirSync(folder)
     expect(await say(svc, s.id, 'DELTA')).toMatchObject({ cwd: folder })
   })
+
+  it('makes its worktree again on the next message, says so in one line, and sends the message once', async () => {
+    const svc = make()
+    const folder = realpathSync(mkdtempSync(join(tmp, 'work ')))
+    const s = svc.start('t', scopeOf(folder), 'ALPHA', codex)
+    await until(() => idle(svc, s.id))
+    svc.restoreFolder = async () => {
+      mkdirSync(folder)
+      return [{ repoName: 'site', branch: 'ramu/booking', kept: [] }]
+    }
+    for (const [stop, text] of [
+      [false, 'BRAVO'],
+      [true, 'CHARLIE'],
+    ] as const) {
+      if (stop) await svc.stopAndWait(s.id)
+      rmSync(folder, { recursive: true })
+      const before = svc.events(s.id).length
+      expect(await say(svc, s.id, text)).toMatchObject({ cwd: folder, resume: expect.any(String) })
+      const added = svc.events(s.id).slice(before)
+      expect(added.filter((event) => event.kind === 'user')).toHaveLength(1)
+      expect(added.filter((event) => event.kind === 'worktree-restored')).toHaveLength(1)
+      expect(added.filter((event) => event.kind === 'error')).toHaveLength(0)
+    }
+  })
+
+  it('says why it could not be made again, and stays stopped when the person stops it meanwhile', async () => {
+    const svc = make()
+    const folder = realpathSync(mkdtempSync(join(tmp, 'work ')))
+    const s = svc.start('t', scopeOf(folder), 'ALPHA', codex)
+    await until(() => idle(svc, s.id))
+    rmSync(folder, { recursive: true })
+    svc.restoreFolder = async () => {
+      throw new Error('The folder this thread works in is gone: the branch ramu/booking is no longer in site.')
+    }
+    await svc.send(s.id, 'BRAVO')
+    expect(svc.get(s.id).state).toBe('failed')
+    expect(svc.events(s.id).at(-2)).toMatchObject({ kind: 'error', message: expect.stringContaining('ramu/booking') })
+
+    const ran = starts.length
+    let restore = () => {}
+    svc.restoreFolder = () =>
+      new Promise((resolve) => {
+        restore = () => {
+          mkdirSync(folder)
+          resolve([{ repoName: 'site', branch: 'ramu/booking', kept: [] }])
+        }
+      })
+    const sent = svc.send(s.id, 'CHARLIE')
+    await until(() => svc.get(s.id).state === 'starting')
+    await svc.interrupt(s.id)
+    restore()
+    await sent
+    expect(svc.get(s.id).state).toBe('stopped')
+    expect(starts).toHaveLength(ran)
+  })
+
+  it('goes on in its own folder when only another repository’s cannot be made again, and asks once', async () => {
+    const svc = make()
+    const folder = realpathSync(mkdtempSync(join(tmp, 'work ')))
+    const s = svc.start('t', scopeOf(folder), 'ALPHA', codex)
+    await until(() => idle(svc, s.id))
+    svc.worktreeMissing = () => true
+    svc.restoreFolder = vi.fn(async () => {
+      throw new Error('gone')
+    })
+    await say(svc, s.id, 'BRAVO')
+    await say(svc, s.id, 'CHARLIE')
+    expect(svc.restoreFolder).toHaveBeenCalledOnce()
+    expect(svc.events(s.id).some((event) => event.kind === 'error')).toBe(false)
+  })
 })
 
 describe('a thread that has compacted many times', () => {

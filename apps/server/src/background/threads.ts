@@ -7260,7 +7260,9 @@ With continue (the default), a thread with no repository moves into this reposit
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
-        if (entry.mode === 'worktree' && !entry.workspaceId) await this.invoke('tasks.setup', [task.id])
+        // A shared worktree is ready, unless it was gone and the thread got a new one instead.
+        if (entry.mode === 'worktree' && (!entry.workspaceId || task.workspaceId !== entry.workspaceId))
+          await this.invoke('tasks.setup', [task.id])
         if (entry.unpackCheckpoint)
           for (const binding of this.workspace.listBindings(task.id)) await unpackCheckpoint(binding.cwd)
         if (entry.readOnly) markReadOnly(this.db, task.id)

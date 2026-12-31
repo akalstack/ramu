@@ -74,7 +74,7 @@ export function registerThreadStartHandlers(
     const settings = agentSettings.safeParse(start[1])
     const creation =
       settings.success && !('threadModel' in input) ? { ...input, threadModel: threadWorkModel(settings.data) } : input
-    return (await created.run(...created.args.parse([creation, plan]))) as { id: string }
+    return (await created.run(...created.args.parse([creation, plan]))) as { id: string; workspaceId?: string | null }
   }
   /** Starts the thread's agent, under the sending device's id for the first message when it gave one. */
   const startAgent = async (taskId: string, start: unknown[], messageId?: string) => {
@@ -214,7 +214,9 @@ export function registerThreadStartHandlers(
           at: Date.now(),
         }
         pending.set(task.id, entry)
-        void finish(task.id, entry, input.mode === 'worktree' && !input.workspaceId)
+        // A shared worktree is ready, unless it was gone and the thread got a new one instead.
+        const shared = !!input.workspaceId && task.workspaceId === input.workspaceId
+        void finish(task.id, entry, input.mode === 'worktree' && !shared)
         return { task }
       },
     },

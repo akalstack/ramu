@@ -807,6 +807,8 @@ type AgentEventBody =
       mergedIds?: string[]
     }
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
+  /** The thread's missing worktrees were made again from their branches; `kept` are refs with copies of unsaved work. */
+  | { kind: 'worktree-restored'; worktrees: { repoName: string; branch: string; kept: string[] }[] }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */
   | { kind: 'checkout-clash'; path: string; taskId: string }
   /**

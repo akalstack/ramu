@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState, type RefObject } from 'react'
+import { cardGoesOn } from '@ramu/shared/chat/agentErrorView'
 import { byUrgency } from '@ramu/shared/needsYouOrder'
 import type { NeedsYouReason } from '@ramu/shared/needsYouReasons'
 import { clearView } from '../lib/clearView'
@@ -88,6 +89,7 @@ export function unsaidReasons(
   },
 ): NeedsYouReason[] {
   return reasons.filter((reason) => {
+    if (reason.kind === 'failure') return !cardGoesOn(reason.error)
     if (reason.kind !== 'request') return true
     const { request } = reason
     if (!request) return !view.loading && !view.cards.length

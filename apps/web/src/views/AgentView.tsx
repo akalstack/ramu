@@ -315,7 +315,7 @@ export const AgentView = memo(function AgentView({
   // instead of a card above the message box that stayed until the next send or a trip to another thread.
   useEffect(() => {
     if (!error || !visible) return
-    notifyError(error, translate('That didn’t work'))
+    notifyError(translate('That didn’t work'), errorText(error))
     setError(null)
   }, [error, visible, setError])
   // Uploaded files wait with the text for the next send, across chat switches and restarts.

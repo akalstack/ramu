@@ -75,3 +75,16 @@ test('Next opens a thread at what waits there', () => {
     url: 'u',
   })
 })
+
+test('leaves an error to its card when the card has the step that goes on', () => {
+  const said = (failure) =>
+    lineReasons({
+      items: [],
+      host: 'mac',
+      taskId: 't',
+      asked: false,
+      failed: chat({ status: 'failed', failure }),
+    }).map(({ kind }) => kind)
+  assert.deepEqual(said('The folder this thread works in is gone: /work/shop.'), [])
+  assert.deepEqual(said('429 Too many requests'), ['failure'])
+})
