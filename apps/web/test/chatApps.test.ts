@@ -2,11 +2,13 @@ import { createContext, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
-import type { ChannelInfo, ChannelsSummary, LearningSnapshot } from '@ramu/shared/types'
+import { CAREFUL_HELP, type PersonServerChoice } from '@ramu/shared/personTools'
+import type { ChannelInfo, ChannelPerson, ChannelsSummary, LearningSnapshot } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({
   summary: null as ChannelsSummary | null,
   servers: null as Partial<McpConnectorManagement> | null,
+  choices: [] as PersonServerChoice[],
   learning: null as Partial<LearningSnapshot> | null,
 }))
 vi.mock('@tanstack/react-query', () => ({
@@ -15,7 +17,9 @@ vi.mock('@tanstack/react-query', () => ({
       ? state.servers
       : queryKey.includes('learning.get')
         ? state.learning
-        : state.summary,
+        : queryKey.includes('channel-person-servers')
+          ? state.choices
+          : state.summary,
     error: null,
     refetch: () => {},
   }),
@@ -38,6 +42,7 @@ vi.mock('../src/ipc', () => ({ copyText: async () => {}, invoke: async () => {} 
 
 const { ChannelsSection } = await import('../src/connectors/ChannelsSection')
 const { ChannelSettings } = await import('../src/connectors/ChannelSettings')
+const { PersonTools } = await import('../src/connectors/PersonTools')
 const { ChannelSetup } = await import('../src/connectors/ChannelSetup')
 
 const channel = (change: Partial<ChannelInfo>): ChannelInfo => ({
@@ -150,7 +155,7 @@ it('says who reaches the agent and with what rights, apart from who was not let 
   expect(html).toContain('aria-label="Allow Stranger"')
 })
 
-it('lists the tools a chat app’s threads use and why, with Others can use this too once someone else may ask', () => {
+it('lists the tools a chat app’s threads use and why', () => {
   const server = (
     id: string,
     name: string,
@@ -172,9 +177,32 @@ it('lists the tools a chat app’s threads use and why, with Others can use this
   expect(alone).toContain('Only in WhatsApp')
   expect(alone).toContain('Available everywhere')
   expect(alone).toContain('Use an installed server or skill here too')
-  // Nobody but the owner may ask yet, so there is no one to let in.
-  expect(alone).not.toContain('Others can use this too')
-  const shared = settings({ kind: 'whatsapp', canAsk: [{ id: 'rina', name: 'Rina' }] })
-  expect(shared).toContain('Others can use this too')
-  expect(shared).toContain('A server runs only for your own messages unless others can use it.')
+  expect(settings({ kind: 'whatsapp', canAsk: [{ id: 'rina', name: 'Rina' }] })).toContain(
+    'Choose what someone else can use in their entry in People.',
+  )
+})
+
+it('shows the servers a person may use, says when one is off, and offers only those they do not have', () => {
+  state.choices = [
+    { id: 'house', name: 'House', tools: [{ name: 'light' }] },
+    { id: 'music', name: 'Music', tools: [], off: true },
+    { id: 'notes', name: 'Notes', tools: [] },
+  ]
+  const tools = (servers: ChannelPerson['servers']) =>
+    renderToStaticMarkup(
+      createElement(PersonTools, {
+        person: { id: 'p', called: 'Dina', access: 'can-ask', accounts: [], servers } as unknown as ChannelPerson,
+        busy: false,
+        onChange: () => {},
+      }),
+    )
+  const none = tools([])
+  expect(none).toContain('Add an MCP server')
+  expect(none).not.toContain('House')
+  const asks = tools([{ id: 'house', use: 'ask', careful: true, tools: {} }])
+  expect(asks).toContain('House')
+  expect(asks).not.toContain(CAREFUL_HELP.slice(0, 40))
+  // Only where a server works without asking is there something to be careful about.
+  expect(tools([{ id: 'house', use: 'free', careful: true, tools: {} }])).toContain(CAREFUL_HELP.slice(0, 40))
+  expect(tools([{ id: 'music', use: 'ask', careful: true, tools: {} }])).toContain('Off in Customize')
 })
