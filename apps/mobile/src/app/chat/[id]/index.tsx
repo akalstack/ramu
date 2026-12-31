@@ -162,6 +162,7 @@ import {
   MessageMenuProvider,
   TranscriptListRow,
   rowButtons,
+  useAnsweringRow,
   type ItemMeta,
 } from '../../../components/Transcript'
 import { newestTurn, openRowsOf } from '../../../runtime/openFolds'
@@ -549,6 +550,9 @@ function ChatView({
   const scroll = useRef<LegendListRef>(null)
   // The host's row for a message sent from here keeps the key its sending row had (see listRows).
   const aliases = useRef(new Map<string, string>())
+  // A question's sheet belongs to its row, so the row stays drawn while the agent's work pushes it away.
+  const answeringRow = useAnsweringRow(chat?.id ?? '')
+  const alwaysDrawn = useMemo(() => (answeringRow ? { keys: [answeringRow] } : undefined), [answeringRow])
   // The queue tray's rows, holding one the host let go of until its message is in the transcript (see queueRows).
   const queueTray = useRef(queueHandover())
   const queueHeld = useRef(false)
@@ -2658,6 +2662,7 @@ function ChatView({
                               }
                               estimatedItemSize={260}
                               drawDistance={400}
+                              alwaysRender={alwaysDrawn}
                               // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
                               {...(left && leftAt >= 0
                                 ? { initialScrollIndex: { index: leftAt, viewOffset: -left.into } }

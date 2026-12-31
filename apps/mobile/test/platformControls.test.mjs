@@ -258,7 +258,12 @@ function load(file, os, given = {}, globals = {}) {
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
     './useAskOnScreen': { useAskOnScreen() {} },
-    '../runtime/questionForm': { useQuestionForm() {}, useQuestionCardAsked() {}, openQuestionCard() {} },
+    '../runtime/questionForm': {
+      useQuestionOnCard: () => ({ open: false, setOpen() {} }),
+      useQuestionCardAsked() {},
+      openQuestionCard() {},
+      answerInThread() {},
+    },
     '../runtime/scrollSurface': scrollSurface,
     // What a closing sheet keeps is drawn by React in test/sheetSlot.test.mjs.
     './SheetSlot': {
@@ -7850,6 +7855,68 @@ test('a waiting question in the transcript is answered in a sheet that sends the
   assert.equal(sheet().props.open, false)
 })
 
+test('an open answer sheet stays when its row is drawn anew, and closes with the question or the thread', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let hooks = hookHarness()
+  const real = require('react')
+  const react = { ...real }
+  for (const name of Object.keys(hooks.react)) react[name] = (...all) => hooks.react[name](...all)
+  react.memo = (component) => component
+  react.useContext = (context) => (context === component.InlineRequests ? false : (context._currentValue ?? (() => {})))
+  const store = { language: 'en', drafts: {}, chats: [{ id: 'chat', computerId: 'host', sessionId: 's' }] }
+  store.setDraft = (key, text) => void (store.drafts[key] = text)
+  let leave
+  const component = load('components/Transcript.tsx', 'ios', {
+    react,
+    'expo-router': {
+      useRouter: () => ({}),
+      useFocusEffect: (run) => hooks.react.useEffect(() => (leave = run()), [run]),
+    },
+    '../runtime/store': { useStore: () => store, useStoreValue: (read) => read(store) },
+    '../i18n': { useT: () => ({}), useSay: () => (text) => text, fill: (text) => text },
+    './ui': { ...components, tap() {}, T: 'T', Card: 'Card', Button: 'Button', Sheet: 'Sheet', TextField: 'TextField' },
+    './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
+    './ActionPlaceButton': { ActionAnswers: 'ActionAnswers', OpenThreadViewer: real.createContext(null) },
+  })
+  const block = nodes(component.TranscriptItemView({ item: waitingQuestion, chat: { id: 'chat' } })).find(
+    (node) => node.type?.name === 'TranscriptBlock',
+  )
+  const card = hooks.render(() => block.type(block.props))
+  const prompt = hookHarness()
+  hooks = prompt
+  const element = card.type.name === 'QuestionPrompt' ? card : card.type(card.props)
+  const draw = () => hooks.render(() => element.type(element.props))
+  const open = () => {
+    draw()
+    return find(draw(), 'Sheet').props.open
+  }
+  const row = () => component.useAnsweringRow('chat')
+  assert.equal(element.type.name, 'QuestionPrompt')
+  assert.equal(open(), false)
+  find(draw(), 'RowAction').props.onPress()
+  assert.equal(open(), true)
+  // The list keeps this row drawn while its sheet is open.
+  assert.equal(row(), 'q')
+  // The list is drawn again: the row goes and comes back, and the sheet is still open.
+  hooks.dispose()
+  hooks = hookHarness()
+  assert.equal(open(), true)
+  t.mock.timers.tick(5000)
+  assert.equal(open(), true)
+  // Leaving the thread closes it.
+  leave()
+  assert.equal(open(), false)
+  assert.equal(row(), undefined)
+  // A question that is gone lets the next one have the sheet.
+  hooks = hookHarness()
+  draw()
+  find(draw(), 'RowAction').props.onPress()
+  assert.equal(open(), true)
+  hooks.dispose()
+  t.mock.timers.tick(5000)
+  assert.equal(row(), undefined)
+})
+
 test('questions the agent marked as separate each send their own answer from the sheet', () => {
   const view = questionView()
   const prompt = view.card({
@@ -11130,7 +11197,7 @@ test('nothing a card holds below its title is inside what opens it, nor changes 
   hooks.dispose()
 })
 
-test("a started thread's question is answered on its card, with one open form, and its title opens the thread", () => {
+test("a started thread's question is answered on its card, with one open form, and its title opens the thread", (t) => {
   const real = {}
   for (const path of [
     'asksOnScreen',
@@ -11148,9 +11215,14 @@ test("a started thread's question is answered on its card, with one open form, a
   ])
     real[`@ramu/shared/${path}`] = realSharedModule(path)
   const forms = real['@ramu/shared/chat/questionForms']
-  const hooks = hookHarness()
-  const react = { ...hooks.react, useLayoutEffect: hooks.react.useEffect, useEffectEvent: (run) => run }
+  let hooks = hookHarness()
+  // Read as it is then, since a row drawn anew gets hooks of its own.
+  const react = Object.fromEntries(
+    Object.keys(hooks.react).map((name) => [name, (...all) => hooks.react[name](...all)]),
+  )
+  react.useEffectEvent = (run) => run
   const cardForm = load('runtime/questionForm.ts', 'ios', { react, '@ramu/shared/chat/questionForms': forms })
+  t.after(() => hooks.dispose())
   const pushed = []
   const live = {
     id: 'host/t1',
@@ -11211,13 +11283,20 @@ test("a started thread's question is answered on its card, with one open form, a
   assert.equal(draw().below, 'the form')
   assert.equal(button(draw()).label, 'Hide question')
   assert.deepEqual(pushed, [])
-  // The thread opens at the question from here, and its own form folds this one.
+  // It stays open however often the transcript draws the row anew while the agent works.
+  hooks = hookHarness()
+  assert.equal(draw().below, 'the form')
+  live.title = 'Pay the water bill'
+  assert.equal(draw().below, 'the form')
+  // Answering in the thread itself folds it, and drawing it again does not bring it back.
+  cardForm.answerInThread('r', 'host/t1')
+  assert.equal(draw().below, undefined)
+  hooks = hookHarness()
+  assert.equal(draw().below, undefined)
+  button(draw()).onPress()
+  // The thread opens at the question from here, where it is answered now.
   draw().onPress()
   assert.deepEqual(plain(pushed), [{ id: 'host/t1', asks: '1' }])
-  const leave = forms.holdQuestionForm('r', {})
-  draw()
-  assert.equal(draw().below, undefined)
-  leave()
   assert.equal(draw().below, undefined)
   // Next opens the form on this card, once.
   cardForm.openQuestionCard('another')
@@ -11229,7 +11308,6 @@ test("a started thread's question is answered on its card, with one open form, a
   // What it cannot take here says where it leads.
   live.inputSummary.requests[0] = { ...live.inputSummary.requests[0], requestId: 'newer' }
   assert.equal(button(draw()).label, 'Open thread')
-  hooks.dispose()
 })
 
 test("a started thread's row keeps Don't report back and Unfollow behind a hold, asked first, and drops them once it finished", () => {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useContext, useId, useState, type ReactNode } from 'react'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
 import {
@@ -53,6 +53,8 @@ import { ThreadPlaceLine } from '../../../chat/ThreadPlaceLine'
 import { RowDetailsButton, TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
 import { ActionAnswers } from '../../../chat/ActionAnswers'
 import { RowQuestion } from './RowAsk'
+import { TranscriptShown } from '../lib/transcriptShown'
+import { useQuestionOnCard, type QuestionFocus } from '../../../chat/questionForms'
 import { UndoNote } from './UndoNote'
 import type {
   MessageOrigin,
@@ -319,8 +321,7 @@ export function ThreadRow({
   const { viewOnly } = useHostWriteAccess()
   const { id: hostId } = useHost()
   const labelAccount = useAccountLabel('mention')
-  /** The request whose form is open, so the thread's next question starts closed. */
-  const [answering, setAnswering] = useState<string | null>(null)
+  const [answerPress, setAnswerPress] = useState<QuestionFocus | null>(null)
   const [merging, setMerging] = useState<string | null>(null)
   const [undone, setUndone] = useState(false)
   // The newest question comes as news to the row the first one was drawn on.
@@ -397,7 +398,16 @@ export function ThreadRow({
   const mark = begun ? 'started' : view.mark
   const asks = !viewOnly && !!view.ask && !!(form || openRequest)
   const line = later && !asks
-  const answersHere = !!form && !action && answering === form.requestId
+  const rowKey = here
+    ? `${here}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}`
+    : undefined
+  const ownKey = useId()
+  // Kept by question, so the thread's next one starts closed.
+  const { open: answersHere, setOpen: setAnswersHere } = useQuestionOnCard(
+    form && !action ? form.requestId : null,
+    `card:${hostId}:${rowKey ?? ownKey}`,
+    useContext(TranscriptShown),
+  )
   // A place to go to has no form, so its whole question stands on the card.
   const actionAsks = asks && action ? asked!.title : ''
   const runs = runsAbove ? null : threadRunsOn(task, thread ?? {}, t)
@@ -455,7 +465,14 @@ export function ThreadRow({
                   size="xs"
                   className="mr-1"
                   aria-expanded={form ? answersHere : undefined}
-                  onClick={form ? () => setAnswering(answersHere ? null : form.requestId) : openRequest}
+                  onClick={
+                    form
+                      ? () => {
+                          if (!answersHere) setAnswerPress({ requestId: form.requestId, at: Date.now() })
+                          setAnswersHere(!answersHere)
+                        }
+                      : openRequest
+                  }
                   data-row-ask={view.ask!}
                 >
                   {answersHere ? t('Hide question') : form ? t('Answer') : t('Open thread')}
@@ -467,13 +484,13 @@ export function ThreadRow({
         }
         menu={reporting && <ReportingMenu taskId={task.id} name={name} />}
         below={
-          answersHere ? (
+          form && answersHere ? (
             <RowQuestion
               key={form.requestId}
               request={form}
               taskId={task?.id ?? named.taskId ?? ''}
               text={asked?.title ?? question?.request.questions.map((one) => one.question).join('\n\n') ?? ''}
-              onClose={() => setAnswering(null)}
+              focus={answerPress}
               onOpenThread={openRequest}
             />
           ) : actionAsks ? (
@@ -481,9 +498,7 @@ export function ThreadRow({
           ) : undefined
         }
         holds={report?.detail ?? ''}
-        memoryKey={
-          here ? `${here}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}` : undefined
-        }
+        memoryKey={rowKey}
         data-thread-row={report ? 'report' : 'started'}
         data-phase={view.glyph}
       >

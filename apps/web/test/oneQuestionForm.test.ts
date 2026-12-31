@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { createElement as el, useState } from 'react'
+import { createElement as el } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { translate } from '@ramu/shared/i18n'
 import type { QuestionRequest, QuestionState } from '@ramu/shared/chat/questions'
@@ -54,6 +54,8 @@ vi.mock('../src/views/agent/hooks/useAgentStream', () => ({ useAgentStream: () =
 
 const { ThreadRow } = await import('../src/views/agent/components/StartedThreads')
 const { QuestionDock } = await import('../src/chat/QuestionCard')
+const { useQuestionDockOpen } = await import('../src/chat/questionForms')
+const { TranscriptShown } = await import('../src/views/agent/lib/transcriptShown')
 
 /** Each test asks its own, since what is filled in is kept by question. */
 let id = 0
@@ -98,31 +100,66 @@ const ask = () => {
   }
 }
 
+type Focus = { requestId: string; at: number } | null
 /** The thread's own form above its message box, open at first as in a thread. */
-function Thread({ shown }: { shown: boolean }) {
-  const [open, setOpen] = useState(true)
+function Thread({
+  shown,
+  focus = null,
+  requests = [request],
+}: {
+  shown: boolean
+  focus?: Focus
+  requests?: unknown[]
+}) {
+  const asked = requests as QuestionRequest[]
+  const [open, setOpen] = useQuestionDockOpen(
+    `h:s${id}`,
+    asked.map((one) => one.requestId),
+  )
   return el(
     'aside',
     { 'data-thread': '' },
-    el(QuestionDock, {
-      sessionId: 's',
-      taskId: 't',
-      requests: [request],
-      states: new Map<string, QuestionState>(),
-      open,
-      onOpenChange: setOpen,
-      focus: null,
-      shown,
-    }),
+    asked.length > 0 &&
+      el(QuestionDock, {
+        sessionId: 's',
+        taskId: 't',
+        requests: asked,
+        states: new Map<string, QuestionState>(),
+        open,
+        onOpenChange: setOpen,
+        focus,
+        place: `thread:h:s${id}`,
+        shown,
+      }),
   )
 }
+interface Page {
+  /** Whether the project's transcript, with the thread's card, is on screen. */
+  project?: boolean
+  focus?: Focus
+  requests?: unknown[]
+  /** Drawn anew instead of updated. */
+  cardKey?: string
+  threadKey?: string
+}
 /** A project with the thread's card, and the thread beside it: closed, kept but out of sight, or open. */
-const page = (thread?: 'hidden' | 'open') =>
+const page = (
+  thread?: 'hidden' | 'open',
+  { project = true, focus, requests, cardKey = 'c', threadKey = 't' }: Page = {},
+) =>
   el(
     'main',
     {},
-    el('div', { 'data-card-side': '' }, el(ThreadRow, { thread: { taskId: 't', title: 'Pay the bill' } as never })),
-    thread && el(Thread, { shown: thread === 'open' }),
+    el(
+      TranscriptShown.Provider,
+      { value: project },
+      el(
+        'div',
+        { 'data-card-side': '' },
+        el(ThreadRow, { key: cardKey, here: `p${id}`, thread: { taskId: 't', title: 'Pay the bill' } as never }),
+      ),
+    ),
+    thread && el(Thread, { key: threadKey, shown: thread === 'open', focus, requests }),
   )
 const card = () => document.querySelector<HTMLElement>('[data-card-side]')!
 const cardForm = () => card().querySelector<HTMLElement>('.question-card')
@@ -173,20 +210,100 @@ it('folds the card when its thread opens, and what was filled in goes along', ()
     sessionId: 's',
     focusRequestId: request.requestId,
   })
-  view.rerender(page('open'))
+  view.rerender(page('open', { focus: { requestId: request.requestId, at: 1 } }))
   expect(cardForm()).toBeNull()
   expect(within(card()).getByRole('button', { name: 'Answer' })).toBeTruthy()
   expect(besideOpen()).toBe(true)
   expect(box(besideForm()).value).toBe('The joint one')
 })
 
-it('folds the card also when the thread was kept out of sight', () => {
+it('keeps the card open when its thread comes beside it, and shows the form in the thread while the card is away', () => {
   const view = render(page('hidden'))
   press('Answer')
-  expect(cardForm()).not.toBeNull()
   view.rerender(page('open'))
-  expect(cardForm()).toBeNull()
+  expect([!!cardForm(), besideOpen()]).toEqual([true, false])
+  view.rerender(page('open', { project: false }))
   expect(besideOpen()).toBe(true)
+  view.rerender(page('hidden'))
+  expect(cardForm()).not.toBeNull()
+})
+
+const trigger = () => document.querySelector<HTMLElement>('[data-thread] .composer-tray-trigger')!
+const another = () => ({ ...request, requestId: `${request.requestId}-more` })
+
+it('keeps the question open above the message box, with the keyboard and the draft, whatever is drawn while the agent works', () => {
+  const view = render(page('open'))
+  const field = box(besideForm())
+  act(() => field.focus())
+  fireEvent.change(field, { target: { value: 'The jo' } })
+  const same = () => {
+    expect([!!cardForm(), besideOpen()]).toEqual([false, true])
+    expect(document.activeElement).toBe(field)
+    expect(field.isConnected && field.value).toBe('The jo')
+  }
+  seen.stream = { ...seen.stream, events: [request, { kind: 'text', text: 'Working' }] }
+  view.rerender(page('open'))
+  same()
+  view.rerender(page('open', { cardKey: 'again' }))
+  same()
+  view.rerender(page('open', { requests: [another(), request], cardKey: 'again' }))
+  same()
+  view.rerender(page('open', { requests: [request, another()], project: false, cardKey: 'again' }))
+  same()
+  view.rerender(page('open', { cardKey: 'third' }))
+  same()
+})
+
+it('keeps the form on the card when the card or the thread is drawn again, without taking the keyboard back', () => {
+  const view = render(page('open'))
+  press('Answer')
+  expect(document.activeElement).toBe(cardForm())
+  fireEvent.change(box(cardForm()!), { target: { value: 'The jo' } })
+  document.body.focus()
+  ;(document.activeElement as HTMLElement).blur()
+  for (const drawn of [{ threadKey: 'again' }, { threadKey: 'again', cardKey: 'again' }]) {
+    view.rerender(page('open', drawn))
+    expect([!!cardForm(), besideOpen()]).toEqual([true, false])
+    expect(box(cardForm()!).value).toBe('The jo')
+    expect(document.activeElement).toBe(document.body)
+  }
+  // Its events are read again, and the question is missing for a moment.
+  const { events } = seen.stream
+  seen.stream = { ...seen.stream, events: [], catchingUp: true }
+  view.rerender(page('open', { threadKey: 'again', cardKey: 'again' }))
+  expect(besideOpen()).toBe(false)
+  seen.stream = { ...seen.stream, events, catchingUp: false }
+  view.rerender(page('open', { threadKey: 'again', cardKey: 'again' }))
+  expect([!!cardForm(), besideOpen()]).toEqual([true, false])
+})
+
+it('leaves a question the person closed closed, until another one comes', () => {
+  const focus = { requestId: request.requestId, at: 1 }
+  const view = render(page('open', { focus }))
+  expect(besideOpen()).toBe(true)
+  fireEvent.click(trigger())
+  expect(besideOpen()).toBe(false)
+  view.rerender(page('open', { focus, requests: [] }))
+  view.rerender(page('open', { focus }))
+  expect(besideOpen()).toBe(false)
+  view.rerender(page('open', { focus, threadKey: 'again' }))
+  expect(besideOpen()).toBe(false)
+  view.rerender(page('open', { focus, threadKey: 'again', requests: [request, another()] }))
+  expect(besideOpen()).toBe(true)
+})
+
+it('stays at the question the person turned to when it is drawn again or others come first', () => {
+  const second = another()
+  const third = { ...request, requestId: `${request.requestId}-third` }
+  const view = render(page('open', { requests: [request, second] }))
+  const shown = () => besideForm().dataset.questionRequest
+  fireEvent.click(document.querySelector('[data-thread] [aria-label="Next question"]')!)
+  expect(shown()).toBe(second.requestId)
+  view.rerender(page('open', { requests: [third, request, second] }))
+  expect(shown()).toBe(second.requestId)
+  view.rerender(page('open', { requests: [] }))
+  view.rerender(page('open', { requests: [request, second], threadKey: 'again' }))
+  expect(shown()).toBe(second.requestId)
 })
 
 it('has one open form while the thread is beside, whichever was opened last, with the same answer in it', () => {

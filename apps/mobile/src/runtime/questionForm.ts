@@ -1,22 +1,31 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { holdQuestionForm, questionFormPlace, subscribeQuestionForms } from '@ramu/shared/chat/questionForms'
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
+import {
+  closeQuestionAt,
+  openQuestionAt,
+  questionOpenedAt,
+  subscribeQuestionForms,
+} from '@ramu/shared/chat/questionForms'
 
 /**
- * Takes a question's open form while it is `open` here, as on the desktop: a question has one, on its thread's card or
- * in the thread. `onElsewhere` runs when it opens somewhere else.
+ * A question's form on a card, as on the desktop: open from when the person opens it there until they close it or
+ * answer it elsewhere. The card drawn again under the same `key` still has it open.
  */
-export function useQuestionForm(question: string, open: boolean, onElsewhere?: () => void) {
-  const [place] = useState(() => ({}))
-  const holder = useSyncExternalStore(subscribeQuestionForms, () => questionFormPlace(question))
-  useLayoutEffect(() => (open ? holdQuestionForm(question, place) : undefined), [question, open, place])
-  const elsewhere = open && !!holder && holder !== place
-  const left = useEffectEvent(() => {
-    // Read again: one that has just taken the form was drawn before it had it.
-    if (questionFormPlace(question) !== place) onElsewhere?.()
-  })
-  useEffect(() => {
-    if (elsewhere) left()
-  }, [elsewhere])
+export function useQuestionOnCard(question: string | undefined, key: string) {
+  const open = useSyncExternalStore(subscribeQuestionForms, () => questionOpenedAt(question ?? null)) === key
+  return {
+    open,
+    setOpen: (next: boolean) => {
+      if (question === undefined) return
+      if (next) openQuestionAt(question, { key })
+      else closeQuestionAt(question, key)
+    },
+  }
+}
+
+/** The person opened or filled in a question in its own thread, so its card elsewhere folds. */
+export function answerInThread(question: string, chatId: string) {
+  const key = `thread:${chatId}`
+  if (questionOpenedAt(question) !== key) openQuestionAt(question, { key })
 }
 
 /** How long a card Next scrolls to has to be drawn, so one that never is does not open its form later by surprise. */

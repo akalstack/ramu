@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { QuestionRequest } from '@ramu/shared/chat/questions'
 import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { QuestionDock } from '../../../chat/QuestionCard'
+import type { QuestionFocus } from '../../../chat/questionForms'
 import { QuestionMarkdown } from '../../../chat/QuestionMarkdown'
 import { t } from '../../../i18n'
 import { useAgentStream } from '../hooks/useAgentStream'
@@ -24,22 +25,20 @@ export function RowQuestion({
   request,
   taskId,
   text,
-  onClose,
+  focus,
   onOpenThread,
 }: {
   request: AskedRequest
   taskId: string
   /** What it asks, for while the form cannot be shown. */
   text: string
-  /** The form opened in the thread itself, so the card's folds. */
-  onClose: () => void
+  /** The person's press that opened it, so the form takes the keyboard once; none for a card drawn again. */
+  focus: QuestionFocus | null
   onOpenThread?: () => void
 }) {
   const { events, hydrating, catchingUp, loadError, error, setError, retry } = useAgentStream(request.sessionId)
   const outcomes = useMemo(() => outcomesOf(events), [events])
   const states = useMemo(() => questionStatesOf(events), [events])
-  // The person asked for this form, so it takes the keyboard as it appears.
-  const [focus] = useState(() => ({ requestId: request.requestId, at: Date.now() }))
   const ended = outcomes.get(request.requestId)
   const question = events.find(
     (entry): entry is QuestionRequest => entry.kind === 'question' && entry.requestId === request.requestId,
@@ -53,7 +52,7 @@ export function RowQuestion({
         requests={[question]}
         states={states}
         open
-        onOpenChange={(open) => !open && onClose()}
+        onOpenChange={() => {}}
         focus={focus}
         inCard
       />
