@@ -9,10 +9,11 @@ import {
 } from '@ramu/shared/interactiveExport'
 import { artifactKind } from '@ramu/shared/artifacts'
 import { interactiveVersions, canCopyInteractiveState } from '@ramu/shared/interactiveVersions'
-import { InteractiveVisibility } from './InteractiveVisibility'
+import { InteractiveVisibility, ThreadRows } from './InteractiveVisibility'
+import { AWAY_SOUND_MS } from '../runtime/frameSound'
 import { translate } from '@ramu/shared/i18n'
 import { font, space, useTheme } from '../theme'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, Image, Platform, Pressable, ScrollView, View } from 'react-native'
 import { Expand, MoreHorizontal } from '../icons'
 import { useRouter } from 'expo-router'
@@ -33,6 +34,7 @@ import InteractiveFrame from './InteractiveFrame'
 import { afterDismissals } from '../runtime/presentation'
 import { SidewaysScroll } from './SidewaysScroll'
 import { useRowResize } from './useRowResize'
+const noRows = () => () => {}
 /** An action in the content menu, drawn as a settings row. */
 function ContentAction({ title, disabled, onPress }: Parameters<typeof Button>[0]) {
   return (
@@ -146,18 +148,29 @@ export function InteractiveDocumentCard({
     )
   }
   const [expanded, setExpanded] = useState(false)
-  const live = !!document && (visible || expanded) && foreground && !failed && !evicted && mode === 'preview'
+  const rows = useContext(ThreadRows)
+  const inThread = useSyncExternalStore(rows?.subscribe ?? noRows, () => rows?.showing() ?? false)
+  const currentInstance = useRef('')
+  // The page that is sounding, by its instance: a reloaded page is silent.
+  const [sounding, setSounding] = useState('')
+  // Scrolled away in the open thread, a card the person started keeps playing for a while.
+  const held = !visible && !expanded && inThread && !!sounding && sounding === currentInstance.current
+  useEffect(() => {
+    if (!held) return
+    const timer = setTimeout(() => setSounding(''), AWAY_SOUND_MS)
+    return () => clearTimeout(timer)
+  }, [held])
+  const live = !!document && (visible || expanded || held) && foreground && !failed && !evicted && mode === 'preview'
   const [generation, setGeneration] = useState(0)
   const [height, setHeight] = useState(400)
   // A resumed native WebView must receive the latest declared state, not the first mount's HTML.
-  const activeView = (visible || expanded) && foreground
+  const activeView = (visible || expanded || held) && foreground
   const lifecycle = useRef({ active: activeView, revision: 0 })
   if (activeView !== lifecycle.current.active) {
     lifecycle.current.active = activeView
     lifecycle.current.revision++
   }
   const instance = `${reference.id}:${reference.version}:${generation}:${lifecycle.current.revision}`
-  const currentInstance = useRef(instance)
   currentInstance.current = instance
   const currentTheme = useRef(theme)
   currentTheme.current = theme
@@ -185,7 +198,15 @@ export function InteractiveDocumentCard({
       cancelled = true
     }
   }, [invoke, chat.computerId, reference.sessionId, reference.id, reference.version, cache, online, t])
-  useEffect(() => (live ? claimInteractive(() => setEvicted(true), 3) : undefined), [live])
+  const sounds = sounding === instance
+  // Starting a sound claims the card's place again, so it is the last of the cards to stop for another one.
+  useEffect(() => {
+    if (!live) return
+    return claimInteractive(() => {
+      setEvicted(true)
+      setSounding('')
+    }, 3)
+  }, [live, sounds])
   useEffect(() => {
     if (visible) setEvicted(false)
   }, [visible])
@@ -222,6 +243,7 @@ export function InteractiveDocumentCard({
           }
         }
       }
+      if (m.type === 'sound') setSounding(m.value === true ? instance : '')
       if (m.type === 'height' && typeof m.value === 'number' && Number.isFinite(m.value))
         setHeight(Math.max(120, Math.min(2000, m.value)))
       if (m.type === 'error') {

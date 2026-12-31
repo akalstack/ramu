@@ -4,6 +4,8 @@
  */
 export interface RowVisibility {
   has(id: string): boolean
+  /** The thread itself is on screen, so a row that is not was only scrolled away. */
+  showing(): boolean
   subscribe(listener: () => void): () => void
 }
 
@@ -19,6 +21,7 @@ export function createRowVisibility(keyOf: (id: string) => string = (id) => id) 
   return {
     /** A row counts as on screen only while the thread itself is. */
     has: (id: string) => focused && rows.has(keyOf(id)),
+    showing: () => focused,
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => void listeners.delete(listener)

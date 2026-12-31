@@ -10,8 +10,10 @@ test('a row is on screen only while it is in view and its thread is showing', ()
   assert.deepEqual(['a', 'b', 'c'].map(visibility.has), [true, true, false])
   visibility.show(['b', 'c'])
   assert.deepEqual(['a', 'b', 'c'].map(visibility.has), [false, true, true])
+  assert.equal(visibility.showing(), true, 'a row scrolled away is still in the open thread')
   visibility.focus(false)
   assert.equal(visibility.has('b'), false)
+  assert.equal(visibility.showing(), false)
 })
 
 test('rows hear about what came into view and left it until they stop listening', () => {

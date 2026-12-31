@@ -226,7 +226,7 @@ import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { StartedThreadsCard, ThreadQuestionRow, ThreadReports, type ThreadQuestionItem } from './StartedThreads'
 import { copiedMessage, messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
-import { InteractiveVisibility } from './InteractiveVisibility'
+import { InteractiveVisibility, ThreadRows } from './InteractiveVisibility'
 import type { RowVisibility } from '../runtime/rowVisibility'
 import { ThemeProposal } from './ThemeProposal'
 import { Option, OptionGroup } from './ChoiceOption'
@@ -834,16 +834,18 @@ export const TranscriptListRow = memo(function TranscriptListRow({
   }, [item, mark])
   return (
     <Arrive animate={fresh}>
-      <InteractiveVisibility.Provider value={visible}>
-        <TextMarkContext.Provider value={inText || target ? (mark ?? null) : null}>
-          {/* A find washes what it cannot mark itself; only a quote's jump lights the row. */}
-          <Glow pulse={inText || target ? null : (found ?? null)} delay={350}>
-            <FindRow target={target} report={report}>
-              <TranscriptItemView item={item} chat={chat} meta={meta} />
-            </FindRow>
-          </Glow>
-        </TextMarkContext.Provider>
-      </InteractiveVisibility.Provider>
+      <ThreadRows.Provider value={visibility}>
+        <InteractiveVisibility.Provider value={visible}>
+          <TextMarkContext.Provider value={inText || target ? (mark ?? null) : null}>
+            {/* A find washes what it cannot mark itself; only a quote's jump lights the row. */}
+            <Glow pulse={inText || target ? null : (found ?? null)} delay={350}>
+              <FindRow target={target} report={report}>
+                <TranscriptItemView item={item} chat={chat} meta={meta} />
+              </FindRow>
+            </Glow>
+          </TextMarkContext.Provider>
+        </InteractiveVisibility.Provider>
+      </ThreadRows.Provider>
     </Arrive>
   )
 }, sameRow)

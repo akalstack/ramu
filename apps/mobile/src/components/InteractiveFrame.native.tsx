@@ -2,6 +2,7 @@ import { Spinner } from './Spinner'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { WebView } from 'react-native-webview'
+import { frameSoundScript } from '../runtime/frameSound'
 import type { InteractiveFrameProps } from './InteractiveFrame'
 
 const ORIGIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
@@ -27,9 +28,9 @@ export default function InteractiveFrame({
   const view = useRef<WebView<object>>(null)
   const [painted, setPainted] = useState<string | null>(null)
   const backgroundColor = theme['--background'] ?? 'transparent'
-  const readyScript = useMemo(() => {
+  const loadedScript = useMemo(() => {
     const payload = JSON.stringify(JSON.stringify({ ramuInteractive: 1, instance, type: 'painted' }))
-    return `requestAnimationFrame(()=>requestAnimationFrame(()=>window.ReactNativeWebView.postMessage(${payload})));true;`
+    return `requestAnimationFrame(()=>requestAnimationFrame(()=>window.ReactNativeWebView.postMessage(${payload})));${frameSoundScript(instance)}true;`
   }, [instance])
   const sendTheme = () =>
     view.current?.injectJavaScript(
@@ -58,7 +59,7 @@ export default function InteractiveFrame({
         ref={view}
         onLoadStart={() => setPainted(null)}
         onLoadEnd={sendTheme}
-        injectedJavaScript={readyScript}
+        injectedJavaScript={loadedScript}
         source={source}
         containerStyle={{ backgroundColor }}
         style={{ height, flex: 0, backgroundColor, opacity: painted === instance ? 1 : 0 }}
@@ -74,7 +75,8 @@ export default function InteractiveFrame({
         javaScriptCanOpenWindowsAutomatically={false}
         setSupportMultipleWindows={false}
         onOpenWindow={() => {}}
-        allowsInlineMediaPlayback={false}
+        // A video plays where it stands in the page, and nothing plays before a tap.
+        allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction
         domStorageEnabled={!!host}
         geolocationEnabled={false}
