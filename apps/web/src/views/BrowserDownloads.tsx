@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { BrowserDownloadInfo } from '@ramu/shared/browserBridge'
 import { CONTROL_FIRST } from '@ramu/shared/control/status'
 import { Button } from '@/components/desktop-button'
-import { BrowserDownloadsPopover } from './BrowserDownloadsPopover'
+import { BrowserDownloadsPopover, type DownloadsPlace } from './BrowserDownloadsPopover'
+import { downloadWaits } from '../lib/browserBar'
 import { ramu } from '../ipc'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -12,13 +13,18 @@ export function BrowserDownloads({
   taskId,
   tabId,
   human,
+  place,
+  onWaits,
 }: {
   host: string
   taskId: string
   tabId?: string
   human: boolean
+  place: DownloadsPlace
+  /** Whether one runs or waits to be saved. */
+  onWaits: (waits: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const { open } = place
   const [entries, setEntries] = useState<BrowserDownloadInfo[]>([])
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -43,6 +49,8 @@ export function BrowserDownloads({
       off()
     }
   }, [host, taskId, open])
+  const waits = downloadWaits(entries)
+  useEffect(() => onWaits(waits), [waits, onWaits])
   const act = async (work: () => Promise<unknown>, success = '') => {
     setBusy(true)
     setMessage('')
@@ -56,7 +64,7 @@ export function BrowserDownloads({
     }
   }
   return (
-    <BrowserDownloadsPopover open={open} onOpenChange={setOpen}>
+    <BrowserDownloadsPopover {...place}>
       <p className="text-muted-foreground">
         {t('Allow one download, then click its link. Files expire after one hour and are never opened automatically.')}
       </p>

@@ -21,7 +21,7 @@ import { BrowserStart } from './BrowserStart'
 import { focusAddress } from './browserStartFocus'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Keyboard, Plus, RotateCw, Upload, X } from '@/icons'
+import { ArrowRight, Keyboard, Plus, RotateCw, Upload, X } from '@/icons'
 import { LoadingIcon } from '@/components/loading-icon'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type {
@@ -36,7 +36,9 @@ import { BROWSER_INPUT_KEY, browserShortcuts } from '@ramu/shared/browserBridge'
 import type { ViewDescriptor } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import { Dialog, Dropdown, Menu } from '../Menu'
+import { afterMenuCloses, Dialog, Dropdown } from '../Menu'
+import { AddressField, backButton, BarMenu, toolButton, useBarLayout, type ToolItem } from './BrowserBar'
+import { NAVIGATES, type BarTool } from '../lib/browserBar'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { statusText } from '../workspace/computers'
 import { useWorkspaceTask } from '../workspace/workspace'
@@ -202,6 +204,9 @@ export function HostBrowserView({
   const [picked, setPicked] = useState<string | null>(null)
   const profile = picked ?? preferences.agentBrowser?.defaultProfileId ?? 'default'
   const addressField = useRef<HTMLInputElement>(null)
+  const barMenu = useRef<HTMLSpanElement>(null)
+  const [downloadsOpen, setDownloadsOpen] = useState(false)
+  const [downloadsWait, setDownloadsWait] = useState(false)
   /** Shows the start page as a tab; its first address opens in it. */
   const newTab = () => {
     if (!allowed()) return
@@ -636,18 +641,115 @@ export function HostBrowserView({
   const blocked = !listed && (away || older || !!needed || !!problem)
   // The start page beside the thread's other tabs is a tab of its own, which closing leaves for the last of them.
   const blank = listed && !tab && !busy && !opening && tabs.length > 0
-  const newTabButton = (
-    <Button
-      type="button"
-      size="icon-sm"
-      variant="ghost"
-      className="browser-tab-new"
-      aria-label={t('New browser tab')}
-      onClick={newTab}
-    >
-      <Plus size={14} />
-    </Button>
-  )
+  const newTabTool: ToolItem = {
+    id: 'newTab',
+    label: t('New browser tab'),
+    icon: <Plus size={14} />,
+    className: 'browser-tab-new',
+    onSelect: newTab,
+  }
+  const history = (direction: 'back' | 'forward' | 'reload') =>
+    tab && void act(() => host.invoke('hostBrowser.history', taskId, tab.id, direction))
+  const shortcut = (entry: (typeof SHORTCUTS.keys)[number]) => ({
+    key: entry.id,
+    label: t(entry.label),
+    onSelect: () => input(entry.input),
+  })
+  // Keys and Upload stay, unusable, while someone else has the page: buttons that come and go would move the others.
+  const using: ToolItem[] =
+    tab && mayControl && !viewOnly
+      ? [
+          {
+            id: 'keys',
+            label: t('Keys'),
+            icon: <Keyboard size={14} />,
+            disabled: !own || busy,
+            submenu: [
+              { key: 'keys-heading', heading: t('Keys') },
+              ...SHORTCUTS.keys.map(shortcut),
+              { key: 'shortcuts-heading', heading: t('Shortcuts') },
+              ...SHORTCUTS.shortcuts.map(shortcut),
+            ],
+          },
+          {
+            id: 'upload',
+            label: t('Upload a file'),
+            icon: <Upload size={14} />,
+            disabled: !own || busy,
+            onSelect: () =>
+              void act(async () => {
+                const snapshot = await readSettled(() => host.invoke('hostBrowser.read', taskId, tab.id))
+                const field = snapshot.elements.find((element) => element.type === 'file')
+                if (!field) throw new Error('This page has no file field.')
+                setObservation(snapshot)
+                setUploadRef(String(field.ref))
+              }),
+          },
+        ]
+      : []
+  // With no strip there is no tab to close from, so the single page closes from the toolbar.
+  const single: ToolItem[] =
+    tab && tabs.length <= 1
+      ? [
+          newTabTool,
+          {
+            id: 'close',
+            label: t('Close tab'),
+            icon: <X size={14} />,
+            disabled: busy,
+            onSelect: () => closeTabs([tab]),
+          },
+        ]
+      : []
+  const ids: BarTool[] = ['forward', 'reload', ...using.map(({ id }) => id), 'downloads', ...single.map(({ id }) => id)]
+  const [layout, barRef] = useBarLayout({
+    tools: ids,
+    host: !host.isLocal,
+    kept: downloadsWait ? 'downloads' : undefined,
+  })
+  const tools: ToolItem[] = [
+    {
+      id: 'forward',
+      label: t('Forward'),
+      icon: <ArrowRight size={14} />,
+      disabled: !steers || busy,
+      onSelect: () => history('forward'),
+    },
+    {
+      id: 'reload',
+      label: t('Reload'),
+      icon: <RotateCw size={14} />,
+      disabled: !steers || busy,
+      onSelect: () => history('reload'),
+    },
+    ...using,
+    {
+      id: 'downloads',
+      label: t('Downloads'),
+      icon: null,
+      onSelect: () => afterMenuCloses(() => setDownloadsOpen(true)),
+      button: (
+        <HostBrowserDownloads
+          key="downloads"
+          canAccess={allowed}
+          taskId={taskId}
+          tabId={tab?.id}
+          own={own}
+          held={bar.action === 'take'}
+          visible={visible && foreground}
+          place={{
+            open: downloadsOpen,
+            onOpenChange: setDownloadsOpen,
+            menu: layout.menu.has('downloads') ? barMenu : null,
+          }}
+          onWaits={setDownloadsWait}
+        />
+      ),
+    },
+    ...single,
+  ]
+  // The downloads stay in the tree behind the menu, to say when one runs.
+  const shown = tools.filter(({ id }) => id === 'downloads' || !layout.menu.has(id))
   return (
     <>
       {viewOnly && (
@@ -683,47 +785,24 @@ export function HostBrowserView({
                 actions={tabActions}
               />
             ))}
-            {blank ? <BlankTabChip onClose={() => selectTab(tabs.at(-1)!)} /> : newTabButton}
+            {blank ? <BlankTabChip onClose={() => selectTab(tabs.at(-1)!)} /> : toolButton(newTabTool)}
           </div>
         )}
         <form
-          className="@container/bar flex items-center gap-1 border-b border-(--line) p-2"
+          ref={barRef}
+          className="flex items-center gap-1 border-b border-(--line) p-2"
           onSubmit={(event) => {
             event.preventDefault()
             void open(address)
           }}
         >
-          {(['back', 'forward', 'reload'] as const).map((direction, index) => {
-            const Icon = [ArrowLeft, ArrowRight, RotateCw][index]!
-            return (
-              <Button
-                key={direction}
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t(direction === 'back' ? 'Back' : direction === 'forward' ? 'Forward' : 'Reload')}
-                disabled={!steers || busy}
-                onClick={() => tab && void act(() => host.invoke('hostBrowser.history', taskId, tab.id, direction))}
-              >
-                <Icon size={14} />
-              </Button>
-            )
-          })}
-          {/* Its pages, localhost and sign-ins are that host's, not this computer's. */}
-          {!host.isLocal && (
-            <span
-              className="max-w-24 flex-none truncate px-1 text-caption text-muted-foreground @md/bar:max-w-48"
-              title={hostName}
-            >
-              {t('On {0}', { 0: hostName })}
-            </span>
-          )}
-          <Input
-            size="sm"
-            className="min-w-0 flex-1"
-            ref={addressField}
-            placeholder={t('Search or enter a web address')}
+          {backButton(!steers || busy, () => history('back'))}
+          {shown.filter(({ id }) => NAVIGATES.has(id)).map(toolButton)}
+          <AddressField
+            field={addressField}
             aria-label={t('Address')}
+            host={host.isLocal ? undefined : hostName}
+            showHost={layout.hostName}
             value={address}
             onFocus={() => {
               editing.current = true
@@ -736,84 +815,24 @@ export function HostBrowserView({
               setAddress(event.target.value)
             }}
             disabled={!!tab && !steers}
-          />
-          {own && tab && (
-            <Menu
-              label={t('Keys')}
-              icon={<Keyboard size={14} />}
-              align="end"
-              disabled={busy}
-              items={[
-                { key: 'keys-heading', heading: t('Keys') },
-                ...SHORTCUTS.keys.map((entry) => ({
-                  key: entry.id,
-                  label: t(entry.label),
-                  onSelect: () => input(entry.input),
-                })),
-                { key: 'shortcuts-heading', heading: t('Shortcuts') },
-                ...SHORTCUTS.shortcuts.map((entry) => ({
-                  key: entry.id,
-                  label: t(entry.label),
-                  onSelect: () => input(entry.input),
-                })),
-              ]}
-            />
-          )}
-          {own && tab && (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('Upload a file')}
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  const snapshot = await readSettled(() => host.invoke('hostBrowser.read', taskId, tab.id))
-                  const field = snapshot.elements.find((element) => element.type === 'file')
-                  if (!field) throw new Error('This page has no file field.')
-                  setObservation(snapshot)
-                  setUploadRef(String(field.ref))
-                })
-              }
-            >
-              <Upload size={14} />
-            </Button>
-          )}
-          <HostBrowserDownloads
-            canAccess={allowed}
-            taskId={taskId}
-            tabId={tab?.id}
-            own={own}
-            held={bar.action === 'take'}
-          />
-          {tab && (
-            <ControlBar
-              bar={bar}
-              nudged={nudged}
-              busy={busy}
-              onTake={() => void take()}
-              onRelease={() =>
-                void act(() => host.invoke('hostBrowser.release', taskId, tab.id)).then(() => {
-                  if (latest.current === scope) setOwned(null)
-                })
-              }
-            />
-          )}
-          {tabs.length <= 1 && tab && newTabButton}
-          {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
-          {tab && tabs.length <= 1 && (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('Close tab')}
-              title={t('Close tab')}
-              disabled={busy}
-              onClick={() => closeTabs([tab])}
-            >
-              <X size={14} />
-            </Button>
-          )}
+          >
+            {tab && (
+              <ControlBar
+                bar={bar}
+                nudged={nudged}
+                busy={busy}
+                words={layout.control}
+                onTake={() => void take()}
+                onRelease={() =>
+                  void act(() => host.invoke('hostBrowser.release', taskId, tab.id)).then(() => {
+                    if (latest.current === scope) setOwned(null)
+                  })
+                }
+              />
+            )}
+          </AddressField>
+          {shown.filter(({ id }) => !NAVIGATES.has(id)).map(toolButton)}
+          <BarMenu tools={tools.filter(({ id }) => layout.menu.has(id))} anchor={barMenu} />
         </form>
         {away ? (
           <div role="status" className="flex items-center gap-2 px-3 py-1 text-caption">

@@ -47,6 +47,11 @@ export const CONTROL_ACTION_LABEL: Record<ControlAction, string> = {
   take: 'Take over',
   release: 'Let agent continue',
 }
+/** The same in a narrow bar, with the full words in its tooltip. */
+export const CONTROL_ACTION_BRIEF: Record<ControlAction, string> = {
+  take: 'Take over',
+  release: 'Continue',
+}
 
 const AGENT: Record<ControlledThing, string> = {
   page: 'Agent is using this page',
