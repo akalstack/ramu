@@ -316,17 +316,18 @@ export function RunningSheet({
         {t(title)}
       </T>
     ) : null
+  const nameOf = (entry: BackgroundCommand) => (entry.build ? t(entry.build) : entry.name)
   const commandRow = (entry: BackgroundCommand, index: number) => (
     <View key={`${entry.kind}:${entry.id}`}>
       {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
       <ActivityItem
         lead={<StatusGlyph status={commandStatus(entry, !online)} size={12} still label={null} />}
-        title={entry.name}
+        title={nameOf(entry)}
         detail={stateOf(entry)}
         detailTone={commandAwaited(entry) ? 'need' : commandStatus(entry, !online) === 'running' ? 'accent' : 'text2'}
-        accessibilityLabel={`${entry.name} · ${stateOf(entry)}`}
+        accessibilityLabel={`${nameOf(entry)} · ${stateOf(entry)}`}
         onPress={() => openCommand(entry)}
-        actions={stoppable(entry) ? stopButton(entry.name, () => stopFromList(entry)) : null}
+        actions={stoppable(entry) ? stopButton(nameOf(entry), () => stopFromList(entry)) : null}
       />
     </View>
   )

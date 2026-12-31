@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Server, Unplug } from '@/icons'
 import type { BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import type { RunningServer } from '@ramu/shared/chat/runningWork'
+import { threadServerGroups } from '@ramu/shared/resources'
 import { serverName, serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import { Button } from '@/components/desktop-button'
 import { TrayRow } from '../composer/ComposerTraySection'
@@ -27,8 +28,9 @@ export function useThreadServers(taskId: string | undefined, visible = true) {
     structuralSharing: shareRead,
     retry: false,
   })
-  // Build daemons are not servers to open; Resources lists them, and Ramu stops them once the thread rests.
-  const servers = (query.data ?? []).filter((server) => !server.daemon)
+  // A build's own processes are not servers to open: they stand under their build, and Ramu stops them once the thread
+  // rests.
+  const { servers, daemons: helpers } = threadServerGroups(query.data ?? [])
   const stop = async (server: ThreadServer) => {
     try {
       await invoke('servers.stop', server.taskId, server.pid, server.port)
@@ -37,7 +39,7 @@ export function useThreadServers(taskId: string | undefined, visible = true) {
     }
     void query.refetch()
   }
-  return { hostId, servers, stop }
+  return { hostId, servers, helpers, stop }
 }
 
 /** Opens a server in the thread's browser pane; with ⌘ or Ctrl, in the person's own browser when the host is this device. */

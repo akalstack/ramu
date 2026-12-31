@@ -413,7 +413,11 @@ function ThreadRow({
     confirmStop(say('Stop {0}?', { 0: address }), say('Stop {0}', { 0: address }), () => void stopServer(server))
   }
   const confirmStopDaemons = () =>
-    confirmStop(say('Stop build daemons?'), daemonNames.join(', '), () => void Promise.all(daemons.map(stopServer)))
+    confirmStop(
+      say('Stop build daemons?'),
+      daemonNames.map((name) => say(name)).join(', '),
+      () => void Promise.all(daemons.map(stopServer)),
+    )
   const facts = [
     say(ACTIVITY_TEXT[activity]),
     ...(servers.length ? [servers.length === 1 ? say('1 server') : say('{0} servers', { 0: servers.length })] : []),
@@ -512,7 +516,7 @@ function ThreadRow({
           {daemons.length ? (
             <DetailLine
               title={say('Build daemons')}
-              detail={daemonNames.join(', ')}
+              detail={daemonNames.map((name) => say(name)).join(', ')}
               stopLabel={canAct ? say('Stop build daemons') : undefined}
               onStop={canAct ? confirmStopDaemons : undefined}
             />

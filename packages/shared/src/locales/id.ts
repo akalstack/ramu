@@ -2616,6 +2616,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Drop to add this folder': 'Lepas untuk menambahkan folder ini',
   'Build daemons': 'Daemon build',
   'Stop build daemons': 'Hentikan daemon build',
+  'Android build': 'Build Android',
+  'iOS build': 'Build iOS',
+  'Gradle build': 'Build Gradle',
+  'Xcode build': 'Build Xcode',
+  'Build tool': 'Alat build',
   'Kept up between builds; Ramu stops them once the thread has rested ten minutes.':
     'Tetap berjalan di antara build; Ramu menghentikannya setelah thread diam sepuluh menit.',
   '{0} servers left running': '{0} server yang masih berjalan',

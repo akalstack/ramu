@@ -508,7 +508,7 @@ function ThreadRow({
               actions={<StopButton label={t('Stop build daemons')} onClick={() => daemons.forEach(stopServer)} />}
             >
               <span title={t('Kept up between builds; Ramu stops them once the thread has rested ten minutes.')}>
-                {t('Build daemons')} · {daemonNames.join(', ')}
+                {t('Build daemons')} · {daemonNames.map((name) => t(name)).join(', ')}
               </span>
             </SubRow>
           )}

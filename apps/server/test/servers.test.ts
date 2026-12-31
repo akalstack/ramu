@@ -91,6 +91,62 @@ it('names a server by its page title, else the package script that started it, e
   expect(titles).toBe(2)
 })
 
+it('tells a build’s own processes from the servers it starts, by what they are and what they run under', async () => {
+  const build: ProcessRoot = { pid: 20, taskId: 't1', item: { kind: 'command', id: 'c1', name: './gradlew build' } }
+  const agent: ProcessRoot = { pid: 10, taskId: 't1', item: { kind: 'agent', id: 's1', name: 'Agent' } }
+  const row = (pid: number, ppid: number) => ({ pid, ppid, rssBytes: 0, cpu: 0 })
+  const socket = (pid: number, port: number, process = 'java') => ({ pid, port, process, host: '127.0.0.1' as const })
+  const gradle = 'org.gradle.launcher.daemon.bootstrap.GradleDaemon'
+  const argv = (...words: string[]) => ({ argv: words, environment: '' })
+  const servers = new ServerService(() => [build, agent], {
+    listening: async () => [
+      socket(21, 51001),
+      socket(21, 51002),
+      socket(22, 51003, 'node'),
+      socket(23, 51004, 'helper'),
+      socket(24, 8081, 'node'),
+      socket(12, 5173, 'node'),
+    ],
+    processes: async () => [
+      row(20, 1),
+      row(21, 20),
+      row(22, 21),
+      row(23, 20),
+      row(24, 20),
+      row(10, 1),
+      row(11, 10),
+      row(12, 11),
+    ],
+    detached: async () => ({ owners: new Map(), daemons: new Map() }),
+    answersHttp: async ({ port }) => port === 8081 || port === 5173,
+    commands: async () =>
+      new Map([
+        [21, argv('java', '-cp', 'gradle.jar', gradle)],
+        [22, argv('node', 'compile.js')],
+        [23, argv('/opt/helper')],
+        [24, argv('node', 'metro.js')],
+        // A shell that names a build tool in its line runs a development server.
+        [11, argv('/bin/zsh', '-c', `pkill -f ${gradle}; vite`)],
+        [12, argv('node', '/w/node_modules/vite/bin/vite.js')],
+        // An agent's own arguments are never read as what its servers are.
+        [10, argv('claude', gradle)],
+      ]),
+    daemons: async () => [],
+    cpuTimes: async () => new Map(),
+    leftovers: async () => [],
+    sampleMs: 0,
+  })
+  const listed = await servers.list('t1')
+  expect(listed.map((server) => [server.port, server.daemon ?? null, server.web])).toEqual([
+    [5173, null, true],
+    [8081, null, true],
+    [51001, 'Gradle daemon', false],
+    [51002, 'Gradle daemon', false],
+    [51003, 'Gradle daemon', false],
+    [51004, 'Build tool', false],
+  ])
+})
+
 it('refuses to stop a process that is not one of the thread’s servers', async () => {
   const servers = service(() => [command])
   await expect(servers.stop('t1', 77, 5037)).rejects.toThrow('not one this thread started')

@@ -829,7 +829,7 @@ export function resourceReport(input: ResourceReportInput) {
       : seen.slice(0, SUMMARY_THREADS)
   const full = !!input.detail || !!input.threadId
   const threads = chosen.map(({ thread, about }) => {
-    const servers = input.servers.filter((server) => server.taskId === thread.taskId)
+    const { servers, daemons } = threadServerGroups(input.servers.filter((server) => server.taskId === thread.taskId))
     return {
       threadId: thread.taskId,
       title: about.title,
@@ -850,9 +850,12 @@ export function resourceReport(input: ResourceReportInput) {
               pid: server.pid,
               port: server.port,
               process: agentSafeName(server.process),
-              ...(server.daemon ? { daemon: server.daemon } : server.web ? { url: serverUrl(server) } : {}),
+              ...(server.web ? { url: serverUrl(server) } : {}),
               ...(server.orphaned ? { orphaned: true } : {}),
             })),
+            ...(daemons.length
+              ? { buildTools: daemons.map((daemon) => ({ pid: daemon.pid, name: daemon.daemon! })) }
+              : {}),
           }
         : {
             processes: thread.items.length,

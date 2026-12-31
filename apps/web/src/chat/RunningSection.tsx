@@ -31,7 +31,7 @@ export function RunningSection({
 }) {
   useLanguage()
   const { local, open } = useOpenServer(servers.hostId)
-  const running = runningWork(servers.servers, commands)
+  const running = runningWork(servers.servers, commands, servers.helpers)
   const access = { stale, readOnly }
   // Two kinds in one card are told apart by a heading; one kind needs none.
   const headed = running.servers.length > 0 && running.commands.length > 0

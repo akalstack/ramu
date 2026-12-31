@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { threadServerGroups } from '@ramu/shared/resources'
 import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import { useLatestStore, useStoreValue } from './store'
 import type { Chat } from './types'
@@ -34,11 +35,11 @@ export function useThreadServers(chat: Chat, open: boolean, commands: string) {
     every.current = pace
   }, [pace])
   const readNow = useRef<(() => void) | null>(null)
-  const [servers, setServers] = useState<ThreadServer[]>([])
+  const [all, setAll] = useState<ThreadServer[]>([])
   const [stopping, setStopping] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    setServers([])
+    setAll([])
     if (!online || !owner || !taskId) return
     let active = true
     // A read a busy host has not answered by the next poll is left to finish rather than asked for again.
@@ -50,14 +51,11 @@ export function useThreadServers(chat: Chat, open: boolean, commands: string) {
         .invoke(hostId, 'servers.list', taskId)
         .then(
           (list) => {
-            // Build daemons are not servers to open; Resources lists them, and Ramu stops them once the thread rests.
-            if (!active) return
-            const mine = list.filter((server) => server.taskId === taskId && !server.daemon)
-            setServers(mine)
+            if (active) setAll(list.filter((server) => server.taskId === taskId))
           },
           // A host without the call, or a read that failed, shows nothing rather than a stale list.
           () => {
-            if (active) setServers([])
+            if (active) setAll([])
           },
         )
         .finally(() => (reading = false))
@@ -94,8 +92,12 @@ export function useThreadServers(chat: Chat, open: boolean, commands: string) {
         readNow.current?.()
       })
   }
+  // A build's own processes are not servers to open: they stand under their build, and Ramu stops them once the thread
+  // rests.
+  const { servers, daemons: helpers } = threadServerGroups(all)
   return {
     servers,
+    helpers,
     stopping: stopping !== null,
     isStopping: (server: ThreadServer) => stopping === serverKey(server),
     error,
