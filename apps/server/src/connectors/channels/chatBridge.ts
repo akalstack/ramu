@@ -14,6 +14,7 @@ import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
 import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
 import { markReadOnly } from '../../agent/readOnlyThreads'
+import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import { questionKey } from '@ramu/shared/chat/questions'
 import { readInputSummaries } from '../../agent/inputSummaries'
 import {
@@ -130,6 +131,12 @@ export interface ChannelHost {
     /** Inline cards the turn showed or changed, at their newest version. */
     surfaces?: InlineSurface[]
   }
+  /**
+   * What the agent wrote first in the turn that read a message, once the turn has gone on to use a tool after it, so it
+   * is not the answer. Null while that is not known, once the turn ended, and for a message that joined the turn after
+   * its first words. `detail` is what the sender wrote, as `turns` gives it.
+   */
+  firstLine(sessionId: string, after: number, detail?: string): { seq: number; text: string } | null
   /** The question a thread waits on that a chat app can answer: one question, or a `request_action` with Done or I can't. */
   actionRequest?(sessionId: string): ChannelActionRequest | null
   /** Answers that question as the app's Done or I can't does. */
@@ -153,6 +160,12 @@ export interface ChannelActionRequest {
   /** Where a thing to do outside the chat app is done; a plain question has none and takes words too. */
   open?: ActionPlace
   options: string[]
+}
+
+/** What each chat app sender wrote in a message, which can carry several sent together. */
+function channelDetails(from: MessageOrigin | undefined): string[] {
+  const origins = from ? [from, ...('also' in from ? (from.also ?? []) : [])] : []
+  return origins.flatMap((origin) => (origin.kind === 'channel-message' ? [origin.detail] : []))
 }
 
 /** The host side of channels, through the same services a person's messages and threads use. */
@@ -345,11 +358,10 @@ export class ChatBridge implements ChannelHost {
       if (event.kind === 'text') reply = event.text.trim() || reply
       else if (event.kind === 'inline-ui') shown.push(event)
       else if (event.kind === 'user') {
-        const origins = event.from ? [event.from, ...('also' in event.from ? (event.from.also ?? []) : [])] : []
         messages.push({
           seq: row.seq,
           ...(event.from ? { from: event.from.kind } : {}),
-          details: origins.flatMap((from) => (from.kind === 'channel-message' ? [from.detail] : [])),
+          details: channelDetails(event.from),
         })
       } else if (event.kind === 'result') {
         turns.push({
@@ -368,6 +380,44 @@ export class ChatBridge implements ChannelHost {
       }
     }
     return turns
+  }
+
+  firstLine(sessionId: string, after: number, detail?: string) {
+    // Each step reads one row by kind, however long the transcript is; only the few messages since `after` are parsed.
+    const rows = (kind: 'user' | 'text' | 'tool-use' | 'result', range: string, ...bounds: number[]) =>
+      this.db
+        .prepare(
+          `SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = '${kind}' AND json_extract(event, '$.agentId') IS NULL AND ${range}`,
+        )
+        .all(sessionId, ...bounds) as { seq: number; event: string }[]
+    const message = rows('user', 'seq > ? ORDER BY seq', after)
+      .map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
+      .find(
+        ({ event }) =>
+          event.kind === 'user' &&
+          (detail === undefined ? event.from?.kind === 'channel-message' : channelDetails(event.from).includes(detail)),
+      )
+    if (message?.event.kind !== 'user') return null
+    if (message.event.steered) {
+      const began = rows('result', 'seq < ? ORDER BY seq DESC LIMIT 1', message.seq)[0]?.seq ?? 0
+      if (rows('text', 'seq > ? AND seq < ? LIMIT 1', began, message.seq).length) return null
+    }
+    const [first] = rows(
+      'text',
+      "seq > ? AND trim(json_extract(event, '$.text')) <> '' ORDER BY seq LIMIT 1",
+      message.seq,
+    )
+    if (!first || !rows('tool-use', 'seq > ? ORDER BY seq LIMIT 1', first.seq).length) return null
+    const [ended] = rows('result', 'seq > ? ORDER BY seq DESC LIMIT 1', message.seq)
+    if (ended) {
+      const result = JSON.parse(ended.event) as AgentEvent
+      // Only a turn cut short before it said anything is carried on by a later one.
+      const cutShort = result.kind === 'result' && (result.isError || result.text === 'interrupted')
+      if (ended.seq > first.seq || !cutShort) return null
+    }
+    const event = JSON.parse(first.event) as AgentEvent
+    if (event.kind !== 'text' || isQuietReply(event.text)) return null
+    return { seq: first.seq, text: event.text.trim() }
   }
 
   progress(sessionId: string, after: number) {

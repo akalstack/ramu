@@ -1170,6 +1170,10 @@ const agents = new AgentService(
     const routineRun = event.kind === 'state' && event.state === 'idle' && inRoutineRun(sessionId)
     send('agent:event', { sessionId, event, seq, revision, ...(routineRun ? { routineRun } : {}) })
     measuring.commands?.heard(sessionId, event)
+    // Events during boot come before the chat apps exist.
+    try {
+      channels.heard(sessionId, event)
+    } catch {}
     // A turn that ends makes room for a start waiting in line; events during boot come before the line exists.
     if (event.kind === 'state') {
       try {

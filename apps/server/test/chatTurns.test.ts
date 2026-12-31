@@ -6,6 +6,7 @@ import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, type AgentEvent } from
 import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import { AgentService } from '../src/agent'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
+import { INSERT_EVENT_SQL } from '../src/agent/eventRevision'
 import { ChatBridge } from '../src/connectors/channels/chatBridge'
 import { openDb, type Db } from '../src/db'
 import { fakeQuery } from '../src/providers/fakeAgent'
@@ -172,6 +173,76 @@ describe('chat turns', () => {
       { reply: null, quiet: true },
     ])
     expect(bridge.conversationThreads()[0]!.revision).toBeGreaterThanOrEqual(woken.at(-1)!.seq)
+    svc.stopAll()
+  })
+
+  it('gives what the agent wrote before its first tool as the first line, only while the turn runs', async () => {
+    const svc = service()
+    const unused = null as never
+    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused)
+    const session = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, 'before', settings).id
+    await until(() => results(svc, session).length === 1)
+    const before = svc.lastSeq(session)
+    const add = (event: AgentEvent) =>
+      (
+        db.prepare(`${INSERT_EVENT_SQL} RETURNING seq`).get(session, session, session, JSON.stringify(event)) as {
+          seq: number
+        }
+      ).seq
+    const said = (detail: string, over = {}): AgentEvent => ({
+      kind: 'user',
+      text: detail,
+      from: { kind: 'channel-message', channel: 'WhatsApp', sender: 'Ana', detail },
+      ...over,
+    })
+    const text = (words: string, over = {}): AgentEvent => ({ kind: 'text', text: words, ...over })
+    const tool = (over = {}): AgentEvent => ({ kind: 'tool-use', toolUseId: 'x', name: 'Bash', summary: '', ...over })
+    const result = (over = {}): AgentEvent => ({ kind: 'result', isError: false, text: '', ...over }) as AgentEvent
+
+    const line = (detail?: string, after = before) => bridge.firstLine(session, after, detail)
+    // A report's turn, with the person's message waiting for the next one.
+    add({
+      kind: 'user',
+      text: 'report',
+      from: { kind: 'thread-report', taskId: 't', title: 'T', outcome: 'completed' },
+    })
+    add(text('The report is in.'))
+    add(tool())
+    expect(line('one')).toBeNull()
+    expect(line()).toBeNull()
+    add(result())
+    add(said('one'))
+    add(text('A helper talks.', { agentId: 'h' }))
+    add(tool({ agentId: 'h' }))
+    const first = add(text(' I’ll look first. '))
+    expect(line('one')).toBeNull()
+    add(tool({ agentId: 'h' }))
+    expect(line('one')).toBeNull()
+    add(tool())
+    expect(line('one')).toEqual({ seq: first, text: 'I’ll look first.' })
+    expect(line()).toEqual({ seq: first, text: 'I’ll look first.' })
+    add(text('Halfway.'))
+    // Steered in after the first words: the turn has had its line.
+    add(said('two', { steered: true }))
+    add(text('That too.'))
+    add(tool())
+    expect(line('one')).toMatchObject({ seq: first })
+    expect(line('two')).toBeNull()
+    add(result())
+    expect(line('one')).toBeNull()
+
+    // A limit ended the turn before it said anything; the turn that carries it on says it.
+    add(said('three'))
+    add(result({ isError: true, text: 'limit' }))
+    add(text('Starting.'))
+    add(tool())
+    expect(line('three')).toMatchObject({ text: 'Starting.' })
+    // Answered without a word, so what a later turn says is not about it.
+    add(said('four'))
+    add(result())
+    add(text('Something else.'))
+    add(tool())
+    expect(line('four')).toBeNull()
     svc.stopAll()
   })
 

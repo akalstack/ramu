@@ -156,6 +156,11 @@ class FakeHost implements ChannelHost {
       { at: NOW, failed: false, interrupted: false, reply: null, quiet: false, surfaces: [], messages: [], ...turn },
     ]
   }
+  /** What the agent wrote before its first tool, by session, once it went on to use one. */
+  lines: Record<string, { seq: number; text: string }> = {}
+  firstLine(sessionId: string) {
+    return this.lines[sessionId] ?? null
+  }
   progress(sessionId: string) {
     return this.outcome[sessionId] ?? { delivered: false, status: 'running' as const, working: true, reply: null }
   }
@@ -1933,5 +1938,243 @@ describe('replies whatever woke the turn', () => {
     expect(texts(transport)).toEqual(['Look:'])
     expect(transport.images).toEqual([])
     rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('the first message of work with several steps', () => {
+  const KINDS = ['telegram', 'discord', 'slack', 'whatsapp'] as const
+  const LINE = 'I’ll check its state first.'
+  const team = { id: '-100', kind: 'group' as const, name: 'Team' }
+  const budi = { id: '600', name: 'Budi' }
+  const running = { delivered: true, status: 'running' as const, working: true, reply: LINE }
+
+  async function linked(kind: (typeof KINDS)[number] = 'telegram') {
+    const transport = new FakeTransport()
+    const made = makeService(() => transport)
+    const channel =
+      kind === 'whatsapp'
+        ? await made.service.add('whatsapp')
+        : await made.service.add(kind, kind === 'slack' ? 'xoxb-123-abc' : '123456:token-value', 'xapp-1-abc')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await linkOwner(made.service, channel.id, channel.linkCode!)
+    made.service.update(channel.id, { canAsk: [budi], groups: [{ id: team.id, name: team.name }] })
+    transport.sent.length = 0
+    const ask = (over: Partial<IncomingMessage> = {}) =>
+      made.service.receive(
+        channel.id,
+        { kind: 'message', message: message({ id: 'm1', text: 'fix it', ...over }) },
+        NOW,
+      )
+    /** The agent wrote a line and went on to a tool. */
+    const starts = (text = LINE, sessionId = 'chat-session') => {
+      made.host.lines[sessionId] = { seq: 20, text }
+      made.host.outcome[sessionId] = { ...running, reply: text }
+    }
+    const ends = (reply: string | null, over: object = {}, sessionId = 'chat-session') => {
+      delete made.host.lines[sessionId]
+      made.host.outcome[sessionId] = { delivered: true, status: 'completed', reply, ...over }
+    }
+    return { ...made, transport, channel, ask, starts, ends }
+  }
+  const texts = (transport: FakeTransport) => transport.sent.map((entry) => entry.text)
+
+  it.each(KINDS)('goes out on %s while the work runs, once and silently, and the answer follows', async (kind) => {
+    const { service, transport, ask, starts, ends } = await linked(kind)
+    await ask()
+    starts()
+    await service.tick(NOW + 5_000)
+    await service.tick(NOW + 10_000)
+    expect(transport.sent).toEqual([{ conversationId: '500', text: LINE, options: { replyTo: 'm1', notify: 'never' } }])
+    // Not an answer: the message keeps its working mark, and typing goes on after it.
+    expect(transport.marks.filter(({ mark }) => mark !== 'working')).toEqual([])
+    expect(transport.typed).toContain('typing 500 after 1')
+    expect(transport.typed.filter((entry) => entry.startsWith('paused'))).toEqual([])
+
+    ends('It is on again.')
+    await service.tick(NOW + 15_000)
+    expect(transport.sent.slice(1)).toEqual([
+      { conversationId: '500', text: 'It is on again.', options: { replyTo: 'm1', notify: 'once' } },
+    ])
+  })
+
+  it('goes out as soon as a tool follows the words, without waiting for the next tick', async () => {
+    const { service, transport, channel, starts } = await linked()
+    // This pass runs by the real clock, by which a request at `NOW` is too old to answer.
+    await service.receive(channel.id, { kind: 'message', message: message({ id: 'm1' }) })
+    starts()
+    service.heard('chat-session', { kind: 'text', text: LINE, agentId: 'helper' })
+    service.heard('chat-session', { kind: 'tool-use', toolUseId: '1', name: 'Bash', summary: '' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(transport.sent).toEqual([])
+    service.heard('chat-session', { kind: 'text', text: LINE })
+    service.heard('chat-session', { kind: 'tool-use', toolUseId: '2', name: 'Bash', summary: '' })
+    await expect.poll(() => texts(transport)).toEqual([LINE])
+  })
+
+  it('is left out when the answer is already there, and when the agent says nothing first', async () => {
+    const { service, transport, ask, ends } = await linked()
+    await ask()
+    await service.tick(NOW)
+    expect(transport.sent).toEqual([])
+    ends('42.')
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['42.'])
+  })
+
+  it('quotes the message in a group and goes to its forum topic, notifying where nothing is muted', async () => {
+    const { service, transport, channel, ask, starts } = await linked()
+    service.update(channel.id, { notifications: 'all' })
+    await ask({ conversation: { ...team, thread: '7' }, mentionsBot: true })
+    starts()
+    await service.tick(NOW)
+    expect(transport.sent).toEqual([{ conversationId: team.id, text: LINE, options: { replyTo: 'm1', thread: '7' } }])
+  })
+
+  it('reaches a Can ask sender without the line for the owner, and asks the owner only at the end', async () => {
+    const { service, host, transport, ask, starts, ends } = await linked()
+    await ask({ sender: budi, conversation: { ...team }, mentionsBot: true })
+    expect(host.threads[0]!.brief).toContain('before your first tool call')
+    starts(`${LINE}\nNEEDS OWNER: push it\nNEEDS OWNER: and this`, 'thread-1')
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual([LINE])
+    expect(host.notes).toEqual([])
+    ends('Ready.\nNEEDS OWNER: push it', {}, 'thread-1')
+    await service.tick(NOW)
+    expect(texts(transport)).toContain('Ready.\n\nI asked the owner about the change.')
+    expect(host.notes).toHaveLength(1)
+  })
+
+  it('sends no pictures, and leaves a question for the end of the turn', async () => {
+    const { service, transport, ask, starts } = await linked()
+    await ask()
+    starts('Looking now.\n\n![shot](/tmp/shot.png)')
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['Looking now.'])
+    expect(transport.images).toEqual([])
+
+    const other = await linked()
+    await other.ask()
+    other.starts('Which lamp do you mean?')
+    await other.service.tick(NOW)
+    expect(other.transport.sent).toEqual([])
+    other.ends('Which lamp do you mean?')
+    await other.service.tick(NOW)
+    expect(texts(other.transport)).toEqual(['Which lamp do you mean?'])
+  })
+
+  it('goes out once for messages read together, and not again after a restart of the service', async () => {
+    const { service, host, state, channel, transport, ask, starts, ends } = await linked()
+    await ask()
+    await ask({ id: 'm2', text: 'and the other one' })
+    starts()
+    await service.tick(NOW)
+    expect(transport.sent).toMatchObject([{ text: LINE, options: { replyTo: 'm2' } }])
+
+    const again = new FakeTransport()
+    const restarted = new ChannelService(
+      host,
+      <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
+      (key, value) => void state.set(key, value),
+      () => again,
+      () => {},
+    )
+    services.push(restarted)
+    await service.stop()
+    const live = (restarted as unknown as { live: Map<string, object> }).live
+    live.set(channel.id, { transport: again, controller: new AbortController(), state: 'connected' })
+    await restarted.tick(NOW)
+    expect(again.sent).toEqual([])
+    ends('Both are on.')
+    await restarted.tick(NOW)
+    expect(texts(again)).toEqual(['Both are on.'])
+  })
+
+  it('leaves the answer alone when the app refuses it', async () => {
+    const { service, host, transport, ask, starts, ends } = await linked()
+    await ask()
+    starts()
+    const send = transport.send.bind(transport)
+    let tries = 0
+    transport.send = async () => {
+      tries++
+      throw new Error('refused')
+    }
+    await service.tick(NOW)
+    await service.tick(NOW)
+    expect(tries).toBe(1)
+    expect(host.notes).toEqual([])
+    transport.send = send
+    ends('It is on again.')
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['It is on again.'])
+    expect(transport.marks.at(-1)).toEqual({ messageId: 'm1', mark: 'done' })
+  })
+
+  it('goes out once the app is reachable again', async () => {
+    const { service, transport, ask, starts } = await linked()
+    await ask()
+    starts()
+    const send = transport.send.bind(transport)
+    transport.send = async () => {
+      throw new ChannelNotReady('away')
+    }
+    await service.tick(NOW)
+    transport.send = send
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual([LINE])
+  })
+
+  it('is not sent a second time as the answer when the agent adds nothing to it', async () => {
+    const { service, transport, ask, starts, ends } = await linked()
+    await ask()
+    starts()
+    await service.tick(NOW)
+    ends(LINE)
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual([LINE, 'Done.'])
+  })
+
+  it('is followed by a question or a failure as ever', async () => {
+    const { service, host, transport, ask, starts, ends } = await linked()
+    await ask()
+    starts()
+    host.outcome['chat-session'] = { ...running, status: 'needs-input' }
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual([LINE, 'Ramu is waiting for you in the app to go on.'])
+    ends(LINE, { status: 'failed' })
+    await service.tick(NOW)
+    expect(texts(transport).at(-1)).toBe('That did not work this time.')
+    expect(transport.marks.at(-1)).toEqual({ messageId: 'm1', mark: 'failed' })
+  })
+
+  it('stays one message for an edited request, and quotes nothing once the message is deleted', async () => {
+    const { service, host, transport, channel, ask, starts } = await linked()
+    await ask()
+    host.queued.clear()
+    starts()
+    await service.tick(NOW)
+    await service.receive(channel.id, { kind: 'edited', message: message({ id: 'm1', text: 'fix both' }) }, NOW)
+    host.lines['chat-session'] = { seq: 40, text: 'Now both.' }
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual([LINE])
+
+    const other = await linked()
+    await other.ask()
+    other.host.queued.clear()
+    await other.service.receive(other.channel.id, { kind: 'deleted', conversationId: '500', messageId: 'm1' }, NOW)
+    other.starts()
+    await other.service.tick(NOW)
+    expect(other.transport.sent).toEqual([{ conversationId: '500', text: LINE, options: { notify: 'never' } }])
+  })
+
+  it('never comes from a turn no message in the chat started', async () => {
+    const { service, transport, ask, starts, ends } = await linked()
+    await ask()
+    ends('Hello.')
+    await service.tick(NOW)
+    transport.sent.length = 0
+    starts('The report says it is merged.')
+    await service.tick(NOW)
+    expect(transport.sent).toEqual([])
   })
 })

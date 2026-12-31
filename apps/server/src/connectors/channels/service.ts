@@ -22,6 +22,7 @@ import {
   type ChannelPerson,
   type ChannelPersonUpdate,
   type ChannelReactions,
+  type AgentEvent,
   type AppPreferences,
   type ChannelUpdate,
   type MessageOrigin,
@@ -114,6 +115,10 @@ const IRREVERSIBLE =
   /\b(push|force|deploy|production|prod|delete|remove|drop|destroy|wipe|erase|overwrite|reset|rm|merge|publish|release|purchase|buy|pay|payment|grant|revoke|sudo|uninstall|send|email|post|hapus|buang|timpa|terbitkan|rilis|beli|bayar|kirim|gabungkan)\b/i
 /** The line a Can ask sender's thread ends with when the request needs something changed. */
 const OWNER_LINE = /^\s*NEEDS OWNER:\s*(.+)$/im
+const OWNER_LINES = new RegExp(OWNER_LINE.source, 'gim')
+/** Asks for the message that goes out as soon as the agent starts on a request; an answer without steps needs none. */
+const FIRST_LINE =
+  'If this needs more than a quick look, first write one short sentence in their language saying what you will do, before your first tool call: it is sent to them at once, and your final message when you are done. If you hand the work to a thread, that sentence says so. Leave it out when you can answer right away, promise no time in it, and do not repeat it in your final message.'
 const APP_NAMES = CHANNEL_APP_NAMES
 /** Notices that are only for reading later, which a muted chat app sends without notifying. */
 const FYI: ReadonlySet<NoticeKind> = new Set(['artifacts'])
@@ -170,6 +175,11 @@ interface Pending {
   thread?: string
   /** A turn that read the message ran into a limit and is tried again, so the next reply answers it. */
   started?: true
+  /**
+   * What the agent wrote before it started on the request, as sent to the conversation ahead of the answer; empty when
+   * it had nothing to send there. Kept, so a request gets one such message whatever interrupts its turn.
+   */
+  told?: string
   /** Answers a reaction on Ramu's own message, which gets no status mark of its own. */
   byReaction?: true
   /** The message was deleted after its work started: the answer still comes, without quoting it. */
@@ -353,6 +363,7 @@ export type TransportFactory = (
  * Chat apps linked to this host's Ramu chat. Each acts only for senders on its list: the owner's messages go to Ramu's
  * chat, a Can ask sender's run as read-only threads within the channel's monthly limit, and anyone else gets no reply.
  * What a conversation's thread says at the end of each turn goes back to the conversation, whatever started the turn.
+ * What it writes before it starts on a person's message goes there at once.
  */
 export class ChannelService {
   private readonly live = new Map<string, Live>()
@@ -364,6 +375,8 @@ export class ChannelService {
   private readonly people: ChannelPeopleStore
   private stopped = false
   private ticking: Promise<void> | null = null
+  /** Threads whose agent wrote something since it last used a tool. */
+  private readonly spoke = new Set<string>()
   /** Sends an app refused, by what was sent, until they go through or are given up. */
   private readonly retries = new Map<string, { attempts: number; at: number }>()
 
@@ -1639,6 +1652,20 @@ export class ChannelService {
     return this.ticking
   }
 
+  /**
+   * An event of any thread. The first tool after some words shows that they were not the answer, so a request waiting
+   * for its first message is looked at now instead of at the next tick.
+   */
+  heard(sessionId: string, event: AgentEvent): void {
+    if (event.agentId) return
+    if (event.kind === 'text') this.spoke.add(sessionId)
+    else if (event.kind === 'result') this.spoke.delete(sessionId)
+    else if (event.kind === 'tool-use' && this.spoke.delete(sessionId)) {
+      if (!this.pending().some((entry) => entry.sessionId === sessionId && awaitsFirstLine(entry))) return
+      void (this.ticking ?? Promise.resolve()).then(() => this.tick()).catch(logFailure)
+    }
+  }
+
   private async answer(now: number): Promise<void> {
     // Only what was typing before this pass can be found finished by it: a message arriving meanwhile is not looked at.
     const shown = [...this.typed.keys()]
@@ -1648,6 +1675,8 @@ export class ChannelService {
       if (this.stopped) return
       await this.answerThread(thread, now).catch(logFailure)
     }
+    // After the finished turns, so an answer already here is not preceded by what the agent said before it.
+    await this.sayFirst(now).catch(logFailure)
     for (const entry of this.pending()) {
       if (this.stopped) return
       const target: Target = {
@@ -1664,6 +1693,75 @@ export class ChannelService {
     }
     // Whatever ended it: the reply went, the work was stopped or failed, or it now waits on the person or a limit.
     for (const key of shown) if (!typing.has(key)) await this.stopTyping(key)
+  }
+
+  /**
+   * Sends what the agent wrote before it started on a request, so the person knows at once what it will do. The answer
+   * follows as ever: this neither answers the request nor changes its marks, and it is not tried again when it fails.
+   */
+  private async sayFirst(now: number): Promise<void> {
+    const lines = new Map<string, { text: string; entries: Pending[] }>()
+    for (const entry of this.pending()) {
+      if (!awaitsFirstLine(entry) || now - entry.at > ANSWER_WAIT) continue
+      if (!this.live.get(entry.channelId)?.transport) continue
+      const line = this.host.firstLine(entry.sessionId, entry.after, entry.detail)
+      if (!line) continue
+      // Messages read together get one, as they get one answer.
+      const key = `${entry.sessionId}:${line.seq}`
+      lines.set(key, { text: line.text, entries: [...(lines.get(key)?.entries ?? []), entry] })
+    }
+    for (const { text, entries } of lines.values()) {
+      if (this.stopped) return
+      const entry = entries.at(-1)!
+      try {
+        if (!['running', 'needs-input'].includes(this.host.progress(entry.sessionId, entry.after).status)) continue
+      } catch {
+        // The thread was deleted.
+        continue
+      }
+      await this.sendFirstLine(entry, entries, text, now).catch(logFailure)
+    }
+  }
+
+  private async sendFirstLine(entry: Pending, entries: Pending[], text: string, now: number): Promise<void> {
+    const channel = this.channel(entry.channelId)
+    const ids = new Set(entries.map((item) => item.id))
+    const tell = (told: string | undefined) =>
+      this.setState(
+        PENDING,
+        this.pending().map((item) => (ids.has(item.id) ? { ...item, told } : item)),
+      )
+    const body = splitImages(this.introductions(channel, entry, text, now).replace(OWNER_LINES, '')).text.trim()
+    // A question is for the end of the turn, where it can be answered.
+    if (!body || lastQuestion(body)) return tell('')
+    // Kept before it is sent: a restart in between must not send it twice.
+    tell(text)
+    let sentId: string | void
+    try {
+      sentId = await this.transport(channel.id).send(entry.conversationId, body, {
+        ...quoting(channel, entry),
+        // The answer is what notifies in a muted conversation.
+        ...loudness(channel, entry.conversationId, 'never'),
+      })
+    } catch (error) {
+      // Nothing went out yet when the app is not reachable, and nothing was seen when it refused the message.
+      tell(error instanceof ChannelNotReady ? undefined : '')
+      throw error
+    }
+    if (sentId)
+      this.note({
+        channelId: entry.channelId,
+        id: sentId,
+        conversationId: entry.conversationId,
+        sender: 'Ramu',
+        fromBot: true,
+        text: body,
+        replyTo: entry.messageId,
+        at: now,
+      })
+    // Apps end "typing…" when a message arrives, so it is shown again at once.
+    const typed = this.typed.get(typingKey(entry.channelId, entry.conversationId))
+    if (typed) typed.at = 0
   }
 
   /**
@@ -1778,7 +1876,9 @@ export class ChannelService {
   ): Promise<void> {
     // Too old to still be news, such as one the app was disconnected for.
     if (now - turn.at > ANSWER_WAIT) return
-    const asked = covered.at(-1)
+    const last = covered.at(-1)
+    const told = covered.find((item) => item.told)?.told
+    const asked = last && told ? { ...last, told } : last
     // Nothing to tell about work nobody in the chat asked for and someone stopped.
     if (!asked && turn.interrupted) return
     const entry: Pending = asked ?? {
@@ -1930,19 +2030,21 @@ export class ChannelService {
       return
     }
     // A chat app can't read a file on this host: its picture goes as an attachment or not at all.
-    const { text, images } = splitImages(answer ?? '')
+    const { text: said, images } = splitImages(answer ?? '')
+    const change = entry.askedBy ? OWNER_LINE.exec(said) : null
+    // The agent added nothing to what already went out before it started, so that is not sent a second time.
+    const text = entry.told && entry.told === outcome.reply ? '' : said
     // A card says what the turn did, so a turn that only showed cards needs no "Done." before them.
     let reply =
       text ||
       (failed
         ? this.say('That did not work this time.')
-        : surfaces.length
+        : surfaces.length || change
           ? ''
           : // The images go to the owner only; a Can ask sender's agent must not be able to send this host's files out.
             images.length && !entry.askedBy
             ? ''
             : this.say('Done.'))
-    const change = entry.askedBy ? OWNER_LINE.exec(reply) : null
     if (change && entry.askedBy) {
       reply = `${reply.replace(OWNER_LINE, '').trim()}\n\n${this.say('I asked the owner about the change.')}`.trim()
       await this.askOwner(channel, entry.id, entry.askedBy, change[1]!.trim())
@@ -2536,6 +2638,11 @@ function marks(channel: SavedChannel, entry: Pending): boolean {
   return marksStatus(channel, entry.conversationId) && !!entry.messageId && !entry.deleted && !entry.byReaction
 }
 
+/** Whether an entry is a message a person wrote that has not had its first message yet; a tap or a reaction gets none. */
+function awaitsFirstLine(entry: Pending): boolean {
+  return entry.told === undefined && !!entry.messageId && !entry.byReaction && !entry.thread
+}
+
 /** Whether a finished turn read the message an entry waits on. */
 function covers(entry: Pending, turn: FinishedTurn): boolean {
   if (turn.seq <= entry.after) return false
@@ -2583,6 +2690,7 @@ function ownerPrompt(app: string, message: IncomingMessage, context: PromptConte
     group
       ? `Your reply is posted in that group, quoting their message: keep it short, in the group's language, and keep costs, other repositories and anything private out of it.`
       : `Your reply is sent back to them on ${app}.`,
+    FIRST_LINE,
     ...profile(context, group),
     ...reacting(context.reactions),
   ].join('\n\n')
@@ -2607,6 +2715,7 @@ function askerPrompt(app: string, message: IncomingMessage, context: PromptConte
     ...recent(context.recent, context.speakers),
     // The host gives this thread only the servers the owner lets others use in this chat app, and checks every call.
     `You can only read here, except with any shared_mcp tools you have: those are the ones the owner lets people in this chat use, so use them when the request needs them. Answer for ${message.sender.name}; your reply is sent back to them, so keep costs, other repositories and anything private out of it. If the request needs anything changed (files, commits, pushes, messages, settings), do not try it: say what you found and end your reply with one line "NEEDS OWNER: <the change, in one sentence>". The owner then decides.`,
+    FIRST_LINE,
     ...profile(context, message.conversation.kind === 'group'),
     ...reacting(context.reactions),
   ].join('\n\n')
