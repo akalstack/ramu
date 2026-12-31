@@ -756,6 +756,9 @@ export interface PatchRow {
   new?: number
 }
 
+/** Prose, whose lines are paragraphs: its diff starts wrapped, while code keeps its lines as they are. */
+export const wrapsAtFirst = (path: string) => /\.(md|markdown|mdx|txt|rst|adoc)$/i.test(path)
+
 /** A file's unified diff hunks as rows numbered from each hunk header, as the services' own diff views number them. */
 export function patchRows(patch: string): PatchRow[] {
   const rows: PatchRow[] = []

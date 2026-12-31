@@ -55,6 +55,9 @@ export function DiffLines({
     }
     return { old: build('del'), new: build('add') }
   }, [file])
+  // Every number on one line: 30 holds three digits, and each one more needs its own room.
+  const largest = file.lines.reduce((most, line) => Math.max(most, line.new ?? line.old ?? 0), 0)
+  const numberWidth = Math.max(30, String(largest).length * 8)
   const body = (
     <View style={{ paddingVertical: DIFF_LINES_INSET, minWidth: '100%', width: wrap ? '100%' : undefined }}>
       {file.lines.map((l, i) => {
@@ -82,7 +85,12 @@ export function DiffLines({
                 opacity: pressed && (onLine || onLongLine) ? 0.6 : 1,
               })}
             >
-              <T size={font.micro} mono tone="text3" style={{ width: 30, textAlign: 'right', paddingVertical: 1 }}>
+              <T
+                size={font.micro}
+                mono
+                tone="text3"
+                style={{ width: numberWidth, textAlign: 'right', paddingVertical: 1 }}
+              >
                 {l.type === 'hunk' ? '' : (l.new ?? l.old ?? '')}
               </T>
               <T

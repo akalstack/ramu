@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { WrapText } from '../icons'
 import type { PullRequestFile, PullRequestThread } from '@ramu/shared/types'
-import { patchRows } from '@ramu/shared/pullRequests'
+import { patchRows, wrapsAtFirst } from '@ramu/shared/pullRequests'
 import { font, radius, slopFor, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Button, T, tap } from './ui'
@@ -217,7 +217,7 @@ export function PullRequestFilesList({
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()
-  const wrap = store.drafts[WRAP_KEY] === '1'
+  const wrapChoice = store.drafts[WRAP_KEY]
   const [current, setCurrent] = useState<string | null>(null)
   const lastFocusKey = useRef<number | null>(null)
   useEffect(() => {
@@ -256,6 +256,7 @@ export function PullRequestFilesList({
   const renderFile = (path: string) => {
     const file = files.find((each) => each.path === path)
     if (!file) return null
+    const wrap = wrapChoice === undefined ? wrapsAtFirst(file.path) : wrapChoice === '1'
     return (
       <View style={{ gap: space.s }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.s }}>

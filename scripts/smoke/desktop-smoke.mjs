@@ -58,6 +58,28 @@ function tableLayout({ width, rows }) {
 }
 
 /**
+ * How wide the columns of a pull request's unwrapped diff are drawn, and where its numbers stand once it is scrolled
+ * sideways, laid out as `FileDiff` draws it: a line `length` characters long, with a comment above it.
+ */
+async function diffColumns(length) {
+  const frame = document.createElement('div')
+  frame.className = '@container overflow-x-auto'
+  frame.style.cssText = 'position:fixed;left:0;top:0;width:700px'
+  const pinned = (left) => `class="px-2.5 sticky z-2 bg-surface" style="left:${left}px"`
+  const line = (text) =>
+    `<tr class="line"><td ${pinned(0)}>98</td><td ${pinned(45)}>99</td><td class="pl-3 sticky z-2 bg-surface" style="left:90px">+</td><td class="pr-4 whitespace-pre">${text}</td></tr>`
+  frame.innerHTML = `<table class="w-full border-collapse font-mono text-[12px] leading-[20px] min-w-max"><colgroup><col style="width:45px"><col style="width:45px"><col style="width:28px"><col></colgroup><tbody>${line('short')}<tr><td colspan="4" class="p-0"><div class="sticky left-0 w-[100cqw]">A comment</div></td></tr>${line('x'.repeat(length))}</tbody></table>`
+  document.body.append(frame)
+  const cells = [...frame.querySelector('.line').children].slice(0, 3)
+  const widths = cells.map((cell) => Math.round(cell.getBoundingClientRect().width))
+  frame.scrollLeft = 30
+  await new Promise((next) => window.requestAnimationFrame(next))
+  const lefts = cells.map((cell) => Math.round(cell.getBoundingClientRect().left))
+  frame.remove()
+  return { widths, lefts }
+}
+
+/**
  * What stands under the reply of the thread's last turn, as it is laid out: the row that belongs to it, then the reply's
  * buttons. A card and a second line are drawn beside the real line from a copy of it, for the steps between them.
  */
@@ -522,6 +544,12 @@ test('desktop shell starts without fatal errors', async () => {
     const pair = await page.evaluate(tableLayout, { width: 700, rows: [[['Cause'], [sentence, 'sentence']]] })
     assert.deepEqual({ cut: pair.cut, table: pair.table }, { cut: [], table: pair.frame }, 'two columns fill the width')
     assert.equal(pair.frame, 700)
+    for (const length of [60, 5000])
+      assert.deepEqual(
+        await page.evaluate(diffColumns, length),
+        { widths: [45, 45, 28], lefts: [0, 45, 90] },
+        `a diff with a line of ${length} characters keeps its number columns`,
+      )
     const hash = await page.evaluate(tableLayout, {
       width: 700,
       rows: [[['Hash'], ['a1b2c3d4'.repeat(25), 'long-word']]],
