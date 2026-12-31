@@ -16,6 +16,7 @@ export function BrowserImportPanel({
   hostId,
   scope,
   existing,
+  newTabs,
   busy = false,
   onChanged,
   alternative,
@@ -23,6 +24,8 @@ export function BrowserImportPanel({
   hostId: string
   scope: 'desktop' | 'host'
   existing: readonly BrowserProfileInfo[]
+  /** The profile new tabs use now. */
+  newTabs: string
   busy?: boolean
   onChanged(): void
   /** Another way to get signed in, offered beside the browsers. */
@@ -64,7 +67,7 @@ export function BrowserImportPanel({
           <SettingsLabel
             title={t('Import signed-in sessions')}
             help={t(
-              'Copy sign-ins from a browser on this computer into a new profile, once. Nothing is read until you choose, and that browser is never changed.',
+              'Copy sign-ins from a browser on this computer into a Ramu profile, once. Nothing is read until you choose, and that browser is never changed.',
             )}
           />
           {!sources && (
@@ -121,6 +124,7 @@ export function BrowserImportPanel({
           scope={scope}
           source={importing}
           existing={existing}
+          newTabs={newTabs}
           onClose={() => setImporting(null)}
           onChanged={onChanged}
         />

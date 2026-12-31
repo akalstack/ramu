@@ -2,7 +2,10 @@ import type {
   BrowserImportDomain,
   BrowserImportProfile,
   BrowserImportSource,
+  BrowserImportCheck,
   BrowserImportStaged,
+  BrowserImportTarget,
+  BrowserImportedSite,
   BrowserProfileCatalog,
   BrowserProfileInfo,
   BrowserTabInfo,
@@ -587,7 +590,12 @@ export interface RamuMethods extends ArtifactMethods {
   'hostBrowser.importSources'(): BrowserImportSource[]
   'hostBrowser.importProfiles'(source: string): BrowserImportProfile[]
   'hostBrowser.importInspect'(source: string, profileId: string): { token: string; domains: BrowserImportDomain[] }
-  'hostBrowser.importRun'(token: string, domains: string[], name: string): BrowserImportStaged
+  /** Into a new profile, by its name, or a saved one, naming the websites whose cookies there are replaced. */
+  'hostBrowser.importRun'(token: string, domains: string[], target: BrowserImportTarget): BrowserImportStaged
+  'hostBrowser.importCheck'(token: string, domains: string[], profileId: string): BrowserImportCheck
+  /** Names and dates of the websites imported into a profile, and taking their cookies out of it again. */
+  'hostBrowser.importWebsites'(profileId: string): BrowserImportedSite[]
+  'hostBrowser.importRemove'(profileId: string): void
   'hostBrowser.importCancel'(token: string): void
   'hostBrowser.importKeep'(profileId: string): BrowserProfileInfo
   'hostBrowser.importDiscard'(profileId: string): void
@@ -691,7 +699,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Integrated browser tabs of this computer's desktop app; every call names the host and thread it is for. */
   'browser.profiles.list'(hostId: string): BrowserProfileCatalog
   'browser.profiles.importSources'(hostId: string): import('./types/browser').BrowserImportSource[]
-  /** Copy website sign-ins once from another browser into a new hidden profile. Local desktop only; values never reach the renderer. */
+  /** Copy website sign-ins once from another browser into a new hidden profile or a saved one. Local desktop only; values never reach the renderer. */
   'browser.import.profiles'(hostId: string, source: string): import('./types/browser').BrowserImportProfile[]
   'browser.import.inspect'(
     hostId: string,
@@ -702,8 +710,11 @@ export interface RamuMethods extends ArtifactMethods {
     hostId: string,
     token: string,
     domains: string[],
-    name: string,
+    target: BrowserImportTarget,
   ): import('./types/browser').BrowserImportStaged
+  'browser.import.check'(hostId: string, token: string, domains: string[], profileId: string): BrowserImportCheck
+  'browser.import.websites'(hostId: string, profileId: string): BrowserImportedSite[]
+  'browser.import.remove'(hostId: string, profileId: string): void
   'browser.import.cancel'(hostId: string, token: string): void
   'browser.import.keep'(hostId: string, profileId: string): import('./types/browser').BrowserProfileInfo
   'browser.import.discard'(hostId: string, profileId: string): void

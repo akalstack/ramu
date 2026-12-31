@@ -64,7 +64,7 @@ export async function browserProfileMethod(
       if (remove) {
         await actions.resetDefault(id)
         profiles.remove(id)
-      }
+      } else profiles.forgetImports(id)
     }),
   )
   actions.changed()

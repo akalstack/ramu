@@ -143,5 +143,7 @@ describe('a request to copy', () => {
     expect(() => importRequest('token', ['a'.repeat(254)], 'x')).toThrow('Choose the websites again.')
     expect(() => importRequest('token', [1], 'x')).toThrow('Choose the websites again.')
     expect(() => importRequest('token', sites(1), ' ')).toThrow('Give the new profile a name')
+    for (const target of [{}, { profileId: 'default' }, { profileId: '../x', replace: [] }])
+      expect(() => importRequest('token', sites(1), target)).toThrow('Choose a saved browser profile.')
   })
 })

@@ -15,7 +15,7 @@ import type {
 } from '@ramu/shared/browserBridge'
 import { BROWSER_INPUT_KEY } from '@ramu/shared/browserBridge'
 import { plainBrowserError } from '@ramu/shared/browserViewerProblem'
-import type { ElectronCookie } from '@ramu/shared/browserImport'
+import { heldCookie, type ElectronCookie } from '@ramu/shared/browserImport'
 import type { BrowserViewport } from '@ramu/shared/types/browser'
 import { browserGuestScript, type GuestSpot } from '@ramu/shared/browserGuestScript'
 import { HostDownloads } from './hostDownloads'
@@ -823,14 +823,37 @@ export class HostGuestFactory implements GuestFactory {
       },
     ])
   }
-  /** Closes a profile's browser so what was written to it is on disk before the caller reports success. */
+  /** What a profile holds, so an import can put it back. A cookie kept apart for one embedding site is not listed. */
+  async cookies(profileId: string): Promise<ElectronCookie[]> {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(profileId)) throw new Error('Invalid browser profile.')
+    const context = await this.context(`persist:ramu-browser:${profileId}`)
+    const sameSite = { Lax: 'lax', Strict: 'strict', None: 'no_restriction' } as const
+    return (await context.cookies())
+      .filter((cookie) => !cookie.partitionKey)
+      .map(({ expires, ...cookie }) =>
+        heldCookie({
+          ...cookie,
+          sameSite: sameSite[cookie.sameSite],
+          ...(expires > 0 ? { expirationDate: expires } : {}),
+        }),
+      )
+  }
+  /** Chromium drops a cookie that is set again with a date in the past; clearing by name would rewrite all the others. */
+  removeCookie(profileId: string, cookie: ElectronCookie): Promise<void> {
+    return this.importCookie(profileId, { ...cookie, expirationDate: 1 })
+  }
   async countCookies(profileId: string): Promise<number> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(profileId)) throw new Error('Invalid browser profile.')
     return (await (await this.context(`persist:ramu-browser:${profileId}`)).cookies()).length
   }
+  /**
+   * Closes a profile's browser so what was written to it is on disk before the caller reports success. One with open
+   * tabs stays open, so nobody's page goes away: Chromium writes its cookies by itself within half a minute.
+   */
   async flushProfile(profileId: string): Promise<void> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(profileId)) throw new Error('Invalid browser profile.')
     const partition = `persist:ramu-browser:${profileId}`
+    if (this.references.get(partition)) return
     const context = this.contexts.get(partition)
     this.contexts.delete(partition)
     await (await context)?.close()

@@ -200,8 +200,14 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
     'hostBrowser.importRun': {
       // The importer checks these itself, so a refusal names what is wrong.
       args: z.tuple([z.unknown(), z.unknown(), z.unknown()]),
-      run: (token, domains, name) => atHost().importRun(token, domains, name),
+      run: (token, domains, target) => atHost().importRun(token, domains, target),
     },
+    'hostBrowser.importCheck': {
+      args: z.tuple([z.unknown(), z.unknown(), id]),
+      run: (token, domains, profileId) => atHost().importCheck(token, domains, profileId),
+    },
+    'hostBrowser.importWebsites': { args: z.tuple([id]), run: (profileId) => atHost().importWebsites(profileId) },
+    'hostBrowser.importRemove': { args: z.tuple([id]), run: (profileId) => atHost().importRemove(profileId) },
     'hostBrowser.importCancel': { args: z.tuple([importText]), run: (token) => atHost().importCancel(token) },
     'hostBrowser.importKeep': { args: z.tuple([importText]), run: (profileId) => atHost().importKeep(profileId) },
     'hostBrowser.importDiscard': { args: z.tuple([importText]), run: (profileId) => atHost().importDiscard(profileId) },

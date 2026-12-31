@@ -3,20 +3,30 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   SKIP_REASONS,
+  bySite,
+  fitsProfile,
+  importCheck,
   importDomains,
   importRequest,
   mergeSkips,
   selectCookies,
+  siteOf,
+  siteOfCookie,
   toElectronCookie,
   type ElectronCookie,
   type ImportCookie,
+  type ImportRequest,
+  type SelectedCookies,
 } from '@ramu/shared/browserImport'
 import {
   IMPORT_AGAIN,
+  IMPORT_TOO_MANY,
+  type BrowserImportCheck,
   type BrowserImportDomain,
   type BrowserImportProfile,
   type BrowserImportSkip,
   type BrowserImportStaged,
+  type BrowserImportedSite,
 } from '@ramu/shared/types/browser'
 import type { BrowserProfiles } from './browserProfiles'
 import { CHROMIUM_BROWSERS, linuxOf, type ImportSourceId } from './chromiumBrowsers'
@@ -64,6 +74,9 @@ export interface ImporterDeps {
   home: string
   /** Sets one cookie in a profile's website data. Rejects when the browser refuses it. */
   setCookie(profileId: string, cookie: ElectronCookie): Promise<void>
+  /** The cookies a profile holds now, to put them back if replacing them fails. They never leave this process. */
+  cookies(profileId: string): Promise<ElectronCookie[]>
+  removeCookie(profileId: string, cookie: ElectronCookie): Promise<void>
   /** How many cookies the profile holds now: a browser drops some by itself when there are too many. */
   countCookies(profileId: string): Promise<number>
   /** Writes pending cookies to disk. A failure here means the import did not persist. */
@@ -85,7 +98,7 @@ const PENDING_MS = 10 * 60_000
 const MAX_PENDING = 2
 
 /**
- * Copies website sign-ins once from another browser into a new profile. Cookie values stay in this process: the renderer
+ * Copies website sign-ins once from another browser into a new or a saved profile. Cookie values stay in this process: the renderer
  * receives site names with counts, then counts and reasons. Nothing is written to the source browser.
  */
 export class BrowserImporter {
@@ -137,17 +150,24 @@ export class BrowserImporter {
   }
 
   /**
-   * Stages a new profile and copies the chosen websites' cookies into it. On a fatal failure the staged profile and its
-   * data are removed. On success it stays hidden until Keep.
+   * What a saved profile holds of the chosen websites, so the person decides about each one that is there already, and
+   * whether everything fits. Counts only; nothing is changed.
    */
-  async run(...request: [token: unknown, domains: unknown, name: unknown]): Promise<BrowserImportStaged> {
-    const { token, domains, name } = importRequest(...request)
-    this.expire()
-    const pending = this.pending.get(token)
-    if (!pending) throw new Error(IMPORT_AGAIN)
-    const picked = selectCookies(pending.read.cookies as ImportCookie[], domains, this.now())
-    if (!picked.cookies.length) throw new Error('None of the chosen websites has a cookie that can be copied.')
+  async check(token: unknown, domains: unknown, profileId: string): Promise<BrowserImportCheck> {
+    const request = importRequest(token, domains, { profileId, replace: [] })
+    this.deps.profiles.requireSaved(profileId)
+    const { picked } = this.pick(request)
+    return importCheck(await this.deps.cookies(profileId), picked.cookies)
+  }
+
+  /** Copies the chosen websites' cookies into a new profile, hidden until Keep, or into a saved one. */
+  async run(...request: [token: unknown, domains: unknown, target: unknown]): Promise<BrowserImportStaged> {
+    const { token, domains, target } = importRequest(...request)
+    const { pending, picked } = this.pick({ token, domains })
+    if (typeof target !== 'string') return this.runInto(token, pending, picked, target)
+    const name = target
     const staged = this.deps.profiles.stage(name)
+    const saved = new Set<string>()
     let imported = 0
     let failed = 0
     let kept: number
@@ -155,6 +175,7 @@ export class BrowserImporter {
       for (const cookie of picked.cookies) {
         try {
           await this.deps.setCookie(staged.id, toElectronCookie(cookie))
+          saved.add(siteOf(cookie.host))
           imported++
         } catch {
           failed++
@@ -164,6 +185,7 @@ export class BrowserImporter {
       kept = Math.min(imported, await this.deps.countCookies(staged.id))
       // Only report success once the cookies are on disk.
       await this.deps.flush(staged.id)
+      this.deps.profiles.recordImport(staged.id, [...saved], this.now())
     } catch (error) {
       await this.removeStaged(staged.id)
       this.pending.delete(token)
@@ -176,6 +198,130 @@ export class BrowserImporter {
       kept < imported ? [{ reason: SKIP_REASONS.full, count: imported - kept }] : [],
     )
     return { profileId: staged.id, name: staged.name, result: { imported: kept, skipped, failed } }
+  }
+
+  private pick({ token, domains }: Pick<ImportRequest, 'token' | 'domains'>) {
+    this.expire()
+    const pending = this.pending.get(token)
+    if (!pending) throw new Error(IMPORT_AGAIN)
+    const picked = selectCookies(pending.read.cookies as ImportCookie[], domains, this.now())
+    if (!picked.cookies.length) throw new Error('None of the chosen websites has a cookie that can be copied.')
+    return { pending, picked }
+  }
+
+  /**
+   * Adds the chosen websites to a saved profile. One it has cookies for stays as it is unless the person chose to
+   * replace it, and then holds either all of the new cookies or all of the earlier ones, never some of both.
+   */
+  private runInto(
+    token: string,
+    pending: Pending,
+    picked: SelectedCookies,
+    { profileId, replace }: { profileId: string; replace: string[] },
+  ): Promise<BrowserImportStaged> {
+    const { profiles } = this.deps
+    const { name } = profiles.requireSaved(profileId)
+    return profiles.withLock(profileId, async () => {
+      const held = await this.deps.cookies(profileId)
+      const there = bySite(held, siteOfCookie)
+      const chosen = bySite(picked.cookies, (cookie) => siteOf(cookie.host))
+      const replaced = new Set(replace)
+      if (!fitsProfile(importCheck(held, picked.cookies), replaced)) throw new Error(IMPORT_TOO_MANY)
+      const incoming = [...chosen].filter(([site]) => !there.has(site) || replaced.has(site))
+      if (!incoming.length)
+        throw new Error('This profile already has cookies for every website you chose. Replace one, or choose others.')
+      const written: string[] = []
+      const restored: string[] = []
+      const lost: string[] = []
+      let imported = 0
+      let failed = 0
+      const putBack = async (site: string) =>
+        (await this.putBack(profileId, site, there.get(site) ?? [])) ? restored.push(site) : lost.push(site)
+      for (const [site, cookies] of incoming) {
+        const earlier = there.get(site)
+        try {
+          if (earlier) await this.takeOut(profileId, new Set([site]), earlier)
+          let refused = 0
+          for (const cookie of cookies) {
+            try {
+              await this.deps.setCookie(profileId, toElectronCookie(cookie))
+            } catch (error) {
+              if (earlier) throw error
+              refused++
+            }
+          }
+          failed += refused
+          if (refused === cookies.length) continue
+          imported += cookies.length - refused
+          written.push(site)
+        } catch {
+          await putBack(site)
+        }
+      }
+      try {
+        await this.deps.flush(profileId)
+        profiles.recordImport(profileId, written, this.now())
+      } catch {
+        for (const site of written) await putBack(site)
+        if (!lost.length) throw new Error('The cookies could not be saved, so this profile is as it was before.')
+        written.length = imported = 0
+      }
+      // A failure keeps what was read, so the person can try again without the browser being asked twice.
+      if (written.length) this.pending.delete(token)
+      return {
+        profileId,
+        name,
+        saved: true,
+        result: {
+          imported,
+          failed,
+          skipped: mergeSkips(pending.read.skipped, picked.skipped),
+          kept: chosen.size - incoming.length,
+          restored: restored.sort(),
+          lost: lost.sort(),
+        },
+      }
+    })
+  }
+
+  /** Removes a website's cookies, and makes sure none stayed: a page that is open may write its own again. */
+  private async takeOut(profileId: string, sites: ReadonlySet<string>, cookies: readonly ElectronCookie[]) {
+    for (const cookie of cookies) await this.deps.removeCookie(profileId, cookie)
+    if ((await this.deps.cookies(profileId)).some((cookie) => sites.has(siteOfCookie(cookie))))
+      throw new Error('Some cookies could not be removed. Close the tabs of this profile and try again.')
+  }
+
+  private async putBack(profileId: string, site: string, earlier: readonly ElectronCookie[]): Promise<boolean> {
+    try {
+      for (const cookie of await this.deps.cookies(profileId))
+        if (siteOfCookie(cookie) === site) await this.deps.removeCookie(profileId, cookie)
+      for (const cookie of earlier)
+        if (cookie.expirationDate === undefined || cookie.expirationDate * 1000 > this.now())
+          await this.deps.setCookie(profileId, cookie)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** The websites imports copied into a profile, by name and date. */
+  websites(profileId: string): BrowserImportedSite[] {
+    this.deps.profiles.requireSaved(profileId)
+    return this.deps.profiles.importedSites(profileId)
+  }
+
+  /** Takes the imported websites' cookies out of a profile again; every other website in it stays signed in. */
+  removeImported(profileId: string): Promise<void> {
+    const { profiles } = this.deps
+    profiles.requireSaved(profileId)
+    return profiles.withLock(profileId, async () => {
+      const sites = new Set(profiles.importedSites(profileId).map((entry) => entry.domain))
+      if (!sites.size) return
+      const cookies = (await this.deps.cookies(profileId)).filter((cookie) => sites.has(siteOfCookie(cookie)))
+      await this.takeOut(profileId, sites, cookies)
+      await this.deps.flush(profileId)
+      profiles.forgetImports(profileId, [...sites])
+    })
   }
 
   /** Makes the staged profile available to agents and the person. */

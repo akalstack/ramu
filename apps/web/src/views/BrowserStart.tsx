@@ -257,6 +257,7 @@ export function BrowserStart({
           scope={engine}
           source={importing}
           existing={profiles}
+          newTabs={defaultId}
           onClose={() => setImporting(null)}
           onChanged={() => void catalog.refetch()}
           onKept={(profile) => {

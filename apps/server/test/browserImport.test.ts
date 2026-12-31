@@ -39,6 +39,8 @@ function make(overrides: Partial<ConstructorParameters<typeof BrowserImporter>[0
   const importer = new BrowserImporter({
     profiles,
     home,
+    cookies: async () => [],
+    removeCookie: async () => {},
     setCookie: set,
     countCookies: async () => Infinity,
     flush,
