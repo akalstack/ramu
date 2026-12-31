@@ -510,15 +510,21 @@ test('desktop shell starts without fatal errors', async () => {
     await page.waitForTimeout(500)
     const latest = page.locator('.main-chat button[aria-label="Scroll to latest"]:not([inert]):visible')
     if (await latest.count()) await latest.click()
-    // What belongs to a reply comes before its buttons, one step apart and on the reply's own edge, in a wide and a
-    // narrow window. Only the layout shows it, which no unit test draws.
+    // What belongs to a reply comes before its buttons, one step apart and on the reply's own edge, in a wide
+    // window and the narrowest one. Only the layout shows it, which no unit test draws.
     await page.locator('[data-composer-input]:visible').first().fill('[remember]')
     await page.keyboard.press('Enter')
     await page.waitForSelector('.main-chat .turn-foot [data-turn-memory] ~ .message-actions', { timeout: 15_000 })
     const windowSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize())
-    for (const size of [windowSize, [720, windowSize[1]]]) {
+    const wide = await page.evaluate(() => innerWidth)
+    // Linux gives the page its new size only a while after the window took it.
+    const resize = async (size, inner) => {
       await app.evaluate(({ BrowserWindow }, to) => BrowserWindow.getAllWindows()[0].setSize(...to), size)
+      await page.waitForFunction((width) => Math.abs(innerWidth - width) <= 1, inner)
       await page.waitForTimeout(400)
+    }
+    for (const size of [windowSize, [900, windowSize[1]]]) {
+      await resize(size, wide - windowSize[0] + size[0])
       const foot = await page.evaluate(replyFoot)
       const at = `${size[0]} px: ${JSON.stringify(foot)}`
       assert.deepEqual(
@@ -534,7 +540,7 @@ test('desktop shell starts without fatal errors', async () => {
       assert.ok(Math.abs(foot.space[0] - foot.space[1]) <= 2, at)
       assert.deepEqual(foot.cut, { ends: 'ellipsis', cut: true }, at)
     }
-    await app.evaluate(({ BrowserWindow }, to) => BrowserWindow.getAllWindows()[0].setSize(...to), windowSize)
+    await resize(windowSize, wide)
     // With the panel closed the summary stands beside the conversation, under buttons that keep their places. Its width
     // comes from the layout alone, which no unit test draws.
     const summaryButton = page.locator('[data-summary-button]:visible')

@@ -930,9 +930,10 @@ function MessageTime({ at }: { at: number }) {
 const FOOTER_BUTTON = 28
 /** The room around a button's icon. Under a reply the icons stand where the marks and the words of the rows above do. */
 const FOOTER_INSET = (FOOTER_BUTTON - iconButtonGlyph(FOOTER_BUTTON)) / 2
+const FOOTER_ROOM = space.s - 2
 /** The room above a reply's buttons under another row: from mark to mark it is the step the small rows keep. */
 const footerRoom = (above: ReturnType<typeof rowShape>) =>
-  above === 'line' ? (transcriptRow.quiet - FOOTER_BUTTON) / 2 : above === 'card' ? space.xs : space.s - 2
+  above === 'line' ? (transcriptRow.quiet - FOOTER_BUTTON) / 2 : above === 'card' ? space.xs : FOOTER_ROOM
 
 /**
  * The row under a message: its time, Copy and More (⋯) (or Edit for outbox); one height in every state. The time stands
@@ -946,7 +947,7 @@ export const MessageFooter = memo(function MessageFooter({
   status,
   onEdit,
   onMore,
-  room = space.s - 2,
+  room = FOOTER_ROOM,
 }: {
   /** The room above the row. */
   room?: number
