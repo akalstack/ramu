@@ -410,6 +410,9 @@ test('desktop shell starts without fatal errors', async () => {
       env,
       timeout: 30_000,
     })
+    // An app without a Dock icon or a window on screen counts as running in the background, and macOS ends it after 30
+    // seconds where that is not allowed for this Electron. The icon keeps this run in the foreground, as a person's is.
+    await app.evaluate(({ app }) => app.dock?.show())
     for (const stream of [app.process().stdout, app.process().stderr]) {
       stream?.on('data', (chunk) => (logs += chunk.toString()))
     }
