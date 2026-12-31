@@ -2,13 +2,13 @@
 // One startup check for the built desktop app; no UI workflow suite.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { _electron as electron } from 'playwright-core'
+import { _electron as electron, chromium } from 'playwright-core'
 
 const root = resolve(import.meta.dirname, '../..')
 const output = join(root, 'output/desktop-smoke')
@@ -270,6 +270,43 @@ const frames = () => new Promise((next) => requestAnimationFrame(() => requestAn
 </script>`,
 }
 
+/** A browser an artifact can be checked in before it is published, without downloading one for this run. */
+const previewBrowser = [
+  chromium.executablePath(),
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+].find((path) => existsSync(path))
+
+/**
+ * What a card that covers the window leaves uncovered: points over the title bar, the sidebar, the panel and the card
+ * itself, each with the element there when it is not the card, its dim or, with `popup`, something open over them.
+ */
+function uncovered(popup) {
+  const middle = (selector) => {
+    const box = [...document.querySelectorAll(selector)]
+      .find((element) => element.checkVisibility() && element.offsetWidth)
+      .getBoundingClientRect()
+    return [box.x + box.width / 2, box.y + box.height / 2]
+  }
+  const at = (popup ? [popup] : ['.app-titlebar', '.task-header', '#workspace-sidebar', '.workspace-tab-toolbar'])
+    .map(middle)
+    .concat(
+      popup
+        ? []
+        : [
+            [innerWidth - 40, window.innerHeight / 2],
+            [40, window.innerHeight / 2],
+            [innerWidth / 2, 80],
+            [4, 4],
+          ],
+    )
+  return at.flatMap(([x, y]) => {
+    const top = document.elementFromPoint(x, y)
+    const belongs = popup ? top?.closest(popup) : top && !top.closest('#root')
+    return belongs ? [] : [`${Math.round(x)},${Math.round(y)}: ${top?.className ?? 'nothing'}`]
+  })
+}
+
 /** Runs in the app: loads one page in a hidden window of its own and says how it went. */
 async function stylePageResult({ app, BrowserWindow }, { html, screenReader }) {
   if (screenReader)
@@ -309,6 +346,7 @@ test('desktop shell starts without fatal errors', async () => {
     RAMU_WORKTREES: join(dir, 'worktrees'),
     RAMU_FAKE_AGENT: '1',
     RAMU_E2E_HEADLESS: '1',
+    ...(previewBrowser ? { RAMU_INTERACTIVE_BROWSER: previewBrowser } : {}),
     // The service ends with this run, even if the app outlives it.
     RAMU_EXIT_WITH_PID: String(process.pid),
   }
@@ -617,6 +655,92 @@ test('desktop shell starts without fatal errors', async () => {
     await page.click('.task-header button[aria-label="Show workspace"]')
     await page.waitForSelector('.workspace-tab-toolbar:visible')
     await topIsClear('the workspace panel')
+    // An expanded artifact covers everything around the conversation, with the panel open. What is drawn over what
+    // depends on every layer of the window, which no unit test draws.
+    if (previewBrowser) {
+      await page.locator('[data-composer-input]:visible').first().fill('[interactive tool]')
+      await page.keyboard.press('Enter')
+      const expand = page.locator('.main-chat button[aria-label="Expand"]:visible').last()
+      await expand.waitFor({ timeout: 60_000 })
+      const card = page.locator('section[aria-label="Deploy health"]')
+      const inside = card.frameLocator('iframe')
+      await inside.locator('select').selectOption('7d')
+      await inside.locator('body').evaluate((body) => (body.dataset.same = 'yes'))
+      const place = () =>
+        page.evaluate(() => {
+          const card = document.querySelector('.main-chat section[aria-label="Deploy health"]')
+          let list = card.parentElement
+          while (!/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement
+          const box = card.getBoundingClientRect()
+          return {
+            top: Math.round(box.top),
+            height: Math.round(box.height),
+            fromEnd: Math.round(list.scrollHeight - list.scrollTop - list.clientHeight),
+            scrolled: Math.round(list.scrollTop),
+          }
+        })
+      // The card has a stand-in height until its document says how tall it is.
+      await page.waitForFunction(
+        () => document.querySelector('.main-chat section[aria-label="Deploy health"] iframe').offsetHeight !== 360,
+      )
+      const settled = async () => {
+        let was = ''
+        for (let same = 0, tries = 0; same < 5 && tries < 100; tries += 1) {
+          await delay(100)
+          const now = JSON.stringify(await place())
+          same = now === was ? same + 1 : 0
+          was = now
+        }
+        return JSON.parse(was)
+      }
+      let before = await settled()
+      const whole = page.locator('[role="dialog"][aria-label="Deploy health"]')
+      for (const close of ['Escape', 'Escape in the document', 'backdrop', 'Collapse']) {
+        await expand.click()
+        await whole.waitFor()
+        assert.deepEqual(await page.evaluate(uncovered), [], 'an expanded artifact covers the window')
+        for (let press = 0; press < 12; press += 1) {
+          await page.keyboard.press('Tab')
+          assert.equal(
+            await page.evaluate(() => !!document.activeElement.closest('#root')),
+            false,
+            'the keyboard stays with the expanded artifact',
+          )
+        }
+        if (close === 'Escape') {
+          await whole.locator('button[aria-label="Content actions"]').click()
+          await page.waitForSelector('[role="menu"]')
+          assert.deepEqual(await page.evaluate(uncovered, '[role="menu"]'), [], 'its menu opens over it')
+          await page.keyboard.press('Escape')
+          await page.waitForSelector('[role="menu"]', { state: 'detached' })
+          assert.equal(await whole.count(), 1, 'Escape closes the menu first')
+          await page.keyboard.press('Escape')
+        } else if (close === 'Escape in the document') {
+          await inside.locator('h2').click()
+          await page.keyboard.press('Escape')
+        } else if (close === 'backdrop') await page.mouse.click(6, 300)
+        else await whole.locator('button[aria-label="Collapse"]').click()
+        await whole.waitFor({ state: 'detached' })
+        assert.equal(await expand.evaluate((button) => button === document.activeElement), true, `${close}: focus`)
+        // A slow computer's list may still count the card's stand-in height, 13 px more, until it is opened the first
+        // time. The place is compared from then on; the size and the end of the conversation always.
+        const after = await settled()
+        const both = `${close}: the conversation keeps its place: ${JSON.stringify({ before, after })}`
+        assert.deepEqual([after.height, after.fromEnd], [before.height, before.fromEnd], both)
+        if (close === 'Escape') before = after
+        assert.ok(Math.abs(after.top - before.top) <= 1, both)
+      }
+      assert.equal(await inside.locator('body').getAttribute('data-same'), 'yes', 'the document was never loaded again')
+      // Another page takes over: nothing stays over it.
+      await expand.click()
+      await whole.waitFor()
+      await page.evaluate(() => document.querySelector('.sidebar-place[data-place="pulls"]').click())
+      await page.waitForSelector('[data-place="pulls"][aria-current="true"]')
+      await whole.waitFor({ state: 'detached' })
+      assert.equal(await page.locator('#root[inert]').count(), 0)
+      await page.locator('[data-task-id]:visible', { hasText: 'hello' }).first().click()
+      await page.waitForSelector('.workspace-tab-toolbar:visible')
+    }
     const [{ cwd }] = await page.evaluate((id) => window.ramu.invoke('tasks.bindings', id), taskId)
     const lines = Array.from({ length: 300 }, (_, at) => `line ${at + 1}`)
     writeFileSync(join(cwd, '.notes.mjs'), lines.join('\n'))
