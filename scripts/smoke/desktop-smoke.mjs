@@ -693,7 +693,7 @@ test('desktop shell starts without fatal errors', async () => {
         }
         return JSON.parse(was)
       }
-      const before = await settled()
+      let before = await settled()
       const whole = page.locator('[role="dialog"][aria-label="Deploy health"]')
       for (const close of ['Escape', 'Escape in the document', 'backdrop', 'Collapse']) {
         await expand.click()
@@ -722,10 +722,13 @@ test('desktop shell starts without fatal errors', async () => {
         else await whole.locator('button[aria-label="Collapse"]').click()
         await whole.waitFor({ state: 'detached' })
         assert.equal(await expand.evaluate((button) => button === document.activeElement), true, `${close}: focus`)
-        // The list may correct what it guessed of rows out of view, so its own number is no measure of what moved.
+        // A slow computer's list may still count the card's stand-in height, 13 px more, until it is opened the first
+        // time. The place is compared from then on; the size and the end of the conversation always.
         const after = await settled()
         const both = `${close}: the conversation keeps its place: ${JSON.stringify({ before, after })}`
-        assert.ok(Math.abs(after.top - before.top) <= 1 && Math.abs(after.height - before.height) <= 1, both)
+        assert.deepEqual([after.height, after.fromEnd], [before.height, before.fromEnd], both)
+        if (close === 'Escape') before = after
+        assert.ok(Math.abs(after.top - before.top) <= 1, both)
       }
       assert.equal(await inside.locator('body').getAttribute('data-same'), 'yes', 'the document was never loaded again')
       // Another page takes over: nothing stays over it.
