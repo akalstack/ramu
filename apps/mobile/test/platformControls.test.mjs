@@ -338,6 +338,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
+    '../runtime/frameSound': appModule('runtime/frameSound'),
     '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => 'row' },
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
@@ -14505,6 +14506,7 @@ function interactiveCardHarness(os, cached = true, kind) {
   const hooks = hookHarness()
   let appearance = theme.useTheme()
   let visible = true,
+    inThread = true,
     appListener,
     evict,
     savedState = null
@@ -14548,8 +14550,10 @@ function interactiveCardHarness(os, cached = true, kind) {
       return document
     },
   }
+  const rows = { subscribe: () => () => {}, showing: () => inThread }
   const { InteractiveDocumentCard } = load('components/InteractiveContent.tsx', os, {
-    react: { ...hooks.react, useContext: () => visible },
+    react: { ...hooks.react, useContext: (context) => (context === 'rows' ? rows : visible) },
+    './InteractiveVisibility': { InteractiveVisibility: 'visible', ThreadRows: 'rows' },
     'react-native': {
       AppState: {
         currentState: 'active',
@@ -14608,6 +14612,9 @@ function interactiveCardHarness(os, cached = true, kind) {
       ),
     visible: (value) => {
       visible = value
+    },
+    inThread: (value) => {
+      inThread = value
     },
     app: (value) => appListener(value),
     evict: () => evict(),
@@ -14703,6 +14710,55 @@ for (const os of ['ios', 'android']) {
       ).props.open,
       false,
     )
+    card.dispose()
+  })
+  test(`${os} a card that sounds plays on while it is scrolled away, and stops with its thread or the app`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const card = interactiveCardHarness(os)
+    const frame = () => find(card.render(), 'InteractiveFrame')
+    const sound = (value) => {
+      const { instance, onMessage } = frame().props
+      onMessage({ ramuInteractive: 1, instance, type: 'sound', value })
+    }
+    const scrolledAway = () => {
+      card.visible(true)
+      frame()
+      sound(true)
+      const playing = frame().props.instance
+      card.visible(false)
+      assert.equal(frame()?.props.instance, playing, 'the page is not reloaded')
+      return playing
+    }
+    const playing = scrolledAway()
+    assert.deepEqual(card.leases, [3, 3], 'the sound claims the place again')
+    card.visible(true)
+    assert.equal(frame().props.instance, playing, 'coming back finds the same page')
+
+    scrolledAway()
+    sound(false)
+    assert.equal(frame(), undefined, 'the sound has ended')
+
+    scrolledAway()
+    card.inThread(false)
+    assert.equal(frame(), undefined, 'the thread was left')
+    card.inThread(true)
+    assert.equal(frame(), undefined)
+
+    scrolledAway()
+    card.app('background')
+    assert.equal(frame(), undefined, 'the app went to the background')
+    card.app('active')
+    assert.equal(frame(), undefined)
+
+    scrolledAway()
+    card.evict()
+    assert.equal(frame(), undefined, 'another card took its place')
+
+    scrolledAway()
+    t.mock.timers.tick(59_000)
+    assert.ok(frame())
+    t.mock.timers.tick(1_000)
+    assert.equal(frame(), undefined, 'a minute out of view is the limit')
     card.dispose()
   })
   test(`${os} interactive code captures current controls and shows exact text files without executing binary or script source`, async () => {
@@ -17448,6 +17504,29 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+test('the loading mark pulses as one shape, and holds still at full strength when nothing may move', () => {
+  const draw = (moving) => {
+    const { LoadingMark } = load('components/AnimatedMark.tsx', 'ios', {
+      'react-native-svg': { default: 'Svg', Circle: 'Circle', Path: 'Path' },
+      'react-native-reanimated': {
+        default: { View: 'AnimatedView', createAnimatedComponent: (component) => component },
+        Easing: { bezierFn: () => (t) => t },
+        useAnimatedStyle: (style) => style(),
+      },
+      'react-native-worklets': { scheduleOnRN() {} },
+      '@ramu/shared/brandMark': realSharedModule('brandMark'),
+      './Motion': { usePulse: () => ({ clock: { value: 0.5 }, moving }), useReducedMotion: () => !moving },
+    })
+    return LoadingMark({ size: 40, color: '#fff', label: 'Loading conversation' })
+  }
+  const mark = draw(true)
+  assert.equal(mark.props.accessibilityLabel, 'Loading conversation')
+  const moving = nodes(mark).filter((node) => node.type === 'AnimatedView')
+  assert.equal(moving.length, 1, 'stem and dot move together')
+  assert.equal(moving[0].props.style.opacity.toFixed(2), '0.45')
+  assert.equal(find(draw(false), 'AnimatedView').props.style.opacity, 1)
+})
+
 test('native interactive views reveal only their painted document and keep theme changes from reloading it', () => {
   const hooks = hookHarness()
   const { default: Frame } = load('components/InteractiveFrame.native.tsx', 'ios', {
@@ -17495,6 +17574,8 @@ test('native interactive views reveal only their painted document and keep theme
   assert.equal(webview.props.style.opacity, 0)
   webview.props.onMessage({ nativeEvent: { data: messages[0] } })
   assert.equal(find(render(), 'NativeWebView').props.style.opacity, 0)
+  assert.equal(webview.props.allowsInlineMediaPlayback, true, 'a video plays in its place in the page')
+  assert.equal(webview.props.mediaPlaybackRequiresUserAction, true, 'and never by itself')
   hooks.dispose()
 })
 

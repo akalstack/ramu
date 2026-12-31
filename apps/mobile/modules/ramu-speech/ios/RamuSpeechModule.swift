@@ -40,7 +40,10 @@ public class RamuSpeechModule: Module {
         onLimit: { [weak self] in self?.sendEvent("onLimit") }
       )
       self.take = next
-      try next.begin()
+      do { try next.begin() } catch {
+        self.discard()
+        throw error
+      }
     }
 
     AsyncFunction("stop") { () async throws -> String in
@@ -133,6 +136,8 @@ public class RamuSpeechModule: Module {
     private var latest = ""
     private var final: CheckedContinuation<String, Error>?
     private var observers: [NSObjectProtocol] = []
+    /// How the app's shared audio session was set before this take, put back when it ends.
+    private var before: (category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions)?
 
     init(
       recognizer: SFSpeechRecognizer, maxMs: Double, maxBytes: Double, onLevel: @escaping (Double) -> Void,
@@ -151,6 +156,7 @@ public class RamuSpeechModule: Module {
       request.shouldReportPartialResults = true
       request.taskHint = .dictation
       let session = AVAudioSession.sharedInstance()
+      before = (session.category, session.mode, session.categoryOptions)
       do {
         try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
         try session.setActive(true, options: .notifyOthersOnDeactivation)
@@ -254,7 +260,12 @@ public class RamuSpeechModule: Module {
       task = nil
       observers.forEach { NotificationCenter.default.removeObserver($0) }
       observers.removeAll()
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      let session = AVAudioSession.sharedInstance()
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+      // Left on `.record`, the session plays nothing. A page or a player may have set its own meanwhile; that one stays.
+      if let before = before, session.category == .record {
+        try? session.setCategory(before.category, mode: before.mode, options: before.options)
+      }
     }
   }
 }

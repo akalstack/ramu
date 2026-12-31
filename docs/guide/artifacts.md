@@ -26,6 +26,8 @@ A revised card shows **Updated · v4** with the agent's one-line summary. **Comp
 
 Artifacts run in an isolated, sandboxed frame with no access to your files or Ramu. They're offline unless the agent declared the exact HTTPS sites they need. On the phone they open in a separate private browser.
 
+Sound and video play on the device you are looking at, after you tap or click. On the phone, a sound you started plays on for up to a minute while its card is scrolled out of view, and stops when you leave the thread or the app. Sound a page makes itself with Web Audio, as games do, stops as soon as the card is out of view.
+
 ## Finding and opening artifacts
 
 Ask for something to keep ("make me a page to split our trip costs") and the agent shows it as an artifact, or choose **Keep as artifact** on a page the agent showed only in its thread.

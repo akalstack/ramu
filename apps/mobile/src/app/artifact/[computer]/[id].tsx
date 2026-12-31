@@ -290,6 +290,17 @@ export default function PageScreen() {
   }, [])
   const visible = focused && foreground
   useEffect(() => post({ type: 'active', value: visible }), [visible, instance, post])
+  // The page stays loaded under another screen and in the background, where its sound has to stop. Control Center or a
+  // call's banner over it does not count.
+  const [background, setBackground] = useState(false)
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'inactive') setBackground(next === 'background')
+    })
+    return () => subscription.remove()
+  }, [])
+  const quiet = !focused || background
+  useEffect(() => post({ type: 'quiet', value: quiet }), [quiet, instance, post])
   useEffect(() => setRefresh(null), [instance])
   // A new version or a reload is a new frame, where nothing is being chosen.
   useEffect(() => {
