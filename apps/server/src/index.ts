@@ -1090,7 +1090,7 @@ function sweepDaemonsLater(taskId: string, state: AgentSessionState) {
       daemonSweeps.delete(taskId)
       const working =
         agents.list(taskId).some((session) => ['starting', 'running', 'needs-input'].includes(session.state)) ||
-        terminals.listBackground(taskId).some((command) => command.state === 'running')
+        commandRuns(taskId)
       const { busy } = working ? { busy: 1 } : await servers.stopDaemons(taskId).catch(() => ({ busy: 0 }))
       if (busy && !daemonSweeps.has(taskId)) look()
     }, AGENT_DAEMON_IDLE_MS)
@@ -1568,6 +1568,14 @@ servers.worktrees = () => workspace.threadWorktrees()
 // A leftover names the session that started it; the session's thread is read from the host's records, which outlive
 // this service's memory of what it started.
 servers.taskOf = sessionTask
+/**
+ * Whether a command of the thread still runs: one Ramu runs, or one in the background of a provider's own process, as
+ * sub-agents are. What it started, and the agent whose process it lives in, are then in use however quiet they look.
+ */
+const commandRuns = (taskId: string) =>
+  terminals.listBackground(taskId).some(({ state }) => state === 'running' || state === 'stopping') ||
+  agents.list(taskId).some((session) => agents.hasRunningTasks(session.id))
+servers.commandRuns = commandRuns
 /** Threads whose turn just ended, whose leftover apps and browsers are closed together a moment later. */
 const closingApps = new Set<string>()
 let closingAppsTimer: ReturnType<typeof setTimeout> | undefined
@@ -1581,9 +1589,8 @@ const closeAppsSoon = (taskId: string) => {
     void (async () => {
       for (const id of taskIds) {
         // A thread working again, or still running a background command, may be using what it opened.
-        const busy = agents
-          .list(id)
-          .some((session) => ['starting', 'running'].includes(session.state) || agents.hasRunningTasks(session.id))
+        const busy =
+          agents.list(id).some((session) => ['starting', 'running'].includes(session.state)) || commandRuns(id)
         if (!busy) await servers.closeApps(id).catch(() => 0)
       }
     })()
@@ -1591,12 +1598,14 @@ const closeAppsSoon = (taskId: string) => {
   closingAppsTimer.unref?.()
 }
 // Only agents resting between turns with nothing waiting on them: stopping pauses a goal and holds the queue, so a
-// thread whose goal carries on or that has messages queued keeps its agent. The check may be a minute old.
+// thread whose goal carries on or that has messages queued keeps its agent, and so does one whose agent still runs
+// something in the background, which would end with it. The check may be a minute old.
 const stopIdleAgents = async (taskIds: string[]): Promise<IdleStop> => {
   const result = await stopRestingAgents(
     {
       sessions: () => agents.all(),
       keeps: (session) =>
+        agents.hasRunningTasks(session.id) ||
         goalContinues(agents.getGoal(session.id)) ||
         agents.queued(session.id).length > 0 ||
         agents.queuePaused(session.id) ||

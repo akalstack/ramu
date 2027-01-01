@@ -18,7 +18,7 @@ function service(roots: () => ProcessRoot[]) {
     detached: async () => ({ owners: new Map(), daemons: new Map() }),
     answersHttp: async ({ port }) => port === 5173,
     daemons: async () => [],
-    cpuTimes: async () => new Map(),
+    cpuTimes: async () => [],
     leftovers: async () => [],
     sampleMs: 0,
   })
@@ -78,7 +78,7 @@ it('names a server by its page title, else the package script that started it, e
       return port === 5173 ? 'Acme dashboard' : null
     },
     daemons: async () => [],
-    cpuTimes: async () => new Map(),
+    cpuTimes: async () => [],
     leftovers: async () => [],
     sampleMs: 0,
   })
@@ -132,7 +132,7 @@ it('tells a build’s own processes from the servers it starts, by what they are
         [10, argv('claude', gradle)],
       ]),
     daemons: async () => [],
-    cpuTimes: async () => new Map(),
+    cpuTimes: async () => [],
     leftovers: async () => [],
     sampleMs: 0,
   })
@@ -180,20 +180,27 @@ it('stops only idle build daemons, listening or not, and leaves one in the middl
     }),
     answersHttp: async () => true,
     daemons: async () => [
-      { pid: gradle.pid!, daemon: 'Gradle daemon', owner: 's1', cpu: 5 },
-      { pid: nx.pid!, daemon: 'Nx daemon', owner: 's1', cpu: 1 },
-      { pid: kotlin.pid!, daemon: 'Kotlin daemon', owner: 's1', cpu: 40 },
+      { pid: gradle.pid!, daemon: 'Gradle daemon', owner: 's1' },
+      { pid: nx.pid!, daemon: 'Nx daemon', owner: 's1' },
+      { pid: kotlin.pid!, daemon: 'Kotlin daemon', owner: 's1' },
       // Another thread's, which this one never touches.
-      { pid: process.pid, daemon: 'Gradle daemon', owner: 'other', cpu: 0 },
+      { pid: process.pid, daemon: 'Gradle daemon', owner: 'other' },
     ],
     // The Kotlin daemon keeps compiling while it is watched.
-    cpuTimes: async (pids) =>
-      new Map(pids.map((pid) => [pid, pid === kotlin.pid ? 40 + ++compiled * 3 : pid === gradle.pid ? 5 : 1])),
+    cpuTimes: async () => [
+      { pid: gradle.pid!, ppid: 1, cpu: 5 },
+      { pid: nx.pid!, ppid: 1, cpu: 1 },
+      { pid: kotlin.pid!, ppid: 1, cpu: 40 + ++compiled * 3 },
+    ],
     leftovers: async () => [],
     sampleMs: 10,
   })
   const listed = await servers.list('t1')
   expect(listed.find((server) => server.pid === gradle.pid)).toMatchObject({ daemon: 'Gradle daemon', web: false })
+  // While a command of the thread runs they may be what it waits for, however quiet.
+  servers.commandRuns = (taskId) => taskId === 't1'
+  expect(await servers.stopDaemons('t1')).toEqual({ stopped: 0, busy: 3 })
+  servers.commandRuns = () => false
   expect(await servers.stopDaemons('t1')).toEqual({ stopped: 2, busy: 1 })
   await new Promise((resolve) => setTimeout(resolve, 200))
   expect([gradle.signalCode, nx.signalCode]).toEqual(['SIGTERM', 'SIGTERM'])
@@ -203,6 +210,73 @@ it('stops only idle build daemons, listening or not, and leaves one in the middl
   await servers.release('t1')
   await new Promise((resolve) => setTimeout(resolve, 200))
   expect([devServer.signalCode, kotlin.signalCode]).toEqual(['SIGTERM', 'SIGTERM'])
+})
+
+/** A process that `ps` shows as a Gradle daemon this session's work started, which runs `child` as its own. */
+async function gradleDaemon(owner: string, child: string) {
+  const { spawn } = await import('node:child_process')
+  const run = `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(child)}], { stdio: 'ignore' })
+process.on('exit', () => c.kill('SIGKILL'))
+process.on('SIGTERM', () => process.exit(143))
+console.log('ready')
+setInterval(() => {}, 1000)`
+  const daemon = spawn(process.execPath, ['-e', run, 'org.gradle.launcher.daemon.bootstrap.GradleDaemon'], {
+    env: { ...process.env, RAMU_OWNER: owner },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  await new Promise((resolve) => daemon.stdout.once('data', resolve))
+  return daemon
+}
+
+it.skipIf(process.platform === 'win32')(
+  'leaves a Gradle daemon that only waits for the compilers it started, and stops one whose child does nothing',
+  async () => {
+    const owner = (id: string): ProcessRoot => ({
+      pid: 2 ** 30,
+      taskId: `thread-${id}`,
+      item: { kind: 'agent', id, name: 'Agent' },
+    })
+    const ids = [`compiling-${process.pid}`, `resting-${process.pid}`]
+    const [compiling, resting] = await Promise.all([
+      gradleDaemon(ids[0]!, 'for (;;);'),
+      gradleDaemon(ids[1]!, 'setInterval(() => {}, 60_000)'),
+    ])
+    try {
+      // What the host itself reads, so this is about real processes and not about what a stand-in says of them.
+      const servers = new ServerService(() => ids.map(owner))
+      expect(await Promise.all(ids.map((id) => servers.stopDaemons(`thread-${id}`)))).toEqual([
+        { stopped: 0, busy: 1 },
+        { stopped: 1, busy: 0 },
+      ])
+      expect([compiling.exitCode, resting.exitCode]).toEqual([null, 143])
+    } finally {
+      for (const daemon of [compiling, resting]) daemon.kill('SIGTERM')
+    }
+  },
+  20_000,
+)
+
+it('leaves the quiet worker of a daemon that builds, and a daemon whose compilers come and go between two looks', async () => {
+  const root: ProcessRoot = { pid: 2 ** 30, taskId: 't1', item: { kind: 'agent', id: 's1', name: 'Agent' } }
+  let looks = 0
+  // No process has these ids, so stopping one would do nothing here; what is asked about is the count.
+  const [gradle, worker, other] = [2 ** 30 + 1, 2 ** 30 + 2, 2 ** 30 + 3]
+  const servers = new ServerService(() => [root], {
+    listening: async () => [],
+    processes: async () => [],
+    detached: async () => ({ owners: new Map(), daemons: new Map() }),
+    answersHttp: async () => false,
+    daemons: async () => [gradle, worker, other].map((pid) => ({ pid, daemon: 'Gradle daemon', owner: 's1' })),
+    cpuTimes: async () => [
+      { pid: gradle, ppid: 1, cpu: 9 },
+      { pid: worker, ppid: gradle, cpu: 4 },
+      { pid: other, ppid: 1, cpu: 7 },
+      { pid: 2 ** 30 + 10 + ++looks, ppid: gradle, cpu: 0 },
+    ],
+    leftovers: async () => [],
+    sampleMs: 0,
+  })
+  expect(await servers.stopDaemons('t1')).toEqual({ stopped: 1, busy: 2 })
 })
 
 describe('answersHttp', () => {
@@ -259,7 +333,7 @@ it('when a thread is finished, stops the orphaned processes its work left, and n
     detached: async () => ({ owners: new Map(), daemons: new Map() }),
     answersHttp: async () => false,
     daemons: async () => [],
-    cpuTimes: async () => new Map(),
+    cpuTimes: async () => [],
     // A screenshot run's service left from the thread's terminal, and another thread's.
     leftovers: async () => [
       { pid: leftover.pid!, owner: 'term-1' },
@@ -285,7 +359,7 @@ it('lists what threads left running, closes a thread’s apps and browsers when 
     detached: async () => ({ owners: new Map(), daemons: new Map() }),
     answersHttp: async () => false,
     daemons: async () => [],
-    cpuTimes: async () => new Map(),
+    cpuTimes: async () => [],
     leftovers: async () => all().filter((entry) => !children.find((child) => child.pid === entry.pid)?.signalCode),
     sampleMs: 0,
   })
@@ -345,7 +419,7 @@ it('lists a thread’s containers with their memory and each leftover’s, stops
     detached: async () => ({ owners: new Map(), daemons: new Map() }),
     answersHttp: async () => false,
     daemons: async () => [],
-    cpuTimes: async () => new Map(),
+    cpuTimes: async () => [],
     leftovers: async () => [{ pid: 500, owner: 's9', command: '/sdk/emulator/qemu/qemu-system-aarch64 -avd P' }],
     containers: async () =>
       [
@@ -390,7 +464,7 @@ it('lists the host’s processes a few times however many threads finish at once
     detached: async () => ({ owners: new Map(), daemons: new Map() }),
     answersHttp: async () => false,
     daemons: listed,
-    cpuTimes: async () => new Map(),
+    cpuTimes: async () => [],
     leftovers: listed,
     sampleMs: 0,
   })
