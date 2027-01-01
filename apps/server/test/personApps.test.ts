@@ -70,7 +70,7 @@ it.runIf(process.platform === 'darwin')(
       detached: async (pids) => ({ owners: new Map(pids.map((pid) => [pid, 's1'])), daemons: new Map() }),
       answersHttp: async () => false,
       daemons: async () => [],
-      cpuTimes: async () => new Map(),
+      cpuTimes: async () => [],
       leftovers: async () =>
         alive(
           [app, other, job, testBrowser].map((child) => ({
@@ -105,7 +105,7 @@ it('says when another program starts a stopped server again, and nothing when it
     detached: async (pids) => ({ owners: new Map(pids.map((pid) => [pid, 's1'])), daemons: new Map() }),
     answersHttp: async () => false,
     daemons: async () => [],
-    cpuTimes: async () => new Map(),
+    cpuTimes: async () => [],
     leftovers: async () => [],
     sampleMs: 0,
   })

@@ -140,12 +140,11 @@ async function readCommands(pids: number[]): Promise<Map<number, ProcessCommand>
   return commands
 }
 
-/** A build daemon running anywhere on the host: who started it, and the CPU it has used so far. */
+/** A build daemon running anywhere on the host, and who started it. */
 export interface RunningDaemon {
   pid: number
   daemon: string
   owner: string | null
-  cpu: number
 }
 
 /**
@@ -155,22 +154,20 @@ export interface RunningDaemon {
 async function readDaemons(): Promise<RunningDaemon[]> {
   if (process.platform !== 'darwin' && process.platform !== 'linux') return []
   const darwin = process.platform === 'darwin'
-  const { stdout } = await run(
-    '/bin/ps',
-    darwin ? ['-axEww', '-o', 'pid=,time=,command='] : ['-axww', '-o', 'pid=,time=,args='],
-    { timeout: 5000, maxBuffer: 64_000_000 },
-  ).catch(() => ({ stdout: '' }))
+  const { stdout } = await run('/bin/ps', darwin ? ['-axEww', '-o', 'pid=,command='] : ['-axww', '-o', 'pid=,args='], {
+    timeout: 5000,
+    maxBuffer: 64_000_000,
+  }).catch(() => ({ stdout: '' }))
   const found: RunningDaemon[] = []
   for (const line of stdout.split('\n')) {
-    const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line)
+    const match = /^\s*(\d+)\s+(.*)$/.exec(line)
     // Each line carries a whole environment here; the few that name an owner are the only ones worth matching.
-    if (darwin && match && !ownerFromEnvironment(match[3]!)) continue
-    const daemon = match && buildDaemon(match[3]!)
-    const cpu = match && cpuSeconds(match[2]!)
-    if (!match || !daemon || cpu === null) continue
+    if (darwin && match && !ownerFromEnvironment(match[2]!)) continue
+    const daemon = match && buildDaemon(match[2]!)
+    if (!match || !daemon) continue
     const pid = Number(match[1])
-    const environment = darwin ? match[3]! : await readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '')
-    found.push({ pid, daemon, owner: ownerFromEnvironment(environment), cpu })
+    const environment = darwin ? match[2]! : await readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '')
+    found.push({ pid, daemon, owner: ownerFromEnvironment(environment) })
   }
   return found
 }
@@ -254,19 +251,65 @@ async function stopContainer(id: string): Promise<void> {
   await run('docker', ['stop', '--time', '10', id], { timeout: 20_000 })
 }
 
-/** CPU seconds each of these processes has used; one that has exited is left out. */
-async function readCpuTimes(pids: number[]): Promise<Map<number, number>> {
-  const times = new Map<number, number>()
-  if (!pids.length) return times
-  const { stdout } = await run('/bin/ps', ['-o', 'pid=,time=', '-p', pids.join(',')], { timeout: 3000 }).catch(() => ({
-    stdout: '',
-  }))
-  for (const line of stdout.split('\n')) {
-    const match = /^\s*(\d+)\s+(\S+)/.exec(line)
-    const cpu = match && cpuSeconds(match[2]!)
-    if (match && cpu !== null) times.set(Number(match[1]), cpu)
+/** One process of the host's table: what started it, and the CPU seconds it has used. */
+export interface ProcessTime {
+  pid: number
+  ppid: number
+  cpu: number
+}
+
+async function readCpuTimes(): Promise<ProcessTime[]> {
+  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,ppid=,time='], {
+    timeout: 5000,
+    maxBuffer: 16_000_000,
+  }).catch(() => ({ stdout: '' }))
+  return stdout.split('\n').flatMap((line) => {
+    const match = /^\s*(\d+)\s+(\d+)\s+(\S+)/.exec(line)
+    const cpu = match && cpuSeconds(match[3]!)
+    return match && cpu !== null ? [{ pid: Number(match[1]), ppid: Number(match[2]), cpu }] : []
+  })
+}
+
+/** CPU seconds between two looks that mean work, above what a process uses at rest. */
+const WORKED_SECONDS = 0.2
+
+/** Each of these processes that is there, with itself and everything it started, by process. */
+function treesOf(pids: readonly number[], rows: readonly ProcessTime[]): Map<number, Map<number, number>> {
+  const children = new Map<number, ProcessTime[]>()
+  for (const row of rows) {
+    const siblings = children.get(row.ppid)
+    if (siblings) siblings.push(row)
+    else children.set(row.ppid, [row])
   }
-  return times
+  const byPid = new Map(rows.map((row) => [row.pid, row]))
+  return new Map(
+    pids.flatMap((pid) => {
+      const root = byPid.get(pid)
+      if (!root) return []
+      const tree = new Map<number, number>()
+      for (const queue = [root]; queue.length;) {
+        const row = queue.pop()!
+        if (tree.has(row.pid)) continue
+        tree.set(row.pid, row.cpu)
+        queue.push(...(children.get(row.pid) ?? []))
+      }
+      return [[pid, tree] as const]
+    }),
+  )
+}
+
+/**
+ * Whether anything under a daemon worked between two looks. A Gradle daemon uses no CPU while CMake, ninja and the
+ * compilers under it do the build, and a compiler may come and go between two looks: one that did is work too.
+ */
+function treeWorked(before: ReadonlyMap<number, number>, now: ReadonlyMap<number, number>): boolean {
+  let used = 0
+  for (const [pid, cpu] of now) {
+    const last = before.get(pid)
+    if (last === undefined) return true
+    used += Math.max(0, cpu - last)
+  }
+  return used > WORKED_SECONDS || [...before.keys()].some((pid) => !now.has(pid))
 }
 
 /** How long a daemon is watched before it is stopped: a build between two tasks still shows here. */
@@ -532,10 +575,15 @@ export class ServerService {
     for (const id of [...this.ended.keys()].slice(0, Math.max(0, this.ended.size - 500))) this.ended.delete(id)
   }
 
+  /** Whether a command of this thread still runs, in its agent's background or in Ramu's own. */
+  commandRuns?: (taskId: string) => boolean
+
   /**
    * Stops the build daemons a thread's work started, listening or not. Unless `force` (the thread is done), only idle
-   * ones: a daemon that used CPU since it was last looked at, or during a short look now, is in the middle of a build,
-   * perhaps one a background command is running, and is left for the next look. `busy` says how many were.
+   * ones, and none while a command of the thread runs, which may be the build they work for. A daemon is in the middle
+   * of a build when it or anything it started used CPU during a short look now, when it did itself since it was last
+   * looked at, or when it is part of such a daemon's own processes, and is left for the next look. `busy` says how many
+   * were left.
    */
   async stopDaemons(taskId: string, { force = false } = {}): Promise<{ stopped: number; busy: number }> {
     this.remember(this.roots())
@@ -545,26 +593,34 @@ export class ServerService {
     const found = (await this.scanDaemons()).filter((entry) => entry.owner && owners.has(entry.owner))
     if (!found.length) return { stopped: 0, busy: 0 }
     let idle = found
-    let busy = 0
     if (!force) {
+      if (this.commandRuns?.(taskId)) return { stopped: 0, busy: found.length }
+      const pids = found.map((entry) => entry.pid)
+      const before = treesOf(pids, await this.sources.cpuTimes())
       await new Promise((resolve) => setTimeout(resolve, this.sources.sampleMs))
-      const now = await this.sources.cpuTimes(found.map((entry) => entry.pid))
-      idle = found.filter((entry) => {
-        const cpu = now.get(entry.pid)
-        if (cpu === undefined) return false
-        const before = this.cpuSeen.get(entry.pid)
-        this.cpuSeen.set(entry.pid, cpu)
-        const working = cpu - entry.cpu > 0.2 || (before !== undefined && cpu - before > 2)
-        if (working) busy++
-        return !working
-      })
+      const now = treesOf(pids, await this.sources.cpuTimes())
+      // One that is gone, or that could not be read twice, is not stopped on a guess.
+      const read = found.filter((entry) => before.has(entry.pid) && now.has(entry.pid))
+      const working = new Set<number>()
+      for (const { pid } of read) {
+        const tree = now.get(pid)!
+        const cpu = tree.get(pid)!
+        const last = this.cpuSeen.get(pid)
+        this.cpuSeen.set(pid, cpu)
+        // Gradle's workers are daemons of their own, and a build fails with the one it is waiting for.
+        if (treeWorked(before.get(pid)!, tree) || (last !== undefined && cpu - last > 2))
+          for (const member of tree.keys()) working.add(member)
+      }
+      // The command may have started while this watched.
+      if (this.commandRuns?.(taskId)) return { stopped: 0, busy: found.length }
+      idle = read.filter((entry) => !working.has(entry.pid))
     }
     for (const entry of idle) {
       await terminate(entry.pid)
       this.cpuSeen.delete(entry.pid)
     }
     this.cached = null
-    return { stopped: idle.length, busy }
+    return { stopped: idle.length, busy: found.length - idle.length }
   }
 
   async list(taskId?: string): Promise<ThreadServer[]> {

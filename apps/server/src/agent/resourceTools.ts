@@ -39,7 +39,7 @@ const keptWhy = (result: IdleStop, threadId: string) => {
   const failure = result.failed.find((entry) => entry.taskId === threadId)
   return failure
     ? `stopping it failed: ${failure.why}`
-    : 'it started working, its goal carries on or messages wait for it'
+    : 'it started working, still runs something in the background, its goal carries on or messages wait for it'
 }
 
 export interface ResourceToolDeps {
