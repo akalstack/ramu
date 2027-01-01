@@ -307,8 +307,30 @@ async function measure() {
   // The start's own work is over before anything is read.
   await delay(4000)
 
+  /**
+   * The sidebar draws its first hundred threads, and the others as its end comes near. A thread that was listed near
+   * that end is not drawn once others move above it, so the list is scrolled until it is.
+   */
+  const drawn = (id) =>
+    page.evaluate(
+      async ({ selector, rows }) => {
+        const frame = () => new Promise(requestAnimationFrame)
+        while (!document.querySelector(selector)) {
+          const all = document.querySelectorAll(rows)
+          all[all.length - 1]?.scrollIntoView({ block: 'end' })
+          const asked = performance.now()
+          while (document.querySelectorAll(rows).length <= all.length) {
+            if (performance.now() - asked > 3000)
+              throw new Error(`Not in the sidebar, drawn to its end at ${all.length} rows: ${selector}`)
+            await frame()
+          }
+        }
+      },
+      { selector: row(id), rows: 'nav.app-sidebar [data-task-row]' },
+    )
   /** A person clicks what they see, a moment after it came into sight. */
   const inSight = async (id) => {
+    await drawn(id)
     const moved = await page.evaluate((selector) => {
       const element = document.querySelector(selector)
       const list = element.closest('[data-slot="scroll-area-viewport"]') ?? element.parentElement
