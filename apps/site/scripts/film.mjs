@@ -1,4 +1,4 @@
-// Fetches the home page's film, which Git doesn't hold, from its own GitHub release before a deploy:
+// Fetches the home page's films, which Git doesn't hold, from their own GitHub release before a deploy:
 //
 //   node scripts/film.mjs
 //

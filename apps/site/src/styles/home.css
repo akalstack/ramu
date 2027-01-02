@@ -1,197 +1,244 @@
-/* The home page's own parts. Ramu's violet belongs to the drawings, not to backgrounds; only the app's window and the
-   phone have a frame, because they are things. What other pages share is in site.css. */
-/* Safari would move everything from its unstyled place when the styles arrive late; scripts/home.ts sets `ready`. */
-.js:not(.ready) * {
-  transition: none !important;
+/* The home page's own parts. One message comes in at the violet top, and its stem, drawn as in Ramu's mark, runs down the
+   page past each moment of the work until it reaches the download. What other pages share is in site.css. */
+.home {
+  --violet: #5340e6;
+  --stem-width: 14px;
+  --bend: 34px;
 }
-/* The app's window and the phone, around pictures of them. */
-.window,
-.handset {
+
+/* On violet, in both looks. */
+body:has(.home) .nav,
+.home .hero,
+.home .closing {
+  --text: #fff;
+  --soft: #e6e1ff;
+  --link: #fff;
+  --accent: #fff;
+  --action: #fff;
+  --action-hover: #e4dfff;
+  --action-text: #17122f;
+  --fill: rgb(255 255 255 / 0.14);
+  --fill-hover: rgb(255 255 255 / 0.2);
+  background: #5340e6;
+  color: var(--soft);
+}
+
+/* Opening */
+.home .hero {
   position: relative;
-  border-radius: calc(12 * var(--u));
-  background: light-dark(#fff, #111113);
-  box-shadow:
-    0 0 0 1px light-dark(rgb(23 19 46 / 0.14), rgb(255 255 255 / 0.14)),
-    0 calc(30 * var(--u)) calc(70 * var(--u)) calc(-24 * var(--u)) rgb(10 4 50 / 0.45);
+  padding-top: clamp(28px, 5vw, 72px);
 }
-.window {
-  aspect-ratio: 1440 / 900;
+/* The window stands half on violet and half on the page. */
+.home .hero::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: clamp(120px, 20vw, 300px);
+  background: var(--window);
 }
-.handset {
-  aspect-ratio: 426 / 898;
-  border: calc(12 * var(--u)) solid #2b2b31;
-  border-radius: calc(66 * var(--u));
-  background: #2b2b31;
+.home .hero .wrap {
+  position: relative;
+  z-index: 1;
 }
-.window picture,
-.handset picture {
+.home h1 {
+  font-size: clamp(36px, 8.2vw, 124px);
+  line-height: 0.96;
+}
+.home h1 span {
   display: block;
+}
+/* The mark's dot would be lost on its own violet. */
+body:has(.home) .nav circle {
+  fill: #c9c0ff;
+}
+.opening {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px clamp(32px, 6vw, 96px);
+  align-items: end;
+  margin: clamp(24px, 3vw, 40px) 0 clamp(36px, 4.5vw, 64px);
+}
+.opening .lead {
+  max-width: 33em;
+  margin: 0;
+}
+.opening .actions {
+  gap: 10px 22px;
+  margin: 0;
+}
+.opening .actions a:not([data-download-button]) {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Films of the app */
+.loop {
+  position: relative;
+  z-index: 1;
+  aspect-ratio: var(--ratio);
   overflow: hidden;
-  height: 100%;
-  border-radius: calc(12 * var(--u));
+  border-radius: clamp(18px, 2.4vw, 32px);
 }
-.handset picture {
-  border-radius: calc(54 * var(--u));
-}
-.window img,
-.handset img {
+.loop img,
+.loop video {
   display: block;
   width: 100%;
   height: 100%;
 }
-
-.field {
-  position: relative;
-  overflow: hidden;
-  color: var(--soft);
-  --link: var(--text);
-}
-.field :focus-visible {
-  outline-color: var(--text);
-}
-
-/* Hero */
-.hero h1 {
-  margin-top: clamp(24px, 3.4vw, 52px);
-  font-size: clamp(44px, 6vw, 86px);
-  letter-spacing: -0.05em;
-  line-height: 0.98;
-}
-.hero h1 span {
-  display: block;
-}
-.opening {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px 48px;
-  margin: 26px 0 34px;
-}
-.opening .lead {
-  max-width: 31em;
-  margin: 0;
-}
-.opening .actions {
-  margin: 0;
-}
-.fine {
-  margin-top: 18px;
-  font-size: 14.5px;
-}
-
-/* The app itself, in pictures, side by side: over the window, the phone would cover the project's summary. */
-.real {
-  --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160);
-  position: relative;
-}
-.real .window {
-  margin-right: calc(262 * var(--u));
-}
-.real .handset {
-  --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160 * 246 / 426);
+.loop video {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: calc(426 * var(--u));
+  inset: 0;
+  opacity: 0;
 }
+.loop video[data-on] {
+  opacity: 1;
+}
+.hero .loop {
+  border-radius: clamp(8px, 1vw, 14px);
+  box-shadow:
+    0 0 0 1px light-dark(rgb(23 18 47 / 0.12), rgb(255 255 255 / 0.16)),
+    0 40px 80px -30px rgb(12 6 60 / 0.55);
+}
+
 .home .works-with {
-  margin-top: clamp(56px, 7vw, 96px);
+  display: block;
+  padding-top: clamp(40px, 5vw, 72px);
 }
 .home .works-with h2 {
   max-width: none;
-  font-size: clamp(22px, 2.3vw, 32px);
-  letter-spacing: -0.03em;
+  font-size: clamp(20px, 1.9vw, 26px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
 }
 .works-with ul {
   display: flex;
   flex-wrap: wrap;
   gap: 16px 44px;
-  margin-top: 24px;
+  margin-top: 22px;
 }
 .works-with li {
   display: flex;
   align-items: center;
   gap: 12px;
   color: var(--text);
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.home li img {
+.works-with li img {
   flex: none;
   object-fit: contain;
 }
 
-/* Parts */
-.home .part {
-  padding-top: clamp(64px, 10vw, 156px);
-}
-.home h2 {
-  max-width: 15em;
-  font-size: clamp(34px, 4.9vw, 68px);
-}
-.part .lead a {
-  display: inline-block;
-  margin-right: 10px;
-}
-.part > .demo,
-.real {
-  margin-top: clamp(40px, 5vw, 64px);
-}
-.themes {
+/* The way of one message, out of the violet and down the page. Each moment draws its own piece of the stem, so they join at any height. */
+.moment {
+  --inset: clamp(64px, 8vw, 120px);
+  --heading: clamp(32px, 3.9vw, 56px);
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  gap: 20px 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 80px);
   align-items: center;
-  margin-top: 44px;
+  padding: 0 0 clamp(72px, 9vw, 136px) var(--inset);
 }
-.themes h3 {
-  font-size: 22px;
-  letter-spacing: -0.02em;
+.moment::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--stem-width);
+  background: var(--violet);
 }
-.themes p {
-  color: var(--muted);
+.says {
+  position: relative;
 }
-.beside {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  gap: clamp(32px, 6vw, 96px);
-  align-items: center;
+.home .says h2 {
+  font-size: var(--heading);
 }
-.beside > .demo {
-  margin-top: 0;
-}
-.beside h2 {
-  font-size: clamp(34px, 4.2vw, 58px);
-}
-.facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px clamp(32px, 5vw, 80px);
-  margin-top: clamp(40px, 6vw, 72px);
-}
-.facts li {
-  color: var(--muted);
-}
-.facts b {
+.says h2 span {
   display: block;
-  margin-bottom: 4px;
-  color: var(--text);
-  font-size: 22px;
-  letter-spacing: -0.02em;
 }
-.ways h3 {
-  font-size: 22px;
+/* The arm to each moment, and its dot: Ramu's mark, lying down. */
+.says::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--heading) * 0.51 + var(--stem-width) / 2 - var(--bend));
+  left: calc(var(--inset) * -1);
+  width: calc(var(--inset) * 0.56);
+  height: var(--bend);
+  border: solid var(--violet);
+  border-width: 0 0 var(--stem-width) var(--stem-width);
+  border-radius: 0 0 0 var(--bend);
+}
+.says::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--heading) * 0.51 - 13px);
+  left: calc(var(--inset) * -0.44 - 13px);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--stem);
+}
+.says p {
+  max-width: 31em;
+  margin-top: 20px;
+  color: var(--soft);
+  font-size: clamp(17px, 1.35vw, 19px);
+}
+.says a {
+  display: inline-block;
+  margin-top: 16px;
+  font-weight: 600;
+}
+.also {
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(32px, 4vw, 56px);
+}
+.home .also h2 {
+  max-width: 14em;
+}
+.also ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 36px clamp(24px, 3vw, 48px);
+}
+.also li {
+  scroll-margin-top: 120px;
+  color: var(--soft);
+  font-size: 15.5px;
+}
+.also h3 {
+  margin-bottom: 6px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+.also h3 a {
+  color: var(--text);
+  text-decoration-color: var(--stem);
+  text-decoration-thickness: 2px;
+}
 
-/* Download */
+/* Download: the stem ends here, in the same violet. */
 .home .closing {
-  margin-top: clamp(120px, 16vw, 220px);
-  padding-block: clamp(72px, 9vw, 130px) clamp(56px, 6vw, 88px);
-  background: var(--field);
+  --field-code: rgb(255 255 255 / 0.16);
+  position: relative;
+  padding-block: clamp(64px, 8vw, 120px) clamp(56px, 6vw, 88px);
+}
+.home .closing h2 {
+  font-size: clamp(40px, 6.6vw, 100px);
+}
+.closing .fine {
+  margin-top: 14px;
+  font-size: 14px;
+}
+.closing :focus-visible,
+.hero :focus-visible {
+  outline-color: #fff;
 }
 .ways {
   display: grid;
@@ -224,34 +271,54 @@
   margin-top: 6px;
 }
 
-@media (max-width: 860px) {
-  .beside {
+.ways h3 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+@media (max-width: 1000px) {
+  .also ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .opening {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 760px) {
-  .opening {
-    gap: 22px;
-    margin: 18px 0 26px;
+  .home {
+    --stem-width: 8px;
+    --bend: 22px;
   }
-  .opening .actions {
-    gap: 6px 22px;
-  }
-  .opening .actions a:not([data-download-button]) {
-    font-size: 15px;
-  }
-  .real .window {
-    display: none;
-  }
-  .real .handset {
-    --u: calc(min(78vw, 330px) / 426);
-    position: relative;
-    bottom: 0;
+  .hero .loop {
+    aspect-ratio: var(--narrow-ratio);
+    width: min(78vw, 330px);
     margin-inline: auto;
+    border: 9px solid #17122f;
+    border-radius: 46px;
   }
-  .themes,
-  .facts,
+  .home .hero::after {
+    height: 300px;
+  }
+  .moment {
+    --inset: 46px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .says::after {
+    top: calc(var(--heading) * 0.51 - 9px);
+    left: calc(var(--inset) * -0.44 - 9px);
+    width: 18px;
+    height: 18px;
+  }
+  .moment .loop {
+    margin-left: calc(var(--inset) * -1);
+  }
   .ways {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .also ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
   }
 }

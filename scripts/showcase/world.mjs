@@ -23,7 +23,7 @@ import { _electron, chromium } from 'playwright-core'
 import { connect } from '../perf/lib.mjs'
 import { headersFor } from '../release/browser-page.mjs'
 import { give } from './cues.mjs'
-import { HOST, MESSAGE, OWNER, PERSON, PHONE, PROJECT, REPOSITORIES, STARTS_AT } from './story.mjs'
+import { HOST, MESSAGE, OWNER, PERSON, PHONE, PROJECT, REPOSITORIES, SITE_REPOSITORY, STARTS_AT } from './story.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const desktop = join(root, 'apps/desktop')
@@ -53,8 +53,11 @@ export async function eventually(what, check, seconds = 20) {
   }
 }
 
-/** `now` keeps the real time, for a device whose clock the pictures cannot set. */
-export async function openWorld({ now = false } = {}) {
+/**
+ * `now` keeps the real time, for a device whose clock the pictures cannot set. `features` tells the longer story of
+ * features.mjs.
+ */
+export async function openWorld({ now = false, features = false } = {}) {
   for (const [file, build] of [
     [daemon, 'pnpm build'],
     [join(page, 'index.html'), 'pnpm --filter @ramu/mobile build:browser'],
@@ -68,14 +71,14 @@ export async function openWorld({ now = false } = {}) {
     for (const step of closing.splice(0).reverse()) await Promise.resolve(step()).catch(() => {})
   }
   try {
-    return { ...(await start(base, at, closing, now)), close }
+    return { ...(await start(base, at, closing, now, features)), close }
   } catch (error) {
     await close()
     throw error
   }
 }
 
-async function start(base, at, closing, now) {
+async function start(base, at, closing, now, features) {
   for (const folder of ['bin', 'home', 'profile', 'worktrees', 'code', 'github']) mkdirSync(at(folder))
   writeFileSync(at('bin/gh'), '#!/bin/sh\nif [ "$1 $2" = "auth token" ]; then echo showcase; exit 0; fi\nexit 1\n')
   // The service puts the login shell's folders first on its PATH; this shell keeps the run's own there.
@@ -99,7 +102,8 @@ async function start(base, at, closing, now) {
     TMPDIR: base,
   }
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: clean, stdio: 'pipe' })
-  for (const [name, files] of Object.entries(REPOSITORIES)) {
+  const repositories = features ? { ...REPOSITORIES, [SITE_REPOSITORY.name]: SITE_REPOSITORY.files } : REPOSITORIES
+  for (const [name, files] of Object.entries(repositories)) {
     const folder = at('code', name)
     for (const [file, content] of Object.entries(files)) {
       mkdirSync(dirname(join(folder, file)), { recursive: true })
@@ -137,6 +141,7 @@ async function start(base, at, closing, now) {
     SHOWCASE_CUES: at('cues'),
     SHOWCASE_PUSHED: at('pushed'),
     SHOWCASE_GITHUB: at('github'),
+    ...(features ? { SHOWCASE_FEATURES: '1' } : {}),
     ...(process.env.SHOWCASE_LOG_GITHUB ? { SHOWCASE_LOG_GITHUB: '1' } : {}),
   }
   let log = ''
@@ -166,7 +171,7 @@ async function start(base, at, closing, now) {
       // Everything had ended.
     }
   })
-  for (const name of Object.keys(REPOSITORIES)) await owner.invoke('projects.addFolder', at('code', name))
+  for (const name of Object.keys(repositories)) await owner.invoke('projects.addFolder', at('code', name))
   const { taskId } = await owner.invoke('chats.start')
   await owner.invoke('tasks.rename', taskId, PROJECT)
 

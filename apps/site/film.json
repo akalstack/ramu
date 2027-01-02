@@ -1,9 +1,19 @@
 {
-  "release": "site-media-6",
+  "release": "site-media-7",
   "files": {
-    "film.mp4": "2fb66e685c984aa9ec586e766a7e878a3a340db7bba2dbbca2ef2139226b32f8",
-    "film.av1.mp4": "caeea1a93431f3d929cef543f39ba4e5a316e44d2d7ba245b99cda7f3c1a4f5e",
-    "film-tall.mp4": "c829a69ae1ba7e1828828c09dda75dc4c94171c5a2078159f79de802e5454c8b",
-    "film-tall.av1.mp4": "ef7028d0d94e28d73eac29b25f4c0ee8c36e7d4149bf6cbdb867922e2f87bd4b"
+    "film-small.mp4": "6f63e186c9fa655d8a881dad76eda5cd5573476e0aa42cc53677cde1de088e26",
+    "film.mp4": "36305ac463747cecc62ae47069954df7a0c1a926daaa25454505b3313041c1e1",
+    "hero-dark.mp4": "e06cd368b9693941f41a9846ccd07e6de1713c4391f9f5a1744f4db9160cfbac",
+    "hero-light.mp4": "c70939b7a326dc7509767d12941a59b4eeff10314cbda500bb9964d96594421e",
+    "hero-phone-dark.mp4": "f00d5baab1c9d523b1866669ab18c027b99e0eed268e656097091fe7b27d881e",
+    "hero-phone-light.mp4": "4597e5ff069de7d108f3b10a2e0004fb1d0ec3b71dc089e17fbc35de87fa18c7",
+    "live-dark.mp4": "e3edfad499767863020046f7778b096c24128e11e3573422edb8b1e330cf0df6",
+    "live-light.mp4": "ff601c296f917bf80b0206f1273b8b292d04e12980b88a29e2d60a032096891f",
+    "memory-dark.mp4": "e83b493849d7a73512dd5798c563a1d53a120001d4c56cfd62ddd5af276dbe84",
+    "memory-light.mp4": "7c07827ff9cab7d15dd98b2c18c675a3b4f3325c47019107e32f5e13a45cbedc",
+    "needs-dark.mp4": "1691fd4c98269747281f7bd4ac207dde23701a66369b7b6d52821648d7478da9",
+    "needs-light.mp4": "5384d5e0434b80ed900fd2e5b38a9ef4127ee39491230d525e39d0476f3e4022",
+    "plan-dark.mp4": "9fe09e9f2b316b07fe0fb4002876f2168dc48b25b084faccd03846169ae8e40f",
+    "plan-light.mp4": "77f93527cd3b6c2a4c81884c753d9fe26a97d4c900b05ff5859b2310ae9580d5"
   }
 }

@@ -1,18 +1,7 @@
 ---
 import '@/styles/home.css'
-import '@/styles/demo.css'
-import Chats from '@/components/home/chats.astro'
 import Film from '@/components/home/film.astro'
-import Hero from '@/components/home/hero.astro'
-import Linked from '@/components/home/linked.astro'
-import Looks from '@/components/home/looks.astro'
-import Memory from '@/components/home/memory.astro'
-import More from '@/components/home/more.astro'
-import Places from '@/components/home/places.astro'
-import Plans from '@/components/home/plans.astro'
-import Screen from '@/components/home/screen.astro'
-import Tools from '@/components/home/tools.astro'
-import Watch from '@/components/home/watch.astro'
+import Loop from '@/components/home/loop.astro'
 import Logo from '@/components/logo.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
@@ -21,14 +10,14 @@ import { DOWNLOADS, downloadPath } from '@/lib/downloads'
 import { GUIDE, MOBILE_SETUP, RELEASE } from '@/lib/release'
 import { AKALSTACK, FEEDBACK, PROVIDERS, RELEASES, REPO, STORES } from '@/lib/site'
 
-const title = 'Ramu — One chat for every coding agent'
+const title = 'Ramu — One message in, finished work back'
 const description =
-  'Say what you want, in the app or on WhatsApp, Telegram, Slack or Discord. Ramu starts a thread for each job on Claude Code, Codex and more, on your own computers.'
+  'Send one message. Ramu starts a thread for each job on Claude Code, Codex and more, asks when it needs you, moves on when a plan runs out and reports back once. On your own computers, free and open source.'
 const canonical = new URL('/', Astro.site)
 // Shorter copy for link previews (WhatsApp, Slack, X...), which cut the description after a line or two.
-const shareTitle = 'Ramu: one chat for every coding agent'
+const shareTitle = 'Ramu: one message in, finished work back'
 const shareDescription =
-  'Threads run in parallel across your repositories on Claude Code, Codex and more, on your own computers. Free and open source.'
+  'It runs the coding agents you already have, on your own computers, and asks you when it matters. Free and open source.'
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -47,8 +36,54 @@ const structuredData = {
 }
 
 const HERO =
-  'Ramu on a computer. One message started three threads: one is working, one is finished with its pull request open, and one asks a question. A summary beside them lists what needs an answer, the threads, the pull request and the repositories.'
-const HERO_PHONE = 'The same project in the phone app, with the same three threads and the question ready to answer.'
+  'Ramu’s window. One message asked for three things. Three threads did the work, each in its own repository, and all three are finished with a pull request open. Under them, one report: all three are done.'
+
+/** The moments of one message's way to finished work, in the order they happen. Ids are linked from elsewhere. */
+const MOMENTS = [
+  {
+    id: 'mobile',
+    title: ['It asks when', 'it needs you.'],
+    text: 'Questions and approvals from all your computers wait in one list, Needs you. Answer on your phone or your desktop, and the thread carries on.',
+    more: { label: 'Set up the phone', href: '/docs/phone' },
+    loop: 'needs',
+    alt: 'The phone app. A thread asks what people should get for paying yearly, and two months free is chosen.',
+  },
+  {
+    id: 'control',
+    title: ['A plan runs out.', 'The work goes on.'],
+    text: 'Put your models and logins in order once. When one reaches its limit, the thread moves to the next with its conversation and its branch, and moves back when there is room again.',
+    more: { label: 'How fallback works', href: `${GUIDE}/working-with-agents.md#usage-limits-and-fallback` },
+    loop: 'plan',
+    alt: 'A thread in the app. Claude reaches its usage limit, a line says the thread switched to Codex, and Codex runs the tests Claude had not run yet.',
+  },
+  {
+    id: 'memory',
+    title: ['Tell one agent.', 'The others know.'],
+    text: 'A note you give one agent is there for all of them. So are your MCP servers, skills and plugins: set up once, in one list, for every agent on all your computers. Keys stay on the computer they belong to.',
+    more: { label: 'How memory works', href: `${GUIDE}/memory-and-learning.md` },
+    loop: 'memory',
+    alt: 'Two threads. In the first, Claude saves a note: keep messages to customers under 160 characters and sign them Sari’s. In the second, Codex writes such a message and says it used that note.',
+  },
+  {
+    id: 'live',
+    title: ['From one sentence', 'to a live site.'],
+    text: 'Ask for a site or an app. An agent builds it, keeps the code in your repository and puts it live with your own hosting account. It asks before it goes live, unless you gave the thread full access.',
+    more: { label: 'How it goes live', href: `${GUIDE}/shipping.md` },
+    loop: 'live',
+    alt: 'A browser shows the finished page of a barbershop with its prices, opening hours and a button to book.',
+  },
+]
+
+const ALSO = [
+  { id: 'chat', title: 'Chat apps', text: 'Send the message from WhatsApp, Telegram, Slack or Discord, and get the report there.', href: `${GUIDE}/channels.md` },
+  { id: 'providers', title: 'All your computers', text: 'Run work on a laptop, a server and the office Mac from one window, encrypted end to end.', href: `${GUIDE}/remote-hosts.md` },
+  { id: 'pulls', title: 'Pull requests', text: 'The thread that opened one reads a failed check, fixes it and pushes. Merging stays with you.', href: `${GUIDE}/git-hosting.md` },
+  { id: 'tools', title: 'Plugins', text: 'Add tools and skills from a list that shows what each may do before you install it.', href: '/plugins' },
+  { id: 'routines', title: 'Routines', text: 'Start work at set times, or when something happens, such as a failed check.', href: `${GUIDE}/background-work.md#routines` },
+  { id: 'artifacts', title: 'Artifacts', text: 'Small apps and reports that agents make for you, change when you ask and open on your phone.', href: `${GUIDE}/artifacts.md` },
+  { id: 'identities', title: 'Work and personal, apart', text: 'Each repository gets the right Git author and accounts. You never switch by hand.', href: `${GUIDE}/identities.md` },
+  { id: 'themes', title: 'Your look', text: 'Pick a theme, or describe one and have an agent design it.', href: `${GUIDE}/themes.md` },
+]
 ---
 
 <Base
@@ -65,152 +100,86 @@ const HERO_PHONE = 'The same project in the phone app, with the same three threa
     <script type="application/ld+json" is:inline set:html={JSON.stringify(structuredData)} />
   </Fragment>
 
-  <section class="wrap hero" id="top">
-    <h1>Tell Ramu. <span>Your agents take it from there.</span></h1>
-    <div class="opening">
-      <p class="lead">One message starts a thread for each job, on the coding agents you already use and your own computers. Free and open source.</p>
-      <div class="actions">
-        <LinkButton tone="primary" size="big" href="#download" data-download-button>Download Ramu</LinkButton>
-        <a href={STORES[0]!.href}>iPhone and iPad</a>
-        <a href="#android">Android</a>
-        <Film />
+  <section class="hero" id="top">
+    <div class="wrap">
+      <h1>One message in. <span>Finished work back.</span></h1>
+      <div class="opening">
+        <p class="lead">
+          Say what you want. Ramu gives each job to one of the coding agents you already use, on your own computers, and
+          reports back once. Free and open source.
+        </p>
+        <div class="actions">
+          <LinkButton tone="primary" size="big" href="#download" data-download-button>Download Ramu</LinkButton>
+          <a href={STORES[0]!.href}>iPhone and iPad</a>
+          <a href="#android">Android</a>
+          <Film />
+        </div>
       </div>
+      <Loop
+        name="hero"
+        alt={HERO}
+        width={1440}
+        height={900}
+        narrow={{ name: 'hero-phone', width: 604, height: 1312 }}
+        first
+      />
     </div>
-    <Hero />
-    <div class="works-with">
-      <h2>The agents you already use, on your own plans.</h2>
+  </section>
+
+  <div class="wrap way" id="why">
+  <section class="moment works-with">
+    <h2>Runs the agents you already have, on your own plans.</h2>
+    <ul>
+      {
+        PROVIDERS.map((provider) => (
+          <li>
+            <Logo provider={provider} size={28} />
+            {provider.name}
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+    {
+      MOMENTS.map(({ id, title, text, more, loop, alt }) => (
+        <section class="moment" id={id}>
+          <div class="says">
+            <h2>
+              {title[0]} <span>{title[1]}</span>
+            </h2>
+            <p>{text}</p>
+            <a href={more.href}>{more.label}</a>
+          </div>
+          <Loop name={loop} alt={alt} width={960} height={960} />
+        </section>
+      ))
+    }
+    <section class="moment also" id="also">
+      <div class="says">
+        <h2>And the rest of the work around it.</h2>
+      </div>
       <ul>
         {
-          PROVIDERS.map((provider) => (
-            <li>
-              <Logo provider={provider} size={28} />
-              {provider.name}
+          ALSO.map(({ id, title, text, href }) => (
+            <li id={id}>
+              <h3>
+                <a href={href}>{title}</a>
+              </h3>
+              <p>{text}</p>
             </li>
           ))
         }
       </ul>
-    </div>
-  </section>
-
-  <section class="wrap part" id="why">
-    <h2>One message, many threads.</h2>
-    <p class="lead">Each gets its own agent, repository and branch. This is how they look in the app.</p>
-    <div class="real">
-      <div class="window"><Screen name="desktop-project" width={1440} height={900} alt={HERO} /></div>
-      <div class="handset"><Screen name="phone-project" width={402} height={874} alt={HERO_PHONE} /></div>
-    </div>
-  </section>
-
-  <section class="wrap part" id="mobile">
-    <h2>Carry on from your phone.</h2>
-    <p class="lead">
-      One list, Needs you, shows what waits for you on every computer. Answer on either screen. <a href="/docs/phone">Set up the phone</a>
-    </p>
-    <Linked />
-  </section>
-
-  <section class="wrap part" id="chat">
-    <h2>Or just send it a message.</h2>
-    <p class="lead">Ramu answers on WhatsApp, Telegram, Slack and Discord, and starts the work from there.</p>
-    <Chats />
-  </section>
-
-  <section class="wrap part" id="control">
-    <h2>One plan runs out. Another picks up.</h2>
-    <p class="lead">
-      Rank your fallbacks once. The thread keeps its conversation and its branch. <a
-        href={`${GUIDE}/working-with-agents.md#usage-limits-and-fallback`}>How fallback works</a
-      >
-    </p>
-    <Plans />
-  </section>
-
-  <section class="wrap part" id="providers">
-    <h2>All your computers, together.</h2>
-    <p class="lead">
-      Each is signed in with your own accounts. What Ramu’s apps send them is encrypted end to end. <a href={`${GUIDE}/remote-hosts.md`}>Connect a computer</a>
-    </p>
-    <Places />
-  </section>
-
-  <section class="wrap part" id="tools">
-    <h2>Set up a tool once. Every agent has it.</h2>
-    <p class="lead">
-      MCP servers (tools your agents can use), skills and plugins are in one list, for all your computers. Keys and sign-ins
-      stay on each computer. <a href={`${GUIDE}/connectors.md#all-hosts-at-once`}>How the list works</a>
-      <a href="/plugins">See the plugins</a>
-    </p>
-    <Tools />
-  </section>
-
-  <section class="wrap part beside" id="memory">
-    <div>
-      <h2>Tell one agent. The others know.</h2>
-      <p class="lead">
-        Agents share their notes across threads. When a job teaches them something, they save it as a skill and correct it
-        later. You can undo both.
-      </p>
-      <p class="lead">
-        Bring the notes you have in Claude Code, Codex and others. <a href={`${GUIDE}/memory-and-learning.md`}
-          >How memory works</a
-        >
-      </p>
-    </div>
-    <Memory />
-  </section>
-
-  <section class="wrap part beside" id="review">
-    <div id="safely">
-      <h2>Pull requests, looked after.</h2>
-      <p class="lead">
-        Its thread reads the failed check, fixes it and pushes. It drafts answers to review comments too. Merging stays with
-        you.
-      </p>
-      <p class="lead">
-        Works with GitHub, GitLab, Bitbucket and Azure DevOps. <a href={`${GUIDE}/git-hosting.md#what-each-service-can-do`}
-          >What each can do</a
-        >
-      </p>
-    </div>
-    <Watch />
-  </section>
-
-  <section class="wrap part" id="today">
-    <h2 id="path">There’s more.</h2>
-    <p class="lead">
-      Ask for an app. An agent builds it, puts it on GitHub and deploys it to your own hosting account. <a
-        href={`${GUIDE}/shipping.md`}>How it goes live</a
-      >
-    </p>
-    <p class="lead">
-      <a href={`${GUIDE}/background-work.md#reviews-and-undo`}>Review file by file</a>
-      <a href={`${GUIDE}/goals.md`}>Set a goal to reach</a>
-      <a href={`${GUIDE}/browser-and-computer.md`}>Agents that try what they built</a>
-    </p>
-    <More />
-    <div class="themes" id="themes">
-      <div>
-        <h3>Make it yours</h3>
-        <p>Pick a theme, and every demo here wears it. <a href={`${GUIDE}/themes.md#themes`}>Or have an agent design one</a></p>
-      </div>
-      <Looks />
-    </div>
-  </section>
-
-  <section class="wrap part open" id="work">
-    <h2>Free, open source and yours to run.</h2>
-    <ul class="facts">
-      <li><b>No account needed.</b> An optional one finds your computers from your other devices, and backs up your settings, encrypted, to restore on a new one.</li>
-      <li><b>Your plans, your price.</b> Ramu resells no model access. You use the accounts you have.</li>
-      <li><b>MIT licensed.</b> Desktop, phone and server. <a href={REPO}>Read the source</a></li>
-    </ul>
-  </section>
+    </section>
+  </div>
 
   <section class="field closing" id="download">
     <div class="wrap">
-      <h2>Give Ramu something to do.</h2>
+      <h2>Send the first message.</h2>
       <p class="lead">
-        Install it, connect an agent and say what you want. <a href="/docs/getting-started">Getting started</a>
+        Ramu is free and MIT licensed, and needs no account. It sells no model access: you use the plans you have. <a
+          href="/docs/getting-started">Getting started</a
+        >
       </p>
       {/* The script points this at the visitor's computer; without it, the list below has every file. */}
       <div class="actions" id="download-primary">
