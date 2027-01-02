@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
 import { turnPauses } from '@ramu/shared/chat/turnPauses'
 import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
-import { endingError, foldTurns, formatDuration, groupTools } from '../src/runtime/turns.ts'
+import { endingError, foldTurns, formatDuration, groupTools, newestTurn } from '../src/runtime/turns.ts'
 
 const tool = (id, at, isError = false) => [
   { kind: 'tool-use', toolUseId: id, name: 'Bash', title: `run ${id}`, summary: id, toolKind: 'execute', at },
@@ -38,6 +38,25 @@ test('a finished turn folds routine steps under Worked for … and keeps the ans
     ['text', 'tool'],
   )
   assert.equal(rows[2].text, 'done!')
+})
+
+test('the newest turn is the one the last message that is not a steer started', () => {
+  const asked = [{ kind: 'user', text: 'go', messageId: 'u1', at: 1 }, ...tool('a', 2)]
+  const start = (events) => {
+    const items = transcript(events)
+    return items.findIndex((item) => item.id === newestTurn(items))
+  }
+  assert.equal(start([...asked, { kind: 'user', text: 'also', steered: true, at: 4 }]), 0)
+  assert.equal(newestTurn([]), undefined)
+  // A report the agent carried its turn on from starts none, so the turn keeps the line that is open.
+  const from = { kind: 'thread-report', taskId: 't', title: 'Other', outcome: 'completed' }
+  const done = [...asked, { kind: 'text', text: 'Waiting', at: 5 }, { kind: 'result', isError: false, text: '', at: 6 }]
+  assert.equal(start([...done, { kind: 'user', text: 'Report', from, at: 7 }, ...tool('b', 8)]), 0)
+})
+
+test('a turn no message started is named by its first step, however many turns are added above it', () => {
+  const own = transcript(finished).slice(1)
+  assert.equal(foldTurns(own, false, false)[0].id, `summary-${own[0].id}`)
 })
 
 test('a turn whose start is not loaded yet gives no time rather than a wrong one', () => {

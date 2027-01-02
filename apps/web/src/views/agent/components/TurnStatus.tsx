@@ -34,7 +34,7 @@ export function TurnStatus({
   /** Sends that call to the background, while it can go there. */
   onBackground?: (id: string) => void | Promise<void>
   enter?: boolean
-  /** The turn's line that holds its hidden steps (`hiddenTurnKey`), which pressing this one opens too. */
+  /** The turn's line that holds its hidden steps (`hiddenTurnNames`), which pressing this one opens too. */
   stepsKey?: string
 }) {
   const [open, setOpen] = useRememberedOpen(stepsKey)

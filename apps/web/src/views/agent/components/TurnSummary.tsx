@@ -23,6 +23,7 @@ export function TurnSummary({
   detail,
   memoryKey,
   inside = NOTHING,
+  before,
   clockRef,
   holds,
   events,
@@ -39,6 +40,8 @@ export function TurnSummary({
   memoryKey?: string
   /** The disclosures of its steps: one the person opened keeps the steps in view when the turn ends. */
   inside?: readonly Inside[]
+  /** Names it may have gone by earlier (see `useFold`). */
+  before?: readonly string[]
   /** Set while this line counts the running turn's time. */
   clockRef?: (element: Element | null) => void
   /** What a link looks through to know whether to open it (see `FoldPanel`). */
@@ -50,7 +53,7 @@ export function TurnSummary({
   sourceIndex?: number
 }) {
   useLanguage()
-  const [open, setOpen] = useFold(memoryKey === undefined ? [] : [memoryKey], inside)
+  const [open, setOpen] = useFold(memoryKey === undefined ? [] : [memoryKey], inside, before)
   return (
     <Collapsible
       ref={clockRef}

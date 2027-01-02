@@ -28,6 +28,23 @@ const RUN_NAMES = 12
 export const runNames = (item: { id: string; tools: readonly { id: string }[] }) =>
   item.tools.length ? item.tools.slice(0, RUN_NAMES).map((tool) => `tools:${tool.id}`) : [`tools:${item.id}`]
 
+/**
+ * The line of a turn while tool calls are hidden has a name of its own, so a turn opened while they were shown starts
+ * closed once they are hidden. `turn` is the id of what started the turn.
+ */
+const HIDDEN_LINE = 'turn-steps-'
+export const hiddenLine = (turn: string) => `${HIDDEN_LINE}${turn}`
+export const isHiddenLine = (id: string) => id.startsWith(HIDDEN_LINE)
+
+/**
+ * The names that line may have gone by: a turn whose start is not here yet goes by its first step, so once the start
+ * is, the line stays as the person left it.
+ */
+export const hiddenLinesBefore = (items: readonly TranscriptItem[]): string[] =>
+  items
+    .flatMap((item): readonly TranscriptItem[] => (item.kind === 'tools' ? item.entries : [item]))
+    .map((item) => hiddenLine(item.id))
+
 /** The disclosures a row and the steps inside it are opened by, as the transcript names them. */
 export function openKeysOf(row: Row): Inside[] {
   const item = row as TranscriptItem
@@ -56,11 +73,14 @@ export function openKeysOf(row: Row): Inside[] {
       return [
         {
           names: [`summary:${item.id}`],
-          inside: [
-            // The line its older steps folded into while the turn ran.
-            ...(item.id.startsWith('summary-') ? [`summary:${item.id.replace('summary-', 'earlier-')}`] : []),
-            ...item.items.flatMap(openKeysOf),
-          ],
+          // The line of hidden calls never closes by itself, so a call left open while they were shown does not hold it open.
+          inside: isHiddenLine(item.id)
+            ? []
+            : [
+                // The line its older steps folded into while the turn ran.
+                ...(item.id.startsWith('summary-') ? [`summary:${item.id.replace('summary-', 'earlier-')}`] : []),
+                ...item.items.flatMap(openKeysOf),
+              ],
         },
       ]
     default:
@@ -68,6 +88,6 @@ export function openKeysOf(row: Row): Inside[] {
   }
 }
 
-/** The newest turn of a chat, named by the message that started it. */
-export const newestTurn = (items: readonly Row[]): string | undefined =>
-  items.findLast((item) => item.kind === 'user' && !(item as { steered?: boolean }).steered)?.id
+/** The disclosures of the steps a turn's line folds. */
+export const keysInside = (row: Row): readonly Inside[] =>
+  openKeysOf(row).flatMap((key) => (typeof key === 'string' ? [] : key.inside))

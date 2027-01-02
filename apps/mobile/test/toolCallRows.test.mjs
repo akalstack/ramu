@@ -26,15 +26,21 @@ const finished = [
   { kind: 'text', text: 'done!', at: 65_000 },
   { kind: 'result', isError: false, text: '', costUsd: null, at: 66_000 },
 ]
+/** The rows with tool calls hidden, as the phone draws them. */
+const hiddenRows = (events, running = false) => {
+  const items = transcript(events)
+  return conversationRows(foldTurns(items, running, false), 'hidden', items)
+}
 const kinds = (rows) => rows.map((row) => (row.kind === 'text' ? `text:${row.text}` : row.kind))
 
 test('showing tool calls leaves the folded turns as they are', () => {
-  const rows = foldTurns(transcript(finished), false, false)
-  assert.deepEqual(conversationRows(rows, 'shown'), rows)
+  const items = transcript(finished)
+  const rows = foldTurns(items, false, false)
+  assert.deepEqual(conversationRows(rows, 'shown', items), rows)
 })
 
 test('a finished turn folds its earlier notes under the summary line; only the answer shows after it', () => {
-  const rows = conversationRows(foldTurns(transcript(finished), false, false), 'hidden')
+  const rows = hiddenRows(finished)
   assert.deepEqual(kinds(rows), ['user', 'summary', 'text:done!'])
   assert.equal(rows[1].label, 'Worked for 1m 5s')
   assert.deepEqual(kinds(rows[1].items), ['thinking', 'text:looking', 'tool'])
@@ -44,7 +50,7 @@ test('a note that asks the person something stays visible outside the fold', () 
   const events = finished.flatMap((event) =>
     event.text === 'looking' ? [{ ...event, text: 'Which branch should I use?' }] : [event],
   )
-  const rows = conversationRows(foldTurns(transcript(events), false, false), 'hidden')
+  const rows = hiddenRows(events)
   assert.deepEqual(kinds(rows), ['user', 'summary', 'text:Which branch should I use?', 'text:done!'])
   assert.deepEqual(kinds(rows[1].items), ['thinking', 'tool'])
 })
@@ -55,13 +61,13 @@ test('a turn with no calls has nothing to fold', () => {
     { kind: 'text', text: 'one', at: 2_000 },
     { kind: 'result', isError: false, text: '', costUsd: null, at: 3_000 },
   ]
-  assert.deepEqual(kinds(conversationRows(foldTurns(transcript(events), false, false), 'hidden')), ['user', 'text:one'])
+  assert.deepEqual(kinds(hiddenRows(events)), ['user', 'text:one'])
 })
 
 test('a running turn shows its replies under its working line', () => {
   const running = foldTurns(transcript(finished.slice(0, 4)), true, false)
   assert.ok(running.some((row) => row.kind === 'summary' && row.running))
-  assert.deepEqual(kinds(conversationRows(running, 'hidden')), ['user', 'summary', 'text:looking'])
+  assert.deepEqual(kinds(hiddenRows(finished.slice(0, 4), true)), ['user', 'summary', 'text:looking'])
 })
 
 test('a failed call goes with the rest of the work; how the turn ended stays', () => {
@@ -71,31 +77,24 @@ test('a failed call goes with the rest of the work; how the turn ended stays', (
     ...tool('b', 2_000, true),
     { kind: 'result', isError: true, text: 'interrupted', costUsd: null, at: 5_000 },
   ]
-  const rows = conversationRows(foldTurns(transcript(events), false, false), 'hidden')
+  const rows = hiddenRows(events)
   assert.deepEqual(kinds(rows), ['user', 'summary'])
   assert.equal(rows[1].label, 'Stopped after 5s')
 })
 
 test('a steered turn keeps one summary line: "Continued for" is its work too', () => {
-  const rows = conversationRows(
-    foldTurns(
-      transcript([
-        { kind: 'user', text: 'go', at: 1_000 },
-        ...tool('a', 2_000),
-        { kind: 'user', text: 'also add tests', steered: true, at: 10_000 },
-        ...tool('b', 20_000),
-        { kind: 'text', text: 'done!', at: 40_000 },
-        { kind: 'result', isError: false, text: '', costUsd: null, at: 41_000 },
-        { kind: 'user', text: 'thanks', at: 50_000 },
-        ...tool('c', 51_000),
-        { kind: 'text', text: 'ok', at: 52_000 },
-        { kind: 'result', isError: false, text: '', costUsd: null, at: 53_000 },
-      ]),
-      false,
-      false,
-    ),
-    'hidden',
-  )
+  const rows = hiddenRows([
+    { kind: 'user', text: 'go', at: 1_000 },
+    ...tool('a', 2_000),
+    { kind: 'user', text: 'also add tests', steered: true, at: 10_000 },
+    ...tool('b', 20_000),
+    { kind: 'text', text: 'done!', at: 40_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 41_000 },
+    { kind: 'user', text: 'thanks', at: 50_000 },
+    ...tool('c', 51_000),
+    { kind: 'text', text: 'ok', at: 52_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 53_000 },
+  ])
   assert.deepEqual(
     rows.map((row) => (row.kind === 'user' ? `user:${row.text}` : row.kind === 'summary' ? row.label : row.kind)),
     ['user:go', 'Worked for 40s', 'user:also add tests', 'text', 'user:thanks', 'Worked for 3s', 'text'],

@@ -91,7 +91,7 @@ import { useEarlierRead } from '../../../runtime/useEarlierRead'
 import { FindWork, useFindWork, type FoundWork } from '../../../runtime/useFindWork'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
-import { endingError, openStep, rowsShowRun, type HeldTurn } from '../../../runtime/turns'
+import { endingError, newestTurn, openStep, rowsShowRun, splitTurns, type HeldTurn } from '../../../runtime/turns'
 import { followingRows, rowGaps } from '../../../runtime/eventRows'
 import { threadRows } from '../../../runtime/threadRows'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
@@ -166,7 +166,7 @@ import {
   useAnsweringRow,
   type ItemMeta,
 } from '../../../components/Transcript'
-import { newestTurn, openRowsOf } from '../../../runtime/openFolds'
+import { hiddenLine, openRowsOf } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
 import {
@@ -1166,13 +1166,12 @@ function ChatView({
   const heldTurns = useRef<{ chat: string; turns: HeldTurn[] }>({ chat: id, turns: [] })
   // With tool calls hidden the turn at work keeps its steps in its line; opened, that line holds its newest notes too.
   const openRows = openRowsOf(id)
-  const workTurn = newestTurn(chat?.items ?? [])
-  const workLine = toolCalls === 'hidden' && workTurn !== undefined ? `summary-${workTurn}` : undefined
+  const turnNow = useMemo(() => newestTurn(chat?.items ?? []), [chat?.items])
+  const workLine = toolCalls === 'hidden' && turnNow !== undefined ? hiddenLine(turnNow) : undefined
   const workOpen = useSyncExternalStore(
     openRows.subscribe,
     () => workLine !== undefined && openRows.get(`summary:${workLine}`) === true,
   )
-  const openedLine = workOpen ? workLine : undefined
   // A long chat draws its latest turns; "Earlier turns" brings back the previous page without moving what you are reading.
   const [left] = useState(() => (resume ? readingPlaces.take(id) : null))
   const [turnsShown, setTurnsShown] = useState(left?.turns ?? TURN_PAGE)
@@ -1185,6 +1184,16 @@ function ChatView({
     builtFrom.current = start ? items[start]!.id : undefined
     return start
   }, [chat?.items, turnsShown, allTurns])
+  // The turns whose lines are open, whose steps after a message sent in stand under that message.
+  const turnIds = useMemo(
+    () =>
+      toolCalls === 'hidden' ? splitTurns((chat?.items ?? []).slice(builtAt)).turns.map((turn) => turn[0]!.id) : [],
+    [chat?.items, builtAt, toolCalls],
+  )
+  const openLinesNow = useSyncExternalStore(openRows.subscribe, () =>
+    JSON.stringify(turnIds.map(hiddenLine).filter((line) => openRows.get(`summary:${line}`))),
+  )
+  const openLines = useMemo(() => JSON.parse(openLinesNow) as string[], [openLinesNow])
   const rows = useMemo(() => {
     const all = chat?.items ?? []
     const items = builtAt ? all.slice(builtAt) : all
@@ -1199,6 +1208,7 @@ function ChatView({
           awaited: chat?.awaited,
           sessionId: chat?.sessionId,
           goal: chat?.goal,
+          pauses: chat?.pauses,
         },
         nextSent,
         reviews,
@@ -1206,14 +1216,13 @@ function ChatView({
         toolCalls,
         foldSay,
         heldTurns.current.turns,
-        openedLine,
+        (line) => openLines.includes(line),
         all,
       ),
     )
     previousRows.current = next
-    const turn = newestTurn(chat?.items ?? [])
-    if (away && rowsRunning && turn && !heldTurns.current.turns.some((entry) => entry.turn === turn))
-      heldTurns.current.turns.push({ turn, ...openStep(next) })
+    if (away && rowsRunning && turnNow && !heldTurns.current.turns.some((entry) => entry.turn === turnNow))
+      heldTurns.current.turns.push({ turn: turnNow, ...openStep(next) })
     return next
   }, [
     chat?.items,
@@ -1223,14 +1232,16 @@ function ChatView({
     chat?.executionState,
     chat?.awaited,
     chat?.sessionId,
+    chat?.pauses,
     nextSent,
     reviews,
     learningJobs,
     foldSay,
     toolCalls,
-    openedLine,
+    openLines,
     away,
     rowsRunning,
+    turnNow,
     id,
   ])
   // Off screen, reading, or behind its host: what is drawn now was written while the reader was away.
@@ -1507,7 +1518,6 @@ function ChatView({
   // A new turn folds again what Ramu opened by itself; what the person opened or closed stays. Before paint; the list
   // keeps what is read in place.
   const turnSeen = useRef<{ chat?: string; turn?: string }>({})
-  const turnNow = newestTurn(chat?.items ?? [])
   useLayoutEffect(() => {
     const before = turnSeen.current.chat === chat?.id ? turnSeen.current.turn : undefined
     turnSeen.current = { chat: chat?.id, turn: turnNow }
@@ -1728,6 +1738,8 @@ function ChatView({
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
   const running = chat.status === 'running'
+  // The turn's line while tool calls are hidden.
+  const hiddenRow = workLine === undefined ? undefined : rows.findLast((row) => row.id === workLine)
   const turnCounts = rows.some((row) => row.kind === 'summary' && !!row.running)
   // Stopped by you or failed since the last message: the empty send button becomes Continue.
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
@@ -2768,9 +2780,7 @@ function ChatView({
                                     }}
                                     callShown={toolCalls === 'hidden'}
                                     steps={
-                                      workLine !== undefined &&
-                                      clockRow?.id === workLine &&
-                                      (clockRow.items.length || clockRow.under)
+                                      hiddenRow?.kind === 'summary' && (hiddenRow.items.length || hiddenRow.under)
                                         ? {
                                             open: workOpen,
                                             toggle: () => openRows.set(`summary:${workLine}`, !workOpen),

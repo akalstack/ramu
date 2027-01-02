@@ -57,7 +57,7 @@ vi.mock('../src/views/agent/components/EventRow', () => ({
 }))
 
 const { TranscriptTurn } = await import('../src/views/agent/components/TranscriptTurn')
-const { hiddenTurnKey, OpenRows } = await import('../src/views/agent/lib/openRows')
+const { hiddenTurnNames, OpenRows } = await import('../src/views/agent/lib/openRows')
 const { OpenMemory } = await import('@ramu/shared/chat/openFolds')
 const { reduceTranscript } = await import('../src/views/agent/lib/transcriptModel')
 const { ReaderPlace, TranscriptReader } = await import('../src/views/agent/lib/readerPlace')
@@ -162,11 +162,35 @@ describe.each(NOTES_CASES)('$name', ({ events, state, shown, hidden, opened }) =
   if (opened)
     it('with the line that holds them open', () => {
       const memory = new OpenMemory()
-      const first = reduceTranscript(null, events).turns[0]!.items[0]!
-      memory.set(hiddenTurnKey(first, sequencesOf(events))!, true)
+      const [turn] = reduceTranscript(null, events).turns
+      memory.set(hiddenTurnNames(turn!, sequencesOf(events)).key!, true)
       expect(words(draw(events, state, 'hidden', reader(), memory))).toEqual(opened.beside)
       expect(words(inLine())).toEqual(opened.line)
     })
+})
+
+it('a call left open while calls were shown does not open the line that hides them', () => {
+  const { events, state, hidden } = NOTES_CASES.find(({ name }) => name.includes('full text colour'))!
+  const memory = new OpenMemory([
+    ['tools:c1', true],
+    ['tool:c1', true],
+  ])
+  expect(words(draw(events, state, 'hidden', reader(), memory))).toEqual(hidden)
+  expect(memory.get('tools:c1')).toBe(true)
+})
+
+it('an open line stays open once the start of its turn arrives', () => {
+  const whole = [...events('opened, what followed')]
+  const memory = new OpenMemory()
+  const cut = whole.slice(1)
+  // The host's own numbers, which a row keeps whatever came before it.
+  const numbers = sequencesOf(whole)
+  memory.set(hiddenTurnNames(reduceTranscript(null, cut).turns[0]!, numbers).key!, true)
+  const names = hiddenTurnNames(reduceTranscript(null, whole).turns[0]!, numbers)
+  expect(memory.get(names.key!)).toBeUndefined()
+  expect(names.before.some((name) => memory.get(name))).toBe(true)
+  expect(words(draw(whole, 'running', 'hidden', reader(), memory))).toContain('#b,c')
+  expect(memory.get(names.key!)).toBe(true)
 })
 
 it('folds nothing in the turn the reader scrolled up in, until they are back at the end', () => {

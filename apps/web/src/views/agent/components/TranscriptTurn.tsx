@@ -19,6 +19,7 @@ import {
   workingHeadline,
 } from '@ramu/shared/chat/turnHeadline'
 import { NO_PAUSES, pausedSince, pausedWithin, waitedLine, workClock } from '@ramu/shared/chat/turnPauses'
+import type { Inside } from '@ramu/shared/chat/openFolds'
 import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import { FoundEvent, includesEvent, InFoundRow } from '../../../chat/unfold'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
@@ -49,7 +50,15 @@ import { partAfter } from '@ramu/shared/chat/turnContinuations'
 import { turnSequences } from '../lib/derive'
 import { TURN_CLASS, TURN_FOOT_CLASS } from '../styles'
 import { turnParts } from '../lib/turns'
-import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, hiddenTurnKey, summaryKey, useFold } from '../lib/openRows'
+import {
+  agentsKey,
+  blockOpenKeys,
+  earlierKey,
+  eventRunKey,
+  hiddenTurnNames,
+  summaryKey,
+  useFold,
+} from '../lib/openRows'
 import { visibleReply } from '@ramu/shared/chat/visibleReply'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
@@ -65,6 +74,8 @@ const blockEvents = (item: unknown): AgentEvent[] => {
   const row = item as { kind?: string; event?: AgentEvent; items?: unknown[] }
   return row.kind === 'event' && row.event ? [row.event] : (row.items ?? []).flatMap(blockEvents)
 }
+
+const NOTHING_INSIDE: readonly Inside[] = []
 
 type TurnReview = React.ComponentProps<typeof TurnChanges>['reviews'][number]
 
@@ -351,13 +362,14 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   )
   // With the work hidden the turn keeps one line for all of it, from its first step on: the notes and the steps in the
   // order they came, drawn once it is opened.
-  const lineKey = workHidden ? hiddenTurnKey(turn.items[0], ctx.eventSequences) : undefined
+  const lineNames = workHidden ? hiddenTurnNames(turn, ctx.eventSequences) : undefined
+  const lineKey = lineNames?.key
   const compactions = workHidden ? workCompactions(turn.items) : new Set<Block>()
   const work = workHidden
     ? turn.items.filter((b) => compactions.has(b) || !conversationBlocks([b], display).length)
     : []
-  const lineInside = work.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))
-  const [lineOpen] = useFold(lineKey === undefined ? [] : [lineKey], lineInside)
+  // It never closes by itself, so a call left open while calls were shown does not hold it open.
+  const [lineOpen] = useFold(lineKey === undefined ? [] : [lineKey], NOTHING_INSIDE, lineNames?.before)
   const hiddenWork = new Set(work)
   const inLine = workHidden
     ? hiddenTurnSteps(
@@ -758,7 +770,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             asks={waitingOnPerson}
             hint={waited}
             memoryKey={lineKey}
-            inside={lineInside}
+            before={lineNames?.before}
             events={[...inLine]}
             holds={() =>
               [...inLine].map((b) =>

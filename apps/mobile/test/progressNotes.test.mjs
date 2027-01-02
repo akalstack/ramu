@@ -13,6 +13,7 @@ const { NOTES_CASES } = await import('../../../packages/shared/test/fixtures/pro
 const { transcript } = await import('../src/runtime/transcript.ts')
 const { foldTurns, openStep } = await import('../src/runtime/turns.ts')
 const { conversationRows } = await import('../src/runtime/toolCallRows.ts')
+const { hiddenLine } = await import('../src/runtime/openFolds.ts')
 const { rowGaps } = await import('../src/runtime/eventRows.ts')
 const { replyFooters } = await import('../src/runtime/replyFooters.ts')
 
@@ -51,7 +52,8 @@ for (const { name, events, state, shown, hidden, opened } of NOTES_CASES)
     assert.deepEqual(words(conversationRows(folded, 'hidden', source)), hidden)
     if (!opened) return
     const line = (row) => row.kind === 'summary'
-    const open = conversationRows(folded, 'hidden', source, folded.find(line).id)
+    const [first] = source
+    const open = conversationRows(folded, 'hidden', source, (id) => id === hiddenLine(first.id))
     assert.deepEqual(words(open), opened.beside)
     assert.deepEqual(words(open.find(line).items), opened.line)
   })

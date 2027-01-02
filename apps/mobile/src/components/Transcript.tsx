@@ -13,7 +13,7 @@ import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin } from '@ramu/shared/chat/settingsChanges'
 import { DIFF_LINES, toolOutput } from '@ramu/shared/chat/toolLog'
 import { readToolLog } from '../runtime/toolLog'
-import { openKeysOf, openRowsOf, runNames } from '../runtime/openFolds'
+import { hiddenLinesBefore, isHiddenLine, keysInside, openKeysOf, openRowsOf, runNames } from '../runtime/openFolds'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme } from '../runtime/transcript'
@@ -1430,7 +1430,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           waited={item.waited}
           empty={!item.items.length && !item.under}
           earlier={!!item.earlier}
-          inside={openKeysOf(item).slice(1)}
+          inside={keysInside(item)}
+          before={isHiddenLine(item.id) ? hiddenLinesBefore(item.items).map((line) => `summary:${line}`) : undefined}
           computerId={chat.computerId}
         >
           <FoldedSteps items={item.items} chat={chat} streaming={meta?.streaming} />
@@ -1890,6 +1891,7 @@ function TurnSummary({
   earlier = false,
   computerId,
   inside = NO_KEYS,
+  before,
   children,
 }: {
   label: string
@@ -1907,13 +1909,15 @@ function TurnSummary({
   earlier?: boolean
   /** The disclosures of the steps it folds. */
   inside?: readonly Inside[]
+  /** Names it may have gone by earlier (see `useFold`). */
+  before?: readonly string[]
   children: ReactNode
 }) {
   const say = useSay()
   const quietRow = useQuietRow()
   const { c } = useTheme()
   // A step the person opened while the turn ran keeps the steps in view when it ends.
-  const [open, setOpen] = useFold([`summary:${memoryKey}`], inside)
+  const [open, setOpen] = useFold([`summary:${memoryKey}`], inside, before)
   // Unreachable, the host cannot say the turn still runs, so nothing counts; back online it reads the true time at once.
   const online = useStoreValue((store) => store.isOnline(computerId))
   const since = online ? running?.since : undefined

@@ -34,20 +34,25 @@ export function useRememberedOpen(
 
 /**
  * A fold Ramu closes by itself, known by any of `names` (see `openByAnyName`): open as the person left it, or while
- * something `inside` it is open (`keepsOpen`). Once held open that way it stays so when that is closed again.
+ * something `inside` it is open (`keepsOpen`). Once held open that way it stays so when that is closed again. `before` are
+ * names it may have gone by earlier, read while it has no choice under its own.
  */
-export function useFold(names: readonly string[], inside: readonly Inside[]): [boolean, (open: boolean) => void] {
+export function useFold(
+  names: readonly string[],
+  inside: readonly Inside[],
+  before: readonly string[] = [],
+): [boolean, (open: boolean) => void] {
   const memory = useContext(OpenRows)
   const [local, setLocal] = useState(false)
   const subscribe = memory ? memory.subscribe : silent
-  const left = () => openByAnyName(memory, names)
+  const left = () => openByAnyName(memory, names) ?? openByAnyName(memory, before)
   const chosen = useSyncExternalStore(subscribe, left, left)
   const held = () => keepsOpen(memory, names, inside)
   const kept = useSyncExternalStore(subscribe, held, held)
   useEffect(() => {
     if (!memory) return
     // A step that joined since goes by the choice too, whichever of the names the fold keeps.
-    if (chosen !== undefined && names.some((name) => memory.has(name))) memory.set(names, chosen)
+    if (chosen !== undefined && [...names, ...before].some((name) => memory.has(name))) memory.set(names, chosen)
     else if (kept) memory.openByItself(names[0]!)
   })
   return [memory ? (chosen ?? kept) : local, (next) => (memory ? memory.set(names, next) : setLocal(next))]
