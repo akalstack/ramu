@@ -62,20 +62,25 @@ export function useRememberedOpen(key: string | undefined, initial = false): [bo
 
 /**
  * A fold Ramu closes by itself, known by any of `names` (see `openByAnyName`): open as the person left it, or while
- * something `inside` it is open (`keepsOpen`). Once held open that way it stays so when that is closed again.
+ * something `inside` it is open (`keepsOpen`). Once held open that way it stays so when that is closed again. `before` are
+ * names it may have gone by earlier, read while it has no choice under its own.
  */
-export function useFold(names: readonly string[], inside: readonly Inside[]): [boolean, (open: boolean) => void] {
+export function useFold(
+  names: readonly string[],
+  inside: readonly Inside[],
+  before: readonly string[] = [],
+): [boolean, (open: boolean) => void] {
   const memory = useContext(OpenRows)
   const [local, setLocal] = useState(false)
   const subscribe = memory ? memory.subscribe : silent
-  const left = () => openByAnyName(memory, names)
+  const left = () => openByAnyName(memory, names) ?? openByAnyName(memory, before)
   const chosen = useSyncExternalStore(subscribe, left, left)
   const held = () => keepsOpen(memory, names, inside)
   const kept = useSyncExternalStore(subscribe, held, held)
   useEffect(() => {
     if (!memory || !names.length) return
     // A step that joined since goes by the choice too, whichever of the names the fold keeps.
-    if (chosen !== undefined && names.some((name) => memory.has(name))) memory.set(names, chosen)
+    if (chosen !== undefined && [...names, ...before].some((name) => memory.has(name))) memory.set(names, chosen)
     else if (kept) memory.openByItself(names[0]!)
   })
   return [
@@ -140,8 +145,15 @@ export const summaryKey = (block: ChatBlock, sequences: SequenceLookup) =>
 export const earlierKey = (block: ChatBlock, sequences: SequenceLookup) => `earlier:${summaryKey(block, sequences)}`
 
 /**
- * The one line of a turn while tool calls are hidden, from its first step to long after its end; `first` is the first
- * thing in the turn. Undefined while the turn has nothing to name it by.
+ * The names of the one line of a turn while tool calls are hidden, from its first step to long after its end. `key` is
+ * after the message that started the turn. A turn whose start is not here yet goes by its first step, and so did every
+ * turn in older versions, so `before` names each step: whichever was first then, the line stays as the person left it.
  */
-export const hiddenTurnKey = (first: ChatBlock | undefined, sequences: SequenceLookup) =>
-  first && `turn-${summaryKey(first, sequences)}`
+export function hiddenTurnNames(
+  turn: { user: ChatBlock | null; items: readonly ChatBlock[] },
+  sequences: SequenceLookup,
+): { key: string | undefined; before: string[] } {
+  const nameOf = (block: ChatBlock) => `turn-${summaryKey(block, sequences)}`
+  const own = turn.user?.kind === 'event' && sequences.get(turn.user.event) !== undefined ? turn.user : turn.items[0]
+  return { key: own && nameOf(own), before: turn.items.map(nameOf) }
+}

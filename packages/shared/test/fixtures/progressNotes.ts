@@ -39,6 +39,9 @@ const result = (seconds: number, text = '', isError = false): AgentEvent => ({
   costUsd: null,
   ...at(seconds),
 })
+/** Another thread reporting back. */
+const report = (seconds: number) =>
+  user('Report', seconds, { from: { kind: 'thread-report', taskId: 't', title: 'Other', outcome: 'completed' } })
 /** A note and the call after it, `count` times. */
 const notes = (count: number) =>
   Array.from({ length: count }, (_, i) => [say(`Note ${i + 1}`, i * 10 + 1), ...call(`c${i + 1}`, i * 10 + 2)]).flat()
@@ -214,6 +217,77 @@ export const NOTES_CASES: NotesCase[] = [
       line: ['Note 1', '#c1', 'Note 2', '#c2', 'Note 3', '#c3', 'Next part', '#n', 'Checking it', '#m'],
       beside: ['Go', '[Working]', 'First part done.'],
     },
+  },
+  {
+    name: 'a report the running turn carried on from keeps the work after it in the one line',
+    events: [
+      user('Go', 0),
+      ...call('a', 1),
+      say('Waiting', 10),
+      result(11),
+      report(15),
+      ...call('b', 16),
+      ...call('c', 18),
+    ],
+    state: 'running',
+    shown: ['Go', '[Working]', '#a', 'Waiting', 'Report', '#b,c'],
+    hidden: ['Go', '[Working]', 'Waiting', 'Report'],
+    opened: { line: ['#a', 'Waiting'], beside: ['Go', '[Working]', 'Report', '#b,c'] },
+  },
+  {
+    name: 'a turn that a report carried on has one line once it is done',
+    events: [
+      user('Go', 0),
+      ...call('a', 1),
+      say('Waiting', 10),
+      result(11),
+      report(15),
+      ...call('b', 16),
+      say('Done.', 20),
+      result(21),
+    ],
+    state: 'idle',
+    shown: ['Go', '[Worked for 21s]', 'Report', '[Continued for 6s]', 'Done.'],
+    hidden: ['Go', '[Worked for 21s]', 'Report', 'Done.'],
+    opened: { line: ['#a', 'Waiting'], beside: ['Go', '[Worked for 21s]', 'Report', '#b', 'Done.'] },
+  },
+  {
+    name: 'an opened line reads the same once the next turn starts',
+    events: [
+      user('Go', 0),
+      ...call('a', 1),
+      user('Also b', 10, { steered: true }),
+      ...call('b', 12),
+      say('Done.', 20),
+      result(21),
+      thanks,
+    ],
+    state: 'running',
+    shown: ['Go', '[Worked for 21s]', 'Also b', '[Continued for 11s]', 'Done.', 'Thanks', '[Working]'],
+    hidden: ['Go', '[Worked for 21s]', 'Also b', 'Done.', 'Thanks', '[Working]'],
+    opened: { line: ['#a'], beside: ['Go', '[Worked for 21s]', 'Also b', '#b', 'Done.', 'Thanks', '[Working]'] },
+  },
+  {
+    name: 'a reply no call followed stays when a message sent in overtakes it',
+    events: [
+      user('Go', 0),
+      ...call('a', 1),
+      say('Half the answer', 10),
+      user('Shorter', 12, { steered: true }),
+      say('Done.', 20),
+      result(21),
+    ],
+    state: 'idle',
+    shown: ['Go', '[Worked for 21s]', 'Shorter', 'Done.'],
+    hidden: ['Go', '[Worked for 21s]', 'Half the answer', 'Shorter', 'Done.'],
+  },
+  {
+    name: 'a turn at work whose start is still on the host has its line',
+    events: [...call('a', 1), say('Note', 5), ...call('b', 6)],
+    state: 'running',
+    shown: ['[Working]', '#a', 'Note', '#b'],
+    hidden: ['[Working]', 'Note'],
+    opened: { line: ['#a', 'Note', '#b'], beside: ['[Working]'] },
   },
 ]
 

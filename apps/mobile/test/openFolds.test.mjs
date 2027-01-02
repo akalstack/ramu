@@ -1,7 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
-import { keepOpenRowsIn, newestTurn, openKeysOf, openRowsOf } from '../src/runtime/openFolds.ts'
+import {
+  hiddenLine,
+  hiddenLinesBefore,
+  keepOpenRowsIn,
+  keysInside,
+  openKeysOf,
+  openRowsOf,
+} from '../src/runtime/openFolds.ts'
 import { holdsReadingRow } from '../src/runtime/chatViewport.ts'
 
 const call = (id) => ({ kind: 'tool', id, verb: 'Bash', subject: id, status: 'completed' })
@@ -43,9 +50,24 @@ test('what the person opened and closed is saved on the phone', () => {
   assert.deepEqual(JSON.parse(draft), { chat: { 'tool:b': 1, 'summary:s1': 0 } })
 })
 
-test('the newest turn is the one the last message that is not a steer started', () => {
-  assert.equal(newestTurn([...rows, { kind: 'user', id: 'u3', steered: true }]), 'u2')
-  assert.equal(newestTurn([]), undefined)
+test("a turn's line is given what its steps are opened by, so an open call keeps it open when the turn ends", () => {
+  const memory = new OpenMemory([['tool:b', true]])
+  assert.equal(keepsOpen(memory, ['summary:s1'], keysInside(rows[1])), true)
+})
+
+test('with tool calls hidden a line starts closed, whatever was open while they were shown', () => {
+  const memory = new OpenMemory([
+    ['tool:b', true],
+    ['summary:summary-u1', true],
+  ])
+  const line = { ...rows[1], id: hiddenLine('u1') }
+  const name = `summary:${line.id}`
+  assert.equal(memory.get(name), undefined)
+  assert.equal(keepsOpen(memory, [name], keysInside(line)), false)
+})
+
+test('a line that went by its first step is known again once the start of its turn arrives', () => {
+  assert.ok(hiddenLinesBefore([group]).includes(hiddenLine('a')))
 })
 
 test('older steps the person opened while a turn ran keep it open once it ends', () => {

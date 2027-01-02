@@ -63,7 +63,7 @@ import { useChatDrop } from '../composer/useChatDrop'
 import { takeParkedDraft } from '../composer/parkedDraft'
 import { TranscriptFind } from './agent/components/TranscriptFind'
 import { FindingText, includesEvent } from '../chat/unfold'
-import { EventSequences, hiddenTurnKey, useSteadySequences } from './agent/lib/openRows'
+import { EventSequences, hiddenTurnNames, useSteadySequences } from './agent/lib/openRows'
 import { ShownRows } from './agent/lib/shownSteps'
 import { TranscriptShown } from './agent/lib/transcriptShown'
 import { createShownSteps } from '@ramu/shared/chat/shownSteps'
@@ -1710,7 +1710,7 @@ export const AgentView = memo(function AgentView({
     }
     const stepsKey =
       toolCalls === 'hidden' && lastTurn?.items.some((block) => !conversationBlocks([block], toolCalls).length)
-        ? hiddenTurnKey(lastTurn.items[0], eventSequences)
+        ? hiddenTurnNames(lastTurn, eventSequences).key
         : undefined
     return () => (
       <TurnStatus

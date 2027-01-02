@@ -165,6 +165,14 @@ const loose = (item: TranscriptItem) =>
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
 
+/**
+ * A message that opened a part of a running turn: one sent into it, or a report it carried on from. Ramu only waking the
+ * agent to go on is a step of its work.
+ */
+export const opensPart = (item: TranscriptItem) =>
+  item.kind === 'report' ||
+  (item.kind === 'user' && (!!item.steered || (automatic(item) && !wakeOnlyOrigin(item.from))))
+
 /** The thread's items by turn, and where in them the agent carried a turn on by itself, as the desktop splits them. */
 export function splitTurns(items: readonly TranscriptItem[]): {
   turns: TranscriptItem[][]
@@ -210,6 +218,13 @@ export function splitTurns(items: readonly TranscriptItem[]): {
   }
   return { turns, resumes }
 }
+
+/**
+ * The newest turn of a chat, named by what started it: the person's message mostly. A report or a wake the agent carried
+ * a turn on from starts none.
+ */
+export const newestTurn = (items: readonly TranscriptItem[]): string | undefined =>
+  splitTurns(items).turns.at(-1)?.[0]?.id
 
 /**
  * Mirrors the desktop's per-turn layout. The running turn shows its steps as they come. Once a turn is done its routine
@@ -284,7 +299,7 @@ export function foldTurns(
     const parts = continuedParts(body, {
       steer: (item) => item.kind === 'user' && !!item.steered,
       resume: (item) => resumes.has(item),
-      heads: (item) => automatic(item) && !(item.kind === 'user' && wakeOnlyOrigin(item.from)),
+      heads: (item) => automatic(item) && opensPart(item),
     })
     const kept = held.find((entry) => entry.turn === turn[0]!.id)
     // A running turn shows its steps as they come, and so does one held where the reader is.
@@ -332,9 +347,9 @@ export function foldTurns(
     const worked = (start: number, end: number) => Math.max(0, end - start - pausedWithin(pauses, start, end).ms)
     const duration = startedAt !== undefined && endedAt !== undefined ? worked(startedAt, endedAt) : undefined
     const ending = outcomeHeadline(outcome, say, duration === undefined ? undefined : formatDuration(duration))
-    /** Names a part's rows, the same while it runs and once it is folded. */
+    /** Names a part's rows, the same while it runs and once it is folded, and however many turns come before it. */
     const partId = (part: (typeof parts)[number], p: number) =>
-      part.head?.id ?? (p > 0 ? part.items[0]?.id : undefined) ?? user?.id ?? index
+      part.head?.id ?? (p > 0 ? part.items[0]?.id : undefined) ?? turn[0]!.id
     /** The steps of the parts at work: each part's older ones in one line, then the open ones. */
     const liveRows = (steps: { id: string | number; head: TranscriptItem | null; items: TranscriptItem[] }[]) => {
       const all = steps.flatMap((part) => part.items)
@@ -378,24 +393,19 @@ export function foldTurns(
         ? ending
         : isLast && waiting
           ? waitingLabel
-          : counting
-            ? workingHeadline(say, { goal })
-            : null
+          : // Without a clock while the turn's start is still on the host.
+            workingHeadline(say, { goal })
       return [
         ...(user ? [user] : []),
-        ...(top === null
-          ? []
-          : [
-              {
-                kind: 'summary' as const,
-                id: `summary-${user?.id ?? index}`,
-                label: top,
-                ...(counting ? { running: counting } : {}),
-                ...told,
-                live: steps[0] ? { from: steps[0].id } : {},
-                items: [],
-              },
-            ]),
+        {
+          kind: 'summary' as const,
+          id: `summary-${turn[0]!.id}`,
+          label: top,
+          ...(counting ? { running: counting } : {}),
+          ...told,
+          live: steps[0] ? { from: steps[0].id } : {},
+          items: [],
+        },
         ...steps,
         ...notes,
       ]
@@ -507,7 +517,7 @@ export function foldTurns(
         ? [
             {
               kind: 'summary',
-              id: `summary-${user?.id ?? index}`,
+              id: `summary-${turn[0]!.id}`,
               label: total,
               ...(going && counting
                 ? { running: counting }

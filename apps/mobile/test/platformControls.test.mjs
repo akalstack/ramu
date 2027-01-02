@@ -18107,11 +18107,16 @@ test('a message to a helper shows at once, and goes back to its box when the hos
   const list = () => find(render(), 'PageKeyboardLegendList').props
   const { data, extraData, renderItem } = list()
   assert.deepEqual(
-    [...data].map((row) => [row.kind, row.tools.length]),
-    [['tools', 2]],
+    [...data].map((row) => [row.kind, row.tools?.length]),
+    [
+      // What started it is not here, so its line has no time.
+      ['summary', undefined],
+      ['tools', 2],
+    ],
   )
-  assert.equal(extraData, data[0].id)
-  assert.equal(renderItem({ item: data[0] }).props.meta.streaming, true)
+  assert.equal(data[0].running, undefined)
+  assert.equal(extraData, data[1].id)
+  assert.equal(renderItem({ item: data[1] }).props.meta.streaming, true)
   chat = { ...chat, items: [{ kind: 'agents', agents: [{ ...chat.items[0].agents[0], status: 'completed' }] }] }
   assert.equal(list().extraData, undefined)
   hooks.dispose()

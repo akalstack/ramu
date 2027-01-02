@@ -8,15 +8,16 @@ import { conversationRows } from './toolCallRows'
 import { foldTurns, rowsShowRun, type HeldTurn } from './turns'
 import type { Chat, TranscriptItem } from './types'
 
+type ThreadPart = 'status' | 'executionState' | 'awaited' | 'sessionId' | 'goal' | 'pauses'
+
 /**
  * The conversation's rows. Whether they show a running turn is settled once, here, for every part of them: the thread
  * reads busy before a sent message's row arrives, and a part that took that for the turn above resuming dropped its
  * Changes card, or unfolded a stopped turn, for that moment, which moved the whole chat up and back.
  */
 export function threadRows(
-  /** The thread's parts the rows are made of, each optional while the screen has no thread. */
-  chat: Pick<Chat, 'items'> &
-    Partial<Pick<Chat, 'status' | 'executionState' | 'awaited' | 'sessionId' | 'goal' | 'pauses'>>,
+  /** The thread's parts the rows are made of: each is named, so none is left out, and undefined while the screen has no thread. */
+  chat: Pick<Chat, 'items'> & { [Part in ThreadPart]: Chat[Part] | undefined },
   /** A message from this phone that the host has not echoed yet. */
   nextSent: boolean,
   reviews: readonly ChangeReview[],
@@ -25,8 +26,8 @@ export function threadRows(
   say: (text: string, values?: TranslationValues) => string,
   /** The turns at work since the reader scrolled up, drawn as they were until they are back at the end. */
   held?: readonly HeldTurn[],
-  /** The line of the turn at work, while the person has it open (see `conversationRows`). */
-  opened?: string,
+  /** Whether the person has a turn's line open while tool calls are hidden (see `conversationRows`). */
+  opened?: (line: string) => boolean,
   /** Every item of the thread, when `chat.items` holds only its latest turns: what a report's row says is told once. */
   all: readonly TranscriptItem[] = chat.items,
 ): TranscriptItem[] {

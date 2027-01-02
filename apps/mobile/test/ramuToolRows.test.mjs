@@ -110,7 +110,7 @@ test('card-producing calls render once as their card; calls without a card rende
   const folded = foldTurns(rows, true, false)
   assert.equal(folded.filter((item) => item.kind === 'tools').length, 1)
   assert.deepEqual(
-    conversationRows(folded, 'hidden').map((item) => item.kind),
+    conversationRows(folded, 'hidden', rows).map((item) => item.kind),
     ['user', 'summary'],
   )
 })
