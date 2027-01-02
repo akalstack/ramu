@@ -1,0 +1,46 @@
+---
+/* A short silent film of the app in the visitor's dark or light look. The picture stands there without scripts and with
+   Reduce Motion, and until the film is ready. Nothing of the film loads before the visitor comes near
+   (scripts/loops.ts), and it plays once. */
+interface Props {
+  name: string
+  alt: string
+  width: number
+  height: number
+  /** Another film, of the phone app, for a narrow window. */
+  narrow?: { name: string; width: number; height: number }
+  /** The first one a visitor sees: its picture is wanted at once. */
+  first?: boolean
+  class?: string
+}
+const { name, alt, width, height, narrow, first = false, class: className } = Astro.props
+---
+
+<div
+  class:list={['loop', className]}
+  style={{ '--ratio': `${width} / ${height}`, '--narrow-ratio': narrow && `${narrow.width} / ${narrow.height}` }}
+>
+  <picture>
+    {
+      narrow && (
+        <>
+          <source
+            media="(max-width: 760px) and (prefers-color-scheme: light)"
+            srcset={`/media/${narrow.name}-light.webp`}
+          />
+          <source media="(max-width: 760px)" srcset={`/media/${narrow.name}-dark.webp`} />
+        </>
+      )
+    }
+    <source media="(prefers-color-scheme: light)" srcset={`/media/${name}-light.webp`} />
+    <img
+      src={`/media/${name}-dark.webp`}
+      alt={alt}
+      loading={first ? 'eager' : 'lazy'}
+      fetchpriority={first ? 'high' : 'auto'}
+      decoding="async"
+    />
+  </picture>
+  <video data-loop={name} data-narrow={narrow?.name} muted playsinline preload="none" tabindex="-1" aria-hidden="true"
+  ></video>
+</div>

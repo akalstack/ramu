@@ -1,6 +1,6 @@
 ---
-/* The film, behind a small button: nothing of it loads before the press, and it opens with its sound. Without scripts the
-   link opens the video itself. A narrow window gets the tall cut, so its words stay readable. */
+/* The film, behind a small button: nothing of it loads before the press. Without scripts the link opens the video itself.
+   A narrow window gets a smaller copy. */
 ---
 
 <a class="watch" href="/media/film.mp4" data-film>
@@ -12,7 +12,7 @@
     controls
     playsinline
     preload="none"
-    aria-label="A 30-second film with music and no speech: one message starts three threads, one asks a question, a tap on the phone answers it, and the pull requests pass their checks."
+    aria-label="A 40-second film without sound. One message starts three threads. One asks a question, answered on the phone. One agent’s plan runs out and another carries on. A note told to Claude is followed by Codex. One sentence becomes a live site, and one report says everything is done."
   ></video>
   <form method="dialog"><button>Close</button></form>
 </dialog>
@@ -69,11 +69,5 @@
   }
   button:focus-visible {
     outline-color: #fff;
-  }
-  @media (max-width: 760px) {
-    video {
-      width: min(94vw, (100dvh - 130px) * 0.8);
-      aspect-ratio: 4 / 5;
-    }
   }
 </style>

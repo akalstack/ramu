@@ -2,13 +2,13 @@
 // events, tools and transcript a real agent goes through, and uses no model.
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { until } from './cues.mjs'
-import { ARTIFACT_THREAD, PERSON, PROJECT_STEPS, THREADS } from './story.mjs'
+import { ARTIFACT_THREAD, FEATURE_THREADS, HANDOVER, PERSON, PROJECT_STEPS, THREADS } from './story.mjs'
 
 const original = await import(new URL(import.meta.url).searchParams.get('from'))
 const server = createRequire(join(resolve(import.meta.dirname, '../..'), 'apps/server/package.json'))
@@ -16,7 +16,9 @@ const load = (name) => import(pathToFileURL(server.resolve(name)).href)
 const { Client } = await load('@modelcontextprotocol/sdk/client/index.js')
 const { StreamableHTTPClientTransport } = await load('@modelcontextprotocol/sdk/client/streamableHttp.js')
 
-export const { fakeCodex } = original
+/** The pictures of the site's features tell a little more of the same story (see features.mjs). */
+const features = process.env.SHOWCASE_FEATURES === '1'
+
 /** Titles are the story's, so nothing the agent is asked in the background shows up as a thread's name. */
 export const fakeAnalysis = (prompt) =>
   /^(?:chat-title|project-name):/.test(prompt) ? titleFor(prompt) : original.fakeAnalysis(prompt)
@@ -30,7 +32,10 @@ const git = (cwd, ...args) =>
   }).trim()
 
 function stepsFor(text) {
+  const extra = features && Object.values(FEATURE_THREADS).find((each) => text.includes(each.message))
+  if (extra) return extra.steps
   const thread = Object.values(THREADS).find((each) => text.startsWith(each.prompt))
+  if (features && thread === THREADS.reminders) return HANDOVER.before
   if (thread) return thread.steps
   if (text.includes(ARTIFACT_THREAD.message)) return ARTIFACT_THREAD.steps
   return text.includes('open pull requests.') ? PROJECT_STEPS.first : PROJECT_STEPS.report
@@ -56,7 +61,8 @@ async function callRamu(options, name, args) {
 async function* play(steps, options) {
   // A worktree thread works in a folder that holds its repository's checkout.
   const repository = Object.values(THREADS).find((thread) => thread.steps === steps)?.repository
-  const cwd = repository ? join(options.cwd, repository) : options.cwd
+  const folder = repository ?? ([HANDOVER.before, HANDOVER.after].includes(steps) && THREADS.reminders.repository)
+  const cwd = folder && existsSync(join(options.cwd, folder)) ? join(options.cwd, folder) : options.cwd
   const assistant = (content) => ({
     type: 'assistant',
     uuid: randomUUID(),
@@ -92,6 +98,32 @@ async function* play(steps, options) {
       const id = randomUUID()
       yield assistant({ type: 'tool_use', id, name: `mcp__ramu__${step.ramu}`, input: step.arguments })
       yield result(id, await callRamu(options, step.ramu, step.arguments))
+    } else if (step.recall) {
+      const found = await callRamu(options, 'memory_search', { query: step.recall })
+      const memory = /[0-9a-f]{8}-[0-9a-f-]{27}/.exec(found)?.[0]
+      const id = randomUUID()
+      yield assistant({ type: 'tool_use', id, name: 'mcp__ramu__memory_read', input: { id: memory } })
+      yield result(id, await callRamu(options, 'memory_read', { id: memory }))
+    } else if (step.limit) {
+      const resetsAt = Math.floor(Date.now() / 1000) + 2 * 3600
+      const window = { utilization: 1, resetsAt }
+      yield {
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          status: 'rejected',
+          rateLimitType: 'five_hour',
+          resetsAt,
+          unifiedWindows: { five_hour: window },
+        },
+      }
+      yield { type: 'result', subtype: 'success', is_error: true, result: 'usage limit reached', total_cost_usd: 0 }
+      return
+    } else if (step.ask) {
+      const id = randomUUID()
+      const input = { command: step.ask }
+      yield assistant({ type: 'tool_use', id, name: 'Bash', input })
+      await options.canUseTool('Bash', input, { signal: options.abortController.signal, toolUseID: id })
+      yield result(id, step.output)
     } else if (step.tool) {
       const id = randomUUID()
       yield assistant({ type: 'tool_use', id, name: step.tool, input: step.input })
@@ -100,6 +132,45 @@ async function* play(steps, options) {
     } else if (step.until) await until(step.until)
   }
   yield { type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 }
+}
+
+/** Codex plays its steps through the same script; only the way it reports them differs. */
+export const fakeCodex = (scope, settings, emit) => {
+  const runner = original.fakeCodex(scope, settings, emit)
+  let ramu
+  const turn = async (text) => {
+    const wanted = Object.values(FEATURE_THREADS).find((each) => text.includes(each.message))
+    const thread = wanted ?? Object.values(THREADS).find((each) => text.includes(each.prompt))
+    const steps = thread === THREADS.reminders ? HANDOVER.after : thread.steps
+    emit({ kind: 'state', state: 'running' })
+    for await (const { type, message } of play(steps, { cwd: scope.cwd, mcpServers: { ramu } })) {
+      const block = message?.content[0]
+      if (type === 'result') emit({ kind: 'result', isError: false, text: 'done', costUsd: null })
+      else if (block.type === 'text') emit({ kind: 'text', text: block.text })
+      else if (block.type === 'tool_use') {
+        const input = JSON.stringify(block.input)
+        emit({ kind: 'tool-use', toolUseId: block.id, name: block.name, summary: block.input.command ?? input, input })
+      } else emit({ kind: 'tool-result', toolUseId: block.tool_use_id, isError: false, summary: block.content })
+    }
+  }
+  const begin = (text) =>
+    void turn(text).catch((error) => {
+      console.error('showcase codex', scope.cwd, error)
+      emit({ kind: 'result', isError: true, text: String(error), costUsd: null })
+    })
+  const { setTools } = runner
+  return Object.assign(runner, {
+    setTools(connection) {
+      setTools?.(connection)
+      ramu = { url: connection.url, headers: { Authorization: `Bearer ${connection.token}` } }
+    },
+    async start(prompt, resume) {
+      const providerSessionId = resume || randomUUID()
+      emit({ kind: 'init', model: settings.model || 'Codex', cwd: scope.cwd, providerSessionId })
+      begin(prompt)
+    },
+    send: async (prompt) => begin(prompt),
+  })
 }
 
 export const fakeQuery = ({ prompt, options }) => {

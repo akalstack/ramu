@@ -2,25 +2,25 @@
    page adds only what its own content needs (home.css, docs.css, plugins.css), so pages cannot drift apart.
    Dark or light with the visitor's system; nothing sits in a card. */
 :root {
-  --window: #0e0e10;
-  --raised: #29292d;
-  --code-bg: #17171a;
+  --window: #15112a;
+  --raised: #2b2547;
+  --code-bg: #1e1938;
   --fill: rgba(255, 255, 255, 0.06);
   --fill-hover: rgba(255, 255, 255, 0.1);
   --line: rgba(255, 255, 255, 0.08);
   --line-strong: rgba(255, 255, 255, 0.14);
   --text: #fff;
-  --text-body: #e4e4e7;
-  --soft: #c7c7cc;
-  --muted: #a1a1a8;
+  --text-body: #e5e2f0;
+  --soft: #cbc6dd;
+  --muted: #a7a1bf;
   /* Ramu's violet, for marks and drawings. Actions are plain. */
-  --primary: #5b48d0;
+  --primary: #5340e6;
   --stem: #7d6cff;
-  --rail: #242429;
+  --rail: #2b2547;
   --action: #fff;
   --action-hover: #e4dfff;
   --action-text: #17132e;
-  --field: #16132a;
+  --field: #1e1938;
   --field-code: #2a2450;
   --accent: #b9adff;
   --link: var(--accent);
@@ -40,9 +40,9 @@
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --window: #fbfafd;
+    --window: #f4f4f7;
     --raised: #fff;
-    --code-bg: #f1eff7;
+    --code-bg: #e9e8f1;
     --fill: rgba(23, 19, 46, 0.05);
     --fill-hover: rgba(23, 19, 46, 0.09);
     --line: rgba(23, 19, 46, 0.1);
@@ -51,7 +51,7 @@
     --text-body: #2f2b42;
     --soft: #4a465c;
     --muted: #646077;
-    --accent: #5442c8;
+    --accent: #4a37d6;
     --ok: #157a38;
     --bad: #c2322a;
     --need: #8f5a00;

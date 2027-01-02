@@ -1,5 +1,7 @@
 // The made-up story every public picture and the video tell: a small shop, one message, three threads. Names, words and
 // code live here, so a change to the story is an edit to this file. Nothing in it is a real person, shop or repository.
+import { readFileSync } from 'node:fs'
+
 export const HOST = 'Studio Mac'
 export const PHONE = 'iPhone'
 export const OWNER = 'sari-studio'
@@ -224,3 +226,87 @@ export const ARTIFACT_THREAD = {
     },
   ],
 }
+
+/**
+ * What the pictures of the site's features add to the same shop (see features.mjs): the plan of the agent at work runs out
+ * and another carries on, one agent saves a note and another follows it, and one sentence becomes a site that is live.
+ */
+const limitAt = THREADS.reminders.steps.findIndex((step) => step.say?.startsWith('The reminder job is in'))
+export const HANDOVER = {
+  before: [...THREADS.reminders.steps.slice(0, limitAt), { until: 'plan:limit' }, { limit: true }],
+  after: [
+    { say: 'The reminder job is written and not tested yet. Running the tests, then I’ll open the pull request.' },
+    ...THREADS.reminders.steps.slice(limitAt + 1),
+  ],
+}
+export const SITE_REPOSITORY = {
+  name: 'barbershop-site',
+  files: { 'README.md': '# barbershop-site\n\nThe shop’s own page.\n' },
+}
+const NOTE = {
+  title: 'When writing to customers: under 160 characters, signed “Sari’s”',
+  content: 'Messages to customers stay under 160 characters and end with “Sari’s”.',
+}
+export const NOTES = [
+  [
+    'feedback',
+    'When a job is done: say what changed in plain words first',
+    'Start with what changed for the shop, then the details.',
+  ],
+  ['user', 'Prices: show them in dollars, without cents', 'Round prices and leave out the cents.'],
+  ['feedback', 'Before opening a pull request: run the tests', 'Run the tests and say how many passed.'],
+]
+export const FEATURE_THREADS = {
+  remember: {
+    title: 'Reminder wording',
+    message: 'From now on, keep messages to customers under 160 characters and sign them “Sari’s”.',
+    steps: [
+      { until: 'remember:finish' },
+      { ramu: 'memory_save', arguments: { kind: 'feedback', scope: 'global', ...NOTE } },
+      { say: 'Saved. Every agent writes to your customers that way from now on.' },
+    ],
+  },
+  recall: {
+    title: 'Moved booking message',
+    provider: 'codex',
+    message: 'Write the message for a booking we had to move.',
+    steps: [
+      { until: 'recall:finish' },
+      { recall: NOTE.title },
+      {
+        say: 'Here it is, 89 characters with your signature:\n\n> Hi Dina, we moved your booking to Friday at 3 pm. Reply if another time suits you. Sari’s',
+      },
+    ],
+  },
+  live: {
+    title: 'Put the shop’s site live',
+    repository: SITE_REPOSITORY.name,
+    message: 'Make a one-page site for the barbershop with prices and opening hours, and put it live.',
+    steps: [
+      { say: 'I’ll build one page with the prices, the opening hours and a button to book.' },
+      {
+        write: 'index.html',
+        content: readFileSync(new URL('barbershop.html', import.meta.url), 'utf8'),
+      },
+      { commit: 'The shop’s page' },
+      { until: 'live:ask' },
+      { say: 'The page is ready. Putting it live needs your yes.' },
+      { ask: 'npx vercel deploy --prod', output: 'Production: https://barbershop.example.com' },
+      {
+        say: 'Your site is live: [barbershop.example.com](https://barbershop.example.com)\n\nIt runs on your own Vercel account, and the code is in your repository.',
+      },
+    ],
+  },
+}
+/** Tools and skills set up once for every agent. */
+export const SERVERS = {
+  Figma: ['get_design', 'get_image'],
+  Linear: ['find_issues', 'read_issue', 'update_issue'],
+  Notion: ['search_pages', 'read_page'],
+  Sentry: ['find_errors', 'read_error'],
+}
+export const SKILLS = [
+  ['release-notes', 'Use when writing what changed for the shop’s customers.'],
+  ['price-change', 'Use when a price changes: update the page, the till and the sign.'],
+  ['receipt-check', 'Use after changing receipts: print one and read it to the last line.'],
+]

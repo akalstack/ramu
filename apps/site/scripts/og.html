@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Source for public/og.png (1200x630 link preview for WhatsApp, Slack, X, LinkedIn...).
-  scripts/showcase/publish.mjs renders it, with the phone's picture beside it in public/media.
+  scripts/showcase/publish.mjs renders it, with the window's picture from public/media.
 -->
 <html>
   <head>
@@ -21,8 +21,8 @@
         width: 1200px;
         height: 630px;
         overflow: hidden;
-        padding: 64px 72px;
-        background: #0e0e10;
+        padding: 56px 72px;
+        background: #5340e6;
         color: #fff;
         font-family: Jakarta;
       }
@@ -35,32 +35,24 @@
         letter-spacing: -0.01em;
       }
       h1 {
-        margin-top: 70px;
-        font-size: 76px;
+        margin-top: 34px;
+        font-size: 92px;
         font-weight: 750;
-        letter-spacing: -0.05em;
+        letter-spacing: -0.045em;
         line-height: 0.98;
       }
-      p {
+      .window {
         position: absolute;
-        bottom: 60px;
-        max-width: 560px;
-        color: #c4c4cc;
-        font-size: 27px;
-        line-height: 1.4;
-      }
-      .phone {
-        position: absolute;
-        top: 64px;
-        right: 72px;
-        width: 330px;
-        border: 9px solid #34343c;
-        border-radius: 52px;
+        top: 366px;
+        left: 72px;
+        width: 1056px;
+        border-radius: 14px;
+        box-shadow: 0 30px 70px rgb(12 6 60 / 0.5);
       }
     </style>
   </head>
   <body>
-    <img class="phone" src="../public/media/phone-answer-dark.webp" alt="" />
+    <img class="window" src="../public/media/hero-light.webp" alt="" />
     <div class="brand">
       <svg viewBox="240 240 540 540" width="42" height="42">
         <path
@@ -70,11 +62,10 @@
           stroke-width="120"
           stroke-linecap="round"
         />
-        <circle cx="664" cy="622" r="72" fill="#8f7fff" />
+        <circle cx="664" cy="622" r="72" fill="#c9c0ff" />
       </svg>
       Ramu
     </div>
-    <h1>Tell Ramu.<br />Your agents<br />take it from there.</h1>
-    <p>One message, many agents, on your own computers and your phone. Free and open source.</p>
+    <h1>One message in.<br />Finished work back.</h1>
   </body>
 </html>

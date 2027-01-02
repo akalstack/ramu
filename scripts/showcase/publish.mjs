@@ -3,9 +3,9 @@
 //
 //   node scripts/showcase/publish.mjs [folder]
 //
-// The folder is the one capture.mjs wrote to, with the film of film.mjs in its film folder.
+// The folder is the one capture.mjs wrote to, with the site's films and their stills in its film folder.
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -38,14 +38,9 @@ try {
     )
     writeFileSync(join(root, to), Buffer.from(data, 'base64'))
   }
-  for (const look of ['dark', 'light']) {
-    await webp(inline(`desktop-project-${look}.png`), `${MEDIA}/desktop-project-${look}.webp`, 1740)
-    await webp(inline(`phone-project-${look}.png`), `${MEDIA}/phone-project-${look}.webp`, 804)
-  }
-  // For the link preview (apps/site/scripts/og.html).
-  await webp(inline('phone-answer-dark.png'), `${MEDIA}/phone-answer-dark.webp`, 804)
-  await webp(inline('film/wide-poster.png'), `${MEDIA}/film.webp`, 1920)
-  await webp(inline('film/tall-poster.png'), `${MEDIA}/film-tall.webp`, 1080)
+  // A film's still has the film's name. The link preview (apps/site/scripts/og.html) shows one of them too.
+  for (const file of readdirSync(join(from, 'film')).filter((name) => name.endsWith('.webp')))
+    copyFileSync(join(from, 'film', file), join(media, file))
 
   /** A page of its own, drawn to a PNG with a clear background. */
   const draw = async (width, height, scale, open) => {

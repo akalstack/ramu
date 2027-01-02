@@ -57,7 +57,8 @@ registerHooks({
             .replaceAll('Claude (test)', 'Claude')
             .replaceAll('fake-claude', 'Claude')
             .replaceAll(' (test)`', '`')
-            .replaceAll('Codex (test)', 'Codex'),
+            .replaceAll('Codex (test)', 'Codex')
+            .replaceAll('fake-codex', 'Codex'),
         }
       : loaded
   },
