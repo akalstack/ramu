@@ -7,6 +7,7 @@ import { COMMIT_PAGE_MAX } from '@ramu/shared/commitPages'
 import { commitWebUrl } from '@ramu/shared/forgeHosts'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import { kindOfOrigin } from '../../workspace/forge/route'
+import { withRealServer } from '../../workspace/forge/sshHosts'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import type {
   AgentSettings,
@@ -69,7 +70,7 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
   /** Adds a commit's page on the hosting service, for one that is there: one not pushed yet has none. */
   const commitLinks = async (cwd: string) => {
     const origin = await git.git(cwd, ['remote', 'get-url', 'origin']).then(
-      (url) => url.trim(),
+      (url) => withRealServer(url.trim()),
       () => '',
     )
     const remote = parseForgeRemote(origin)

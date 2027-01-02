@@ -1,4 +1,5 @@
 import { systemErrorKind } from '@ramu/shared/systemErrors'
+import { repositoryService } from '@ramu/shared/pullRequests'
 import type { ForgeAvailability, ForgeService, RepositoryPullRequests } from './types'
 
 /** Why a repository's pull requests could not be listed: its service's sign-in, or a read that failed. */
@@ -25,7 +26,7 @@ export const needsAccess = (repo: Pick<RepositoryPullRequests, 'availability' | 
 export function accessGroups<R extends AccessRepo>(repos: R[]): AccessGroup<R>[] {
   const groups = new Map<string, AccessGroup<R>>()
   for (const repo of repos) {
-    const service = repo.service ?? 'github'
+    const service = repositoryService(repo) ?? 'github'
     const problem: AccessProblem = repo.error ? 'error' : repo.availability
     const key = [repo.host, service, problem].join('\n')
     const group = groups.get(key) ?? { key, host: repo.host, service, problem, repos: [] }

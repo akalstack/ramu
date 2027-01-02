@@ -1,5 +1,6 @@
 import { repositoryIdentity } from '@ramu/shared/repositoryIdentity'
 import type { Project, Repository } from '@ramu/shared/types'
+import { withRealServer } from './forge/sshHosts'
 import { git } from './git'
 
 /** A remote changes rarely, and the project list is read often. */
@@ -15,7 +16,8 @@ export class ProjectRepositories {
 
   constructor(
     private readonly repositories: (projectId: string) => Repository[],
-    private readonly remote: (root: string) => Promise<string> = (root) => git(root, ['remote', 'get-url', 'origin']),
+    private readonly remote: (root: string) => Promise<string> = async (root) =>
+      withRealServer((await git(root, ['remote', 'get-url', 'origin'])).trim()),
     private readonly now: () => number = Date.now,
   ) {}
 

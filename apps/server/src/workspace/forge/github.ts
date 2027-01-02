@@ -33,6 +33,7 @@ import {
   redactSecrets,
   type ForgeRemote,
 } from '@ramu/shared/forgeRemote'
+import { forgeKind } from '@ramu/shared/forgeHosts'
 import type { ForgeAccountStore } from '../forgeAccounts'
 import type { CiRun, OpenedPullRequest, PullRequestCreateInput } from './adapter'
 import { findExecutable } from '../../providers/providerBinaries'
@@ -56,6 +57,7 @@ import {
 import { forgeProblem, problemSentence } from './problems'
 import { brokenBranchPrompt, FAILED_STEPS } from './buildLogs'
 import { sealedBox } from './sealedBox'
+import { withRealServer } from './sshHosts'
 
 export class ForgeError extends Error {
   constructor(
@@ -121,6 +123,7 @@ export function configureForgeAccounts(store: ForgeAccountStore | null): void {
   accountStore = store
   remoteCache.clear()
   cliTokens.clear()
+  unknownServers.clear()
 }
 
 const remoteCache = new Map<string, { at: number; none?: boolean; url: Promise<string | null> }>()
@@ -131,7 +134,7 @@ const remoteCache = new Map<string, { at: number; none?: boolean; url: Promise<s
 const REMOTE_TTL = 5 * 60_000
 
 /**
- * The URL of a checkout's publish remote. Every hosting service reads its repository from this one cached answer, so
+ * The URL of a checkout's publish remote, with an SSH alias replaced by the server it stands for. Every hosting service reads its repository from this one cached answer, so
  * finding which service a checkout uses, and then using it, costs the Git commands once rather than once per service.
  */
 export function publishRemoteUrl(cwd: string): Promise<string | null> {
@@ -144,7 +147,8 @@ export function publishRemoteUrl(cwd: string): Promise<string | null> {
   const url = (async () => {
     try {
       const { remote: name } = await publishRemote(cwd, await currentBranch(cwd))
-      return name ? (await git(cwd, ['remote', 'get-url', name])).trim() || null : null
+      const url = name ? (await git(cwd, ['remote', 'get-url', name])).trim() : ''
+      return url ? await withRealServer(url) : null
     } catch {
       return null
     }
@@ -305,10 +309,45 @@ function holdGhUntilReset(
   )
 }
 
+/** Servers `gh` had no sign-in for a moment ago, so a page of checkouts on one does not start it once each. */
+const unknownServers = new Map<string, number>()
+const UNKNOWN_SERVER_TTL = 30_000
+
+/** Whether `gh` is signed in to a server that may be GitHub Enterprise. */
+async function ghKnows(executable: string, origin: string): Promise<boolean> {
+  if (forgeKind(origin) !== 'github' || Date.now() < (unknownServers.get(origin) ?? 0)) return false
+  try {
+    await cliToken(executable, origin, '')
+    unknownServers.delete(origin)
+    return true
+  } catch {
+    unknownServers.set(origin, Date.now() + UNKNOWN_SERVER_TTL)
+    return false
+  }
+}
+
+/**
+ * The server a checkout's `gh` call goes to. `gh api` asks github.com unless it is told otherwise, whatever the
+ * checkout's remote, so a checkout elsewhere would read and change github.com's repository of the same name.
+ */
+async function ghServer(cwd: string, executable: string, args: readonly string[]): Promise<Record<string, string>> {
+  const origin = args[0] === 'repo' ? undefined : (await forgeRemoteOf(cwd))?.origin
+  if (!origin || origin === 'github.com') return {}
+  if (!(await hasGithubAccount(cwd, executable, origin)))
+    throw new ForgeError(`This host has no GitHub sign-in for ${origin}.`, 'not-github')
+  return { GH_HOST: origin }
+}
+
+/** Whether a saved account or a `gh` sign-in on this host answers for a checkout's server. */
+async function hasGithubAccount(cwd: string, executable: string, origin: string): Promise<boolean> {
+  if (origin === 'github.com' || (await accountEnvironment(cwd, executable)).GH_HOST) return true
+  return ghKnows(executable, origin)
+}
+
 export async function gh(cwd: string, args: string[]): Promise<string> {
   const executable = ghExecutable()
   if (!executable) throw new ForgeError('Install the GitHub CLI (gh) to use pull requests and issues.', 'no-cli')
-  const account = await accountEnvironment(cwd, executable)
+  const account = { ...(await ghServer(cwd, executable, args)), ...(await accountEnvironment(cwd, executable)) }
   const limitKey = await ghLimitKey(cwd, executable, account)
   const resource = ghResourceOf(args)
   const held = rateLimitHeld(limitKey, Date.now(), resource)
@@ -390,6 +429,7 @@ async function cliAccess(cwd: string): Promise<ApiAccess | null> {
   const remote = await forgeRemoteOf(cwd)
   if (!remote) return null
   const chosen = await accountEnvironmentFor(remote.origin, executable, remote.owner, remote.repo)
+  if (remote.origin !== 'github.com' && !chosen.GH_HOST && !(await ghKnows(executable, remote.origin))) return null
   const token = chosen.GH_TOKEN ?? chosen.GH_ENTERPRISE_TOKEN ?? (await cliToken(executable, remote.origin, ''))
   return { origin: remote.origin, token, owner: remote.owner, repo: remote.repo }
 }
@@ -755,8 +795,11 @@ async function hasRemote(cwd: string): Promise<boolean> {
 export async function githubAvailability(cwd: string): Promise<ForgeAvailability> {
   if (!(await hasRemote(cwd))) return 'no-remote'
   try {
-    const direct = await directAccess(cwd)
-    return ghExecutable() || direct ? 'ready' : 'no-cli'
+    if (await directAccess(cwd)) return 'ready'
+    const executable = ghExecutable()
+    if (!executable) return 'no-cli'
+    const origin = (await forgeRemoteOf(cwd))?.origin
+    return !origin || (await hasGithubAccount(cwd, executable, origin)) ? 'ready' : 'not-github'
   } catch (error) {
     if (error instanceof ForgeError && error.availability) return error.availability
     throw error

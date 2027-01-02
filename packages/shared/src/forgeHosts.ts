@@ -1,5 +1,5 @@
 // Which hosting service a remote belongs to, from its address alone. Pure: no network, no file access.
-import { normalizeOrigin, parseForgeRemote } from './forgeRemote'
+import { normalizeOrigin, parseForgeRemote } from '@ramu/shared/forgeRemote'
 
 export type ForgeKind = 'github' | 'gitlab' | 'bitbucket' | 'azure'
 
@@ -14,6 +14,40 @@ export function forgeKind(origin: string, gitlabHosts: ReadonlySet<string> = new
   if (host === 'dev.azure.com' || host === 'ssh.dev.azure.com' || host.endsWith('.visualstudio.com')) return 'azure'
   return 'github'
 }
+
+/** The names GitHub, GitLab and Bitbucket answer SSH under beside their own, for networks that block port 22. */
+const SSH_DOORS: Record<string, string> = {
+  'ssh.github.com': 'github.com',
+  'altssh.gitlab.com': 'gitlab.com',
+  'altssh.bitbucket.org': 'bitbucket.org',
+}
+
+/** The public service's server a host name belongs to (`ssh.github.com` is GitHub's); null for any other server. */
+export function publicServiceHost(host: string): string | null {
+  const name = host.toLowerCase()
+  if (SSH_DOORS[name]) return SSH_DOORS[name]
+  return name === 'github.com' || forgeKind(name) !== 'github' ? name : null
+}
+
+/**
+ * The service a pull request's or issue's link is on, where the link alone settles it: a public service's server, or
+ * the path only GitLab uses, on any server. Null for another server, such as GitHub Enterprise.
+ */
+export function serviceOfLink(link: string): ForgeKind | null {
+  let url: URL
+  try {
+    url = new URL(link)
+  } catch {
+    return null
+  }
+  const server = publicServiceHost(url.hostname)
+  if (server) return forgeKind(server)
+  return /\/-\/(?:merge_requests|issues|work_items)\/\d/.test(url.pathname) ? 'gitlab' : null
+}
+
+/** The service a pull request is on: its link's, else what its list says; a list that says none is GitHub's. */
+export const pullRequestService = (link: string, stated?: ForgeKind): ForgeKind =>
+  serviceOfLink(link) ?? stated ?? 'github'
 
 /** A GitLab project as its remote names it: the API origin and the full namespace path (groups may nest). */
 export interface GitlabProject {

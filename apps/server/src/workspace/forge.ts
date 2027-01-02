@@ -25,6 +25,7 @@ import type {
   ReviewVerdict,
   PullRequestFeedbackKind,
   PullRequestInput,
+  PullRequestList,
   PullRequestReaction,
   PullRequestThreadStatus,
   PullRequestUpdate,
@@ -47,7 +48,7 @@ import { gitlabInvolvedPullRequests } from './forge/gitlab'
 import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
 import { problemSentence } from './forge/problems'
 import { azureInvolvedPullRequests } from './forge/azure'
-import { adapterFor, adapterForOrigin } from './forge/route'
+import { adapterFor, adapterForLink, adapterForOrigin } from './forge/route'
 import { reviewThreadsPrompt } from './forge/reviewPrompt'
 import { PullRequestStatusCache } from './forge/statusCache'
 import { currentBranch, headOid } from './git'
@@ -65,14 +66,14 @@ export const pullRequestStatus = async (cwd: string, url?: string, fresh = false
     cwd,
     await currentBranch(cwd),
     url,
-    async () => (await adapterFor(cwd)).pullRequestStatus(cwd, url),
+    async () => (await adapterForLink(cwd, url)).pullRequestStatus(cwd, url),
     fresh,
   )
 /** Which of these pull requests changed, asked of each service in as few requests as it allows. */
 export async function pullRequestMarks(targets: PullRequestTarget[]): Promise<PullRequestMarks> {
   const byService = new Map<ForgeAdapter, PullRequestTarget[]>()
   for (const target of targets) {
-    const adapter = await adapterFor(target.cwd).catch(() => null)
+    const adapter = await adapterForLink(target.cwd, target.url).catch(() => null)
     if (adapter?.pullRequestMarks) byService.set(adapter, [...(byService.get(adapter) ?? []), target])
   }
   const marks: PullRequestMarks = new Map()
@@ -110,7 +111,7 @@ export async function pullRequestCandidates(cwd: string, url: string | null, for
   const key = url ?? ''
   const found = kept.get(key)
   if (found && !force && Date.now() - found.at < CANDIDATES_TTL) return found.value
-  const value = adapterFor(cwd).then((adapter) => adapter.pullRequestCandidates(cwd, url))
+  const value = adapterForLink(cwd, url).then((adapter) => adapter.pullRequestCandidates(cwd, url))
   kept.set(key, { at: Date.now(), value })
   // A list that failed to arrive is asked for again next time; a refused permission stays refused until it changes.
   value.then(
@@ -126,7 +127,7 @@ export async function pullRequestCandidates(cwd: string, url: string | null, for
 }
 /** People whose name matches `query`, for a reviewer or assignee picker; none where the service cannot search. */
 export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
-  const adapter = await adapterFor(cwd)
+  const adapter = await adapterForLink(cwd, url)
   return adapter.searchPeople ? adapter.searchPeople(cwd, url, query) : []
 }
 /** The draft, with the branch and commit it was written from, so what opens is what the person was shown. */
@@ -181,7 +182,7 @@ export async function setUpPullRequest(cwd: string, url: string, input: PullRequ
  * same on every service, so their prompt is built here from the shared shape.
  */
 export async function pullRequestFeedback(cwd: string, kind: PullRequestFeedbackKind, url?: string): Promise<string> {
-  const adapter = await adapterFor(cwd)
+  const adapter = await adapterForLink(cwd, url)
   if (kind === 'checks') return adapter.checksFeedback(cwd, url)
   const { pullRequest: pr } = await adapter.pullRequestStatus(cwd, url)
   if (!pr) throw new Error('This branch has no pull request.')
@@ -212,31 +213,44 @@ export async function commitChecksFeedback(cwd: string, sha: string, branch: str
 }
 /** When `url` last left its merge queue and why; null where the service has none or it never did. */
 export async function mergeQueueRemoval(cwd: string, url: string): Promise<MergeQueueRemoval | null> {
-  const adapter = await adapterFor(cwd)
+  const adapter = await adapterForLink(cwd, url)
   return adapter.mergeQueueRemoval ? adapter.mergeQueueRemoval(cwd, url) : null
 }
 
 /** Whether a pull request conflicts with its base: from its status where that says, else asked of the service. */
 export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Promise<boolean> {
   if (pr.mergeable && pr.mergeable !== 'unknown') return pr.mergeable === 'conflicts'
-  const adapter = await adapterFor(cwd)
+  const adapter = await adapterForLink(cwd, pr.url)
   return adapter.hasConflicts ? adapter.hasConflicts(cwd, pr.url) : false
 }
-export const listPullRequests = async (cwd: string, options: ListOptions) =>
-  (await adapterFor(cwd)).listPullRequests(cwd, options)
-export const onePullRequest = async (cwd: string, url: string) => (await adapterFor(cwd)).onePullRequest(cwd, url)
+/** Every list says its service, whatever came back, so nobody has to guess it. */
+export async function listPullRequests(cwd: string, options: ListOptions): Promise<PullRequestList> {
+  const adapter = await adapterFor(cwd)
+  const service = adapter.id
+  const { onRows } = options
+  const list = await adapter.listPullRequests(cwd, {
+    ...options,
+    ...(onRows ? { onRows: (rows) => onRows({ ...rows, service }) } : {}),
+  })
+  return { ...list, service }
+}
+export async function onePullRequest(cwd: string, url: string): Promise<PullRequestList> {
+  const adapter = await adapterForLink(cwd, url)
+  return { ...(await adapter.onePullRequest(cwd, url)), service: adapter.id }
+}
 /** The pull requests after a list's cursor; `elsewhere` (`owner/repo`) reads another GitHub repository. */
 export const pullRequestPage = async (cwd: string, cursor: ListCursor, elsewhere?: string) =>
   elsewhere ? githubPullRequestPage(cwd, cursor, elsewhere) : (await adapterFor(cwd)).pullRequestPage(cwd, cursor)
-export const mergeOptions = async (cwd: string, url: string) => (await adapterFor(cwd)).mergeOptions(cwd, url)
+export const mergeOptions = async (cwd: string, url: string) => (await adapterForLink(cwd, url)).mergeOptions(cwd, url)
 export const pullRequestAction = async (cwd: string, url: string, action: PullRequestAction) =>
-  changing(cwd, (await adapterFor(cwd)).pullRequestAction(cwd, url, action))
+  changing(cwd, (await adapterForLink(cwd, url)).pullRequestAction(cwd, url, action))
 /** Calls off a merge the service holds; nothing to do where it holds none. */
 export const cancelAutoMerge = async (cwd: string, url: string) =>
-  changing(cwd, (await adapterFor(cwd)).cancelAutoMerge?.(cwd, url) ?? Promise.resolve())
-export const pullRequestBody = async (cwd: string, url: string) => (await adapterFor(cwd)).pullRequestBody(cwd, url)
+  changing(cwd, (await adapterForLink(cwd, url)).cancelAutoMerge?.(cwd, url) ?? Promise.resolve())
+export const pullRequestBody = async (cwd: string, url: string) =>
+  (await adapterForLink(cwd, url)).pullRequestBody(cwd, url)
 export const pullRequestTimeline = async (cwd: string, url: string) =>
-  (await adapterFor(cwd)).pullRequestTimeline(cwd, url)
+  (await adapterForLink(cwd, url)).pullRequestTimeline(cwd, url)
 /**
  * The files a pull request changes, with the head commit they were read at, or null where its service is not supported
  * yet. Where the files do not name their head it is read first: a push landing between the two reads leaves the files
@@ -246,7 +260,7 @@ export const pullRequestFiles = async (
   cwd: string,
   url: string,
 ): Promise<{ files: PullRequestFile[]; more: boolean; head?: string } | null> => {
-  const adapter = await adapterFor(cwd)
+  const adapter = await adapterForLink(cwd, url)
   if (!adapter.pullRequestFiles) return null
   if (adapter.filesNameHead) {
     const read = await adapter.pullRequestFiles(cwd, url)
@@ -258,14 +272,14 @@ export const pullRequestFiles = async (
 }
 /** Marks a file viewed on the service; refused where Ramu keeps the ticks itself. */
 export async function setFileViewed(cwd: string, url: string, path: string, viewed: boolean): Promise<void> {
-  const adapter = await adapterFor(cwd)
+  const adapter = await adapterForLink(cwd, url)
   if (!adapter.setFileViewed) throw new Error('This service keeps no viewed state; Ramu keeps the tick on this device.')
   return adapter.setFileViewed(cwd, url, path, viewed)
 }
 /** How many commits a pull request gained from `since` to `head`; null where its service cannot say or they were rewritten. */
 export async function newCommits(cwd: string, url: string, since: string, head: string): Promise<number | null> {
   if (since === head) return 0
-  const adapter = await adapterFor(cwd)
+  const adapter = await adapterForLink(cwd, url)
   return adapter.commitsBetween ? adapter.commitsBetween(cwd, url, since, head).catch(() => null) : null
 }
 /** Open pull requests involving the signed-in account across the service; GitHub only, empty elsewhere. */
@@ -302,22 +316,25 @@ export async function listInvolvedElsewhere(
   })
 }
 /** Pull requests of `repository` (`owner/repo`), a GitHub repository with no checkout, read as `cwd`'s account. */
-export const listRepositoryPullRequests = (cwd: string, repository: string) =>
-  githubPullRequests(cwd, { includeClosed: true }, repository)
-export const reviewThreads = async (cwd: string, url: string) => (await adapterFor(cwd)).reviewThreads(cwd, url)
+export const listRepositoryPullRequests = async (cwd: string, repository: string): Promise<PullRequestList> => ({
+  ...(await githubPullRequests(cwd, { includeClosed: true }, repository)),
+  service: 'github',
+})
+export const reviewThreads = async (cwd: string, url: string) =>
+  (await adapterForLink(cwd, url)).reviewThreads(cwd, url)
 export const replyToThread = async (cwd: string, url: string, threadId: string, body: string) =>
-  (await adapterFor(cwd)).replyToThread(cwd, url, threadId, body)
+  (await adapterForLink(cwd, url)).replyToThread(cwd, url, threadId, body)
 /** Several replies together: one review where the service has pending reviews, one by one elsewhere. */
 export async function replyBatch(cwd: string, url: string, replies: { threadId: string; body: string }[]) {
-  const adapter = await adapterFor(cwd)
+  const adapter = await adapterForLink(cwd, url)
   if (adapter.replyBatch) return adapter.replyBatch(cwd, url, replies)
   // Replies to separate threads do not wait on each other; a few at a time stay inside the service's rate limits.
   return mapBounded(replies, 4, (reply) => adapter.replyToThread(cwd, url, reply.threadId, reply.body))
 }
 export const resolveThread = async (cwd: string, url: string, threadId: string) =>
-  (await adapterFor(cwd)).resolveThread(cwd, url, threadId)
+  (await adapterForLink(cwd, url)).resolveThread(cwd, url, threadId)
 export const requestReviews = async (cwd: string, url: string, reviewers: string[]) =>
-  changing(cwd, (await adapterFor(cwd)).requestReviews(cwd, url, reviewers))
+  changing(cwd, (await adapterForLink(cwd, url)).requestReviews(cwd, url, reviewers))
 /** A review that names the head it read is refused once the pull request has moved past it. */
 export const STALE_REVIEW =
   'This pull request has new commits since you loaded it. Load them, look them over, and submit again.'
@@ -330,40 +347,40 @@ export async function submitReview(
     const current = (await pullRequestStatus(cwd, url, true)).pullRequest?.headCommit
     if (current && current !== review.head) throw new Error(STALE_REVIEW)
   }
-  return changing(cwd, (await adapterFor(cwd)).submitReview(cwd, url, review))
+  return changing(cwd, (await adapterForLink(cwd, url)).submitReview(cwd, url, review))
 }
 export const pullRequestConversation = async (cwd: string, url: string) =>
-  (await adapterFor(cwd)).conversation(cwd, url)
+  (await adapterForLink(cwd, url)).conversation(cwd, url)
 export const commentOnPullRequest = async (cwd: string, url: string, body: string) =>
-  (await adapterFor(cwd)).comment(cwd, url, body)
+  (await adapterForLink(cwd, url)).comment(cwd, url, body)
 export const lineComment = async (cwd: string, url: string, comment: Omit<ReviewCommentDraft, 'id'>) =>
-  (await adapterFor(cwd)).lineComment(cwd, url, comment)
+  (await adapterForLink(cwd, url)).lineComment(cwd, url, comment)
 export const editComment = async (cwd: string, url: string, commentId: string, body: string) =>
-  (await adapterFor(cwd)).editComment(cwd, url, commentId, body)
+  (await adapterForLink(cwd, url)).editComment(cwd, url, commentId, body)
 export const deleteComment = async (cwd: string, url: string, commentId: string) =>
-  (await adapterFor(cwd)).deleteComment(cwd, url, commentId)
+  (await adapterForLink(cwd, url)).deleteComment(cwd, url, commentId)
 export const setThreadStatus = async (cwd: string, url: string, threadId: string, status: PullRequestThreadStatus) =>
-  (await adapterFor(cwd)).setThreadStatus(cwd, url, threadId, status)
+  (await adapterForLink(cwd, url)).setThreadStatus(cwd, url, threadId, status)
 export const reactToComment = async (
   cwd: string,
   url: string,
   commentId: string,
   reaction: PullRequestReaction,
   remove: boolean,
-) => (await adapterFor(cwd)).react(cwd, url, commentId, reaction, remove)
+) => (await adapterForLink(cwd, url)).react(cwd, url, commentId, reaction, remove)
 export const removeReviewers = async (cwd: string, url: string, reviewers: string[]) =>
-  changing(cwd, (await adapterFor(cwd)).removeReviewers(cwd, url, reviewers))
+  changing(cwd, (await adapterForLink(cwd, url)).removeReviewers(cwd, url, reviewers))
 export const withdrawReview = async (cwd: string, url: string) =>
-  changing(cwd, (await adapterFor(cwd)).withdrawReview(cwd, url))
+  changing(cwd, (await adapterForLink(cwd, url)).withdrawReview(cwd, url))
 export const updatePullRequest = async (cwd: string, url: string, update: PullRequestUpdate) =>
-  changing(cwd, (await adapterFor(cwd)).updatePullRequest(cwd, url, update))
+  changing(cwd, (await adapterForLink(cwd, url)).updatePullRequest(cwd, url, update))
 /** The checks among these that never gave a verdict; none where the service does not say. */
 export async function noVerdictChecks(cwd: string, checks: ForgeCheck[]) {
   const adapter = await adapterFor(cwd)
   return (await adapter.noVerdictChecks?.(cwd, checks)) ?? []
 }
 export const rerunChecks = async (cwd: string, url: string, only?: string[]) =>
-  changing(cwd, (await adapterFor(cwd)).rerunChecks(cwd, url, only))
+  changing(cwd, (await adapterForLink(cwd, url)).rerunChecks(cwd, url, only))
 /** The service a checkout's remote is on, so callers can word things for it. */
 export const serviceOf = async (cwd: string) => (await adapterFor(cwd)).id
 export const listIssues = async (cwd: string, search: string) => (await adapterFor(cwd)).listIssues(cwd, search)

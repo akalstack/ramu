@@ -3,7 +3,10 @@ import type { PullRequestCandidates } from '@ramu/shared/types'
 import { openPullRequest, pullRequestCandidates, setUpPullRequest, updatePullRequest } from '../src/workspace/forge'
 import { adapterFor } from '../src/workspace/forge/route'
 
-vi.mock('../src/workspace/forge/route', () => ({ adapterFor: vi.fn(), adapterForOrigin: vi.fn() }))
+vi.mock('../src/workspace/forge/route', () => {
+  const adapterFor = vi.fn()
+  return { adapterFor, adapterForLink: adapterFor, adapterForOrigin: vi.fn() }
+})
 
 const empty: PullRequestCandidates = {
   reviewers: [],

@@ -9,7 +9,7 @@ import type { MergedPullRequest, PullRequestRevert } from '@ramu/shared/types'
 import { GitError, git, publishRemote } from '../git'
 import type { ForgeAdapter } from './adapter'
 import { forgeProblem } from './problems'
-import { adapterFor } from './route'
+import { adapterForLink } from './route'
 
 /** What a revert that conflicts hands to the thread that resolves it. */
 export type RevertOutcome =
@@ -66,7 +66,7 @@ export async function revertArguments(cwd: string, merged: MergedPullRequest): P
  * instead of thrown, so every caller can say which one.
  */
 export async function revertPullRequest(cwd: string, url: string, given?: ForgeAdapter): Promise<RevertOutcome> {
-  const adapter = given ?? (await adapterFor(cwd))
+  const adapter = given ?? (await adapterForLink(cwd, url))
   let pushing = false
   try {
     const merged = await adapter.mergedPullRequest(cwd, url)

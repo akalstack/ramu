@@ -302,6 +302,7 @@ export interface PullRequestSummary {
 
 export interface PullRequestList {
   availability: ForgeAvailability
+  /** Every list from this version's hosts says it; absent from some of an older host's, and from one not read yet. */
   service?: ForgeService
   /** The account the list was read with, so "yours" can be explained. */
   viewer: string | null

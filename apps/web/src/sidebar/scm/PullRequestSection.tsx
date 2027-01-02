@@ -30,6 +30,7 @@ import { queryInvokerFor } from '../../git/hostQuery'
 import { BrandIcon } from '@/components/brand-icon'
 import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES, pullRequestWaitingLine } from '@ramu/shared/pullRequests'
+import { pullRequestService } from '@ramu/shared/forgeHosts'
 import { repliedText, reviewTurn } from '@ramu/shared/pullRequestAnswers'
 import { WatchSwitches } from './WatchSwitches'
 import { useFoldChoice } from '../../lib/folds'
@@ -223,7 +224,7 @@ export function PullRequestSection({
       number: pr.number,
       title: pr.title,
     })
-  const service = query.data?.service ?? 'github'
+  const service = pullRequestService(pr?.url ?? '', query.data?.service)
   const serviceLink = pr && (
     <a
       href={pr.url}

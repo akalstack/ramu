@@ -2,10 +2,14 @@ import { expect, it, vi } from 'vitest'
 import { replyBatch } from '../src/workspace/forge'
 import { adapterFor } from '../src/workspace/forge/route'
 
-vi.mock('../src/workspace/forge/route', async (load) => ({
-  ...(await load<typeof import('../src/workspace/forge/route')>()),
-  adapterFor: vi.fn(),
-}))
+vi.mock('../src/workspace/forge/route', async (load) => {
+  const adapterFor = vi.fn()
+  return {
+    ...(await load<typeof import('../src/workspace/forge/route')>()),
+    adapterFor,
+    adapterForLink: adapterFor,
+  }
+})
 
 it('sends replies to separate threads together on services with no batch, keeping their order', async () => {
   let running = 0

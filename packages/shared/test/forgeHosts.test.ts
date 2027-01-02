@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { commitWebUrl, forgeKind, glabHosts, parseGitlabRemote } from '../src/forgeHosts'
+import {
+  commitWebUrl,
+  forgeKind,
+  glabHosts,
+  parseGitlabRemote,
+  pullRequestService,
+  serviceOfLink,
+} from '../src/forgeHosts'
 
 it('recognises each hosting service and keeps unknown servers on GitHub', () => {
   expect(forgeKind('github.com')).toBe('github')
@@ -67,4 +74,17 @@ it('builds a commit’s page on each service from the remote, nested GitLab grou
   )
   expect(commitWebUrl('https://dev.azure.com/org/project/_git/shop', 'azure', 'abc')).toBeNull()
   expect(commitWebUrl('/srv/git/shop.git', 'github', 'abc')).toBeNull()
+})
+
+it('reads the service from a link, and leaves a server it cannot place to what the list says', () => {
+  expect(serviceOfLink('https://github.com/acme/app/pull/3')).toBe('github')
+  expect(serviceOfLink('https://bitbucket.org/acme/app/pull-requests/3')).toBe('bitbucket')
+  expect(serviceOfLink('https://gitlab.com/acme/sub/app/-/merge_requests/3')).toBe('gitlab')
+  expect(serviceOfLink('https://dev.azure.com/acme/app/_git/app/pullrequest/3')).toBe('azure')
+  expect(serviceOfLink('https://code.example.com/acme/app/-/merge_requests/3')).toBe('gitlab')
+  expect(serviceOfLink('https://ghe.example.com/acme/app/pull/3')).toBeNull()
+  expect(serviceOfLink('https://bitbucket.org.example.com/acme/app/pull-requests/3')).toBeNull()
+  expect(serviceOfLink('not a link')).toBeNull()
+  expect(pullRequestService('https://bitbucket.org/acme/app/pull-requests/3', 'github')).toBe('bitbucket')
+  expect(pullRequestService('https://ghe.example.com/acme/app/pull/3')).toBe('github')
 })
