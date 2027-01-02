@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { pullRequestStage } from '@ramu/shared/pullRequests'
 import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import type {
   PullRequestList,
@@ -18,14 +17,19 @@ import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { PullRequestIndex } from '../src/background/pullRequestIndex'
 import {
+  forgeRemoteOf,
   listInvolvedElsewhere,
+  listGithubPullRequestsAcross,
   listInvolvedPullRequests,
   listPullRequests,
   listRepositoryPullRequests,
   onePullRequest,
   reviewThreads,
+  serviceOf,
 } from '../src/workspace/forge'
 import { currentBranch } from '../src/workspace/git'
+import { parseForgeRemote } from '@ramu/shared/forgeRemote'
+import { pullRequestRows, pullRequestStage } from '@ramu/shared/pullRequests'
 import { publishRemoteUrl } from '../src/workspace/forge/github'
 import { standInCheckout } from '../src/workspace/forge/standIn'
 
@@ -42,10 +46,14 @@ vi.mock('../src/workspace/forge', async (load) => {
     listInvolvedElsewhere: vi.fn(),
     listRepositoryPullRequests: vi.fn(),
     reviewThreads: vi.fn(),
+    serviceOf: vi.fn(async () => 'github'),
   }
 })
 vi.mock('../src/workspace/forge/standIn', () => ({ standInCheckout: vi.fn() }))
-vi.mock('../src/workspace/forge/azure', () => ({ azureRepositoryOf: vi.fn(async () => null) }))
+vi.mock('../src/workspace/forge/azure', async (load) => ({
+  ...(await load<typeof import('../src/workspace/forge/azure')>()),
+  azureRepositoryOf: vi.fn(async () => null),
+}))
 vi.mock('../src/workspace/forge/github', async (load) => {
   const actual = await load<typeof import('../src/workspace/forge/github')>()
   return { ...actual, publishRemoteUrl: vi.fn(async () => null) }
@@ -1028,6 +1036,41 @@ describe('one answer about a pull request everywhere', () => {
       const pages = await index.overview({ includeClosed: false, force: true })
       expect(pages.at(-1)).toMatchObject({ outside: true, heldBy: 'shop', pullRequests: [{ url }] })
       expect(pages.find((page) => page.repoId === 'api')!.pullRequests).toEqual([])
+    })
+
+    it('never asks GitHub about checkouts on another service, and keeps their rows on that service', async () => {
+      vi.mocked(serviceOf).mockResolvedValue('bitbucket')
+      vi.mocked(forgeRemoteOf).mockImplementation(async (cwd) => parseForgeRemote((await publishRemoteUrl(cwd))!))
+      // GitHub answers a search for repositories it does not have as if they had no pull requests.
+      vi.mocked(listGithubPullRequestsAcross).mockImplementation(
+        async (_cwd, slugs) =>
+          new Map(slugs.map((slug) => [slug, { ...only(), service: 'github' as const, pullRequests: [] }])),
+      )
+      list({ ...only(), service: 'bitbucket' })
+      const pages = await index.overview({ includeClosed: false, force: true })
+      expect(listGithubPullRequestsAcross).not.toHaveBeenCalled()
+      expect(pages.find((page) => page.repoId === 'api')).toMatchObject({ service: 'bitbucket' })
+      expect(pullRequestRows(pages).map((row) => [row.pr.url, row.service])).toEqual([[url, 'bitbucket']])
+    })
+
+    it('leaves a pull request out of a checkout with the same owner and name on another server', async () => {
+      vi.mocked(publishRemoteUrl).mockImplementation(async (cwd) => `git@git.example.com:ws/${basename(cwd)}.git`)
+      list(only())
+      const pages = await index.overview({ includeClosed: false, force: true })
+      expect(pages.find((page) => page.repoId === 'api')!.pullRequests).toEqual([])
+      expect(pages.at(-1)).toMatchObject({ outside: true, service: 'bitbucket', pullRequests: [{ url }] })
+      expect(pages.at(-1)).not.toHaveProperty('heldBy')
+    })
+
+    it('says which service a repository is on when its list could not be read', async () => {
+      vi.mocked(serviceOf).mockResolvedValue('bitbucket')
+      vi.mocked(listPullRequests).mockRejectedValue(new Error('Bitbucket answered 503. Try again in a moment.'))
+      vi.mocked(listInvolvedElsewhere).mockResolvedValue([])
+      const pages = await index.overview({ includeClosed: false, force: true })
+      expect(pages.map((page) => [page.repoId, page.service, !!page.error])).toEqual([
+        ['web', 'bitbucket', true],
+        ['api', 'bitbucket', true],
+      ])
     })
   })
 })

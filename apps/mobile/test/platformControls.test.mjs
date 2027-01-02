@@ -20568,6 +20568,7 @@ async function pullRequestScreen(given = {}) {
       '@ramu/shared/pullRequestReadiness': readiness,
       '@ramu/shared/pullRequestSupport': support,
       '@ramu/shared/forgeLinks': forgeLinks,
+      '@ramu/shared/forgeHosts': sharedModule('forgeHosts'),
       '@ramu/shared/brands': { forgeBrand: () => 'github' },
       '@ramu/shared/workspace/hostFolders': {
         cloneFolderName: () => 'ramu',

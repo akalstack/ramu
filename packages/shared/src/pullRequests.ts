@@ -1,4 +1,5 @@
 import { repliedText, reviewTurn } from '@ramu/shared/pullRequestAnswers'
+import { pullRequestService, serviceOfLink } from '@ramu/shared/forgeHosts'
 import { MERGE_HOLD_REASONS } from '@ramu/shared/mergeWait'
 import type {
   ForgeService,
@@ -546,6 +547,17 @@ export function stackedPullRequests(
   return new Set(open.filter((pr) => heads.has(pr.baseBranch)).map((pr) => pr.url))
 }
 
+/**
+ * The service a listed repository is on. Its pull requests' links are believed over what the list says: an older host
+ * could list Bitbucket pull requests as GitHub's. Undefined when neither says, as before an older host's first read.
+ */
+export function repositoryService(
+  repo: Pick<RepositoryPullRequests, 'service'> & { pullRequests?: readonly Pick<PullRequestSummary, 'url'>[] },
+): ForgeService | undefined {
+  const first = repo.pullRequests?.[0]
+  return (first && serviceOfLink(first.url)) ?? repo.service
+}
+
 /** Every repository's pull requests as one list, newest change first. */
 export function pullRequestRows(repositories: RepositoryPullRequests[]): PullRequestRow[] {
   return repositories
@@ -560,8 +572,7 @@ export function pullRequestRows(repositories: RepositoryPullRequests[]): PullReq
         repoName: repo.repoName,
         threads: repo.threads?.[pr.url] ?? [],
         outside: !!repo.outside,
-        // A list without a service is GitHub's, as the type documents.
-        service: repo.service ?? 'github',
+        service: pullRequestService(pr.url, repo.service),
         ...(stacked.has(pr.url) ? { stacked: true } : {}),
         ...(repo.local[pr.url]?.handled ? { handled: true } : {}),
       }))
@@ -620,8 +631,12 @@ export function mergedPullRequestRows(
  * Names a repository the same on every host, for the page's repository filter: hosts with a checkout of one
  * repository list it under the same project and repository names.
  */
-export const pullRequestRepoKey = (entry: { service?: ForgeService; projectName: string; repoName: string }) =>
-  [entry.service ?? 'github', entry.projectName, entry.repoName].join('\n')
+export const pullRequestRepoKey = (entry: {
+  service?: ForgeService
+  projectName: string
+  repoName: string
+  pullRequests?: readonly Pick<PullRequestSummary, 'url'>[]
+}) => [repositoryService(entry) ?? 'github', entry.projectName, entry.repoName].join('\n')
 
 /** The search on the Pull requests page also matches the project and repository a row came from. */
 export function matchesPullRequestRow(row: PullRequestRow, search: string): boolean {

@@ -3,6 +3,7 @@ import { RepeatedFailures } from './repeatedFailures'
 import { eachLimited, limiter } from '../eachLimited'
 import { FollowedReads, PartialRead } from './partialRead'
 import type {
+  ForgeService,
   PullRequestAnswers,
   MergeWait,
   PullRequestDraftBatch,
@@ -54,10 +55,11 @@ import {
   pullRequestPage,
   resolvedAccountChoice,
   reviewThreads,
+  serviceOf,
 } from '../workspace/forge'
 import type { InvolvedPullRequest } from '../workspace/forge/adapter'
 import { bitbucketRepositoryOf, parseBitbucketRemote } from '../workspace/forge/bitbucket'
-import { azureRepositoryOf } from '../workspace/forge/azure'
+import { azureRepositoryOf, parseAzureRemote } from '../workspace/forge/azure'
 import { publishRemoteUrl } from '../workspace/forge/github'
 import { standInCheckout } from '../workspace/forge/standIn'
 import { currentBranch } from '../workspace/git'
@@ -793,6 +795,7 @@ export class PullRequestIndex {
       projectName: project.name,
       repoId: repo.id,
       repoName: repo.name,
+      ...(this.services.has(repo.id) ? { service: this.services.get(repo.id)! } : {}),
       ...(list ?? { availability: 'ready', viewer: null, pullRequests: [] }),
       ...this.annotate(list?.pullRequests ?? [], titles),
       ...rest,
@@ -810,12 +813,12 @@ export class PullRequestIndex {
         )
     if (elsewhere) {
       const own = Promise.all(repositories.map(({ repo }) => remotePlaceOf(repo.root))).then(
-        (places) => new Set(places.map((place) => place.path)),
+        (places) => new Set(places.map((place) => place.key)),
       )
       const show = async (rows: RepositoryPullRequests[]) => {
         // What a project here holds is listed by that project, which may still be being read.
-        const paths = await own
-        for (const entry of rows) if (!paths.has(this.placePathOf(entry))) parts.set(entry)
+        const places = await own
+        for (const entry of rows) if (!places.has(this.placeKeyOf(entry))) parts.set(entry)
       }
       elsewhere.found = (search) => void show(this.outsideGithub([search], new Set()))
       void elsewhere.others.then((rows) => show(this.outsideOthers(rows, new Set())))
@@ -838,6 +841,9 @@ export class PullRequestIndex {
     }
     const read = async (place: (typeof repositories)[number], batched: boolean): Promise<RepositoryPullRequests> => {
       const { repo } = place
+      // Known before its first list, so a failed read names the right service too.
+      const service = await serviceOf(repo.root).catch(() => null)
+      if (service) this.services.set(repo.id, service)
       const entry = this.entries.get(repo.id)
       const now = Date.now()
       // What its batch has just answered, a refused one included, is not asked again.
@@ -877,12 +883,7 @@ export class PullRequestIndex {
         const entry = await gate(() => read(place, batched))
         results[position] = entry
         parts.set(entry)
-        if (
-          (entry.service ?? 'github') === 'github' &&
-          entry.availability === 'ready' &&
-          !entry.error &&
-          entry.viewer
-        ) {
+        if (entry.service === 'github' && entry.availability === 'ready' && !entry.error && entry.viewer) {
           this.accountRoots.set(entry.viewer, place.repo.root)
           elsewhere?.search(entry.viewer, place.repo.root)
         }
@@ -903,7 +904,7 @@ export class PullRequestIndex {
       ...this.outsideGithub(await elsewhere.searches(viewers), seen),
       ...this.outsideOthers(await elsewhere.others, seen),
     ]
-    const places = await Promise.all(repositories.map(async ({ repo }) => (await remotePlaceOf(repo.root)).path))
+    const places = await Promise.all(repositories.map(async ({ repo }) => (await remotePlaceOf(repo.root)).key))
     return this.withOwnPlaces(listed, places, outside, titles)
   }
 
@@ -921,8 +922,8 @@ export class PullRequestIndex {
     const own = [...listed]
     const rest: RepositoryPullRequests[] = []
     for (const entry of outside) {
-      const path = this.placePathOf(entry)
-      const holding = places.flatMap((place, at) => (path && place === path ? [at] : []))
+      const key = this.placeKeyOf(entry)
+      const holding = places.flatMap((place, at) => (key && place === key ? [at] : []))
       const at = holding.find((index) => own[index]!.availability === 'ready' && !own[index]!.error) ?? holding[0]
       if (at === undefined) {
         rest.push(entry)
@@ -942,11 +943,15 @@ export class PullRequestIndex {
     return [...own, ...rest]
   }
 
-  /** The path on its server of a repository a search found, to compare with the checkouts here. */
-  private placePathOf({ repoId, repoName }: RepositoryPullRequests): string {
+  /** The server and path of a repository a search found, to compare with the checkouts here. */
+  private placeKeyOf({ repoId, repoName, pullRequests }: RepositoryPullRequests): string {
     const remote = this.elsewhereRemotes.get(repoId.toLowerCase())
-    return remote ? remotePlace(remote).path : repoName.toLowerCase()
+    // GitHub's search names no remote; its pull requests' links say which server it searched.
+    return remotePlace(remote ?? `https://${new URL(pullRequests[0]!.url).host}/${repoName}`).key
   }
+
+  /** The service each project's repository is on, by repository id, as its last look found it. */
+  private readonly services = new Map<string, ForgeService>()
 
   /** Ramu's own state for listed pull requests: the threads working on each and replies drafted for it. */
   private annotate(pullRequests: readonly PullRequestSummary[], titles: Map<string, string>) {
@@ -1342,7 +1347,8 @@ export class PullRequestIndex {
     await Promise.all(
       due.map(async (item) => {
         const remote = await forgeRemoteOf(item.root).catch(() => null)
-        if (!remote) return
+        // GitHub answers a search for another service's repositories as if they had no pull requests.
+        if (!remote || (await serviceOf(item.root).catch(() => null)) !== 'github') return
         const account = await resolvedAccountChoice(item.root).catch(() => null)
         const key = `${remote.origin}\n${account ?? ''}`
         const group = groups.get(key) ?? []
@@ -1750,10 +1756,17 @@ function withKnownDetails(list: PullRequestList, last: PullRequestList | null | 
   }
 }
 
-/** The server and repository path of a remote's address, in lower case. */
-function remotePlace(url: string): { host: string; path: string } {
+/**
+ * The server of a remote's address, and the repository on it as one comparable key, in lower case. The server is part
+ * of the key: a mirror often has the same owner and name on another one.
+ */
+function remotePlace(url: string): { host: string; key: string } {
   const found = /^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+(?=\/))?[/:](.+?)(?:\.git)?\/?$/i.exec(url)
-  return { host: found?.[1]?.toLowerCase() ?? '', path: found?.[2]?.toLowerCase() ?? '' }
+  const host = found?.[1]?.toLowerCase() ?? ''
+  // Azure DevOps writes one repository's address in several ways, on several servers.
+  const azure = parseAzureRemote(url)
+  const path = azure ? `${azure.organization}/${azure.project}/${azure.repo}` : found?.[2]
+  return { host, key: path ? `${azure ? 'azure' : host}/${path}`.toLowerCase() : '' }
 }
 
 const remotePlaceOf = async (root: string) => remotePlace((await publishRemoteUrl(root)) ?? '')

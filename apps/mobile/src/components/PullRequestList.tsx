@@ -15,7 +15,12 @@ import {
   SlidersHorizontal,
   X,
 } from '../icons'
-import type { ForgeService, PullRequestPageRequest, RepositoryPullRequests } from '@ramu/shared/types'
+import type {
+  ForgeService,
+  PullRequestPageRequest,
+  PullRequestSummary,
+  RepositoryPullRequests,
+} from '@ramu/shared/types'
 import {
   DEFAULT_PULL_REQUEST_LIST_PREFS,
   FORGE_NAMES,
@@ -35,6 +40,7 @@ import {
   type MergedPullRequestRow,
   type PullRequestFilter,
   type PullRequestListPrefs,
+  repositoryService,
 } from '@ramu/shared/pullRequests'
 import { groupPullRequestRows, inPullRequestFilter } from '@ramu/shared/pullRequestCategories'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
@@ -256,10 +262,15 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const hostIds = store.computers.map((pc) => pc.id).join('\n')
   const identities = useIdentityView(useMemo(() => (hostIds ? hostIds.split('\n') : []), [hostIds]))
   const multi = store.computers.length > 1
+  const serviceName = (service: ForgeService | undefined) => service && FORGE_NAMES[service]
   const name = (computerId: string) => shortHostName(store.computers.find((pc) => pc.id === computerId)?.name ?? '')
-  const inScope = (entry: { service?: ForgeService; projectName: string; repoName: string; repoId: string }) =>
+  const inScope = (
+    entry: Pick<RepositoryPullRequests, 'service' | 'projectName' | 'repoName'> & {
+      pullRequests?: PullRequestSummary[]
+    },
+  ) =>
     scope.kind === 'all' ||
-    (scope.kind === 'service' ? (entry.service ?? 'github') === scope.service : pullRequestRepoKey(entry) === scope.key)
+    (scope.kind === 'service' ? repositoryService(entry) === scope.service : pullRequestRepoKey(entry) === scope.key)
   // A pull request whose repository several hosts have shows once, opening where its thread is.
   const rowsOf = (which: 'open' | 'closed'): MergedPullRequestRow[] =>
     mergedPullRequestRows(
@@ -296,7 +307,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   )
   // Each open pull request's place in its stack, found within its own repository's list.
   const stackPlace = new Map(repositories.flatMap((item) => [...stackPlaces(item.pullRequests)]))
-  const services = [...new Set(repositories.map((item) => item.service ?? 'github'))]
+  const services = [...new Set(repositories.flatMap((item) => repositoryService(item) ?? []))]
   // One choice per repository, however many hosts have it.
   const uniqueRepos = [...new Map(repositories.map((item) => [pullRequestRepoKey(item), item])).values()]
   const rows = sortPullRequestRows(
@@ -768,7 +779,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
               key={pullRequestRepoKey(item)}
               icon={RepositoryGlyph}
               title={repoLabel(item)}
-              help={services.length > 1 ? FORGE_NAMES[item.service ?? 'github'] : undefined}
+              help={services.length > 1 ? serviceName(repositoryService(item)) : undefined}
               selected={scope.kind === 'repo' && scope.key === pullRequestRepoKey(item)}
               onPress={() => {
                 setScope({ kind: 'repo', key: pullRequestRepoKey(item) })

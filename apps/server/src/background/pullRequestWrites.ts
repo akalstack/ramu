@@ -22,6 +22,7 @@ import {
 } from '@ramu/shared/pullRequestSupport'
 import { mergeHoldNote, mergeNoteText, onHold } from '@ramu/shared/mergeWait'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
+import { withRealServer } from '../workspace/forge/sshHosts'
 import { pullRequestRole, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import { PROJECT_PREFIX, type Workspace } from '../workspace/workspace'
 import type { RepositoryReach } from '../workspace/agentRepositories'
@@ -63,10 +64,11 @@ const NO_REPOSITORY =
 const usable = (bindings: RepositoryBinding[]) => bindings.filter(({ folderOnly, notGit }) => !folderOnly && !notGit)
 
 /** The hosting services' repositories a checkout has as remotes. */
-const remotesOf = async (cwd: string) =>
-  (await git(cwd, ['remote', '-v']).catch(() => ''))
-    .split('\n')
-    .flatMap((line) => parseForgeRemote(line.split(/\s+/)[1] ?? '') ?? [])
+const remotesOf = async (cwd: string) => {
+  const lines = (await git(cwd, ['remote', '-v']).catch(() => '')).split('\n')
+  const urls = await Promise.all(lines.map((line) => withRealServer(line.split(/\s+/)[1] ?? '')))
+  return urls.flatMap((url) => parseForgeRemote(url) ?? [])
+}
 
 /** The checkout with a remote naming the pull request's repository. */
 async function matching(bindings: RepositoryBinding[], url: string): Promise<RepositoryBinding | null> {

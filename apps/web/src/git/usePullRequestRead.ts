@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { pullRequestService } from '@ramu/shared/forgeHosts'
 import { pullRequestOpening, readOnePullRequest } from '@ramu/shared/pullRequestOpening'
 import { throughDrops } from '@ramu/shared/throughDrops'
 import type { PullRequestList, PullRequestSummary } from '@ramu/shared/types'
@@ -92,8 +93,7 @@ export function usePullRequestRead(host: string, taskId: string, repoId: string,
     listed: list.data?.pullRequests ?? [],
     resolving: list.data?.resolving?.[url] ?? one.data?.resolving?.[url],
     threads: (inOpen ? list.data?.threads : (source?.threads ?? list.data?.threads))?.[url] ?? [],
-    // A list without a service is GitHub's.
-    service: list.data?.service ?? source?.service ?? 'github',
+    service: pullRequestService(url, list.data?.service ?? source?.service),
     viewer: list.data?.viewer ?? source?.viewer ?? null,
     reread,
     /** The host's list links the pull request's threads, so it alone is read after one is started. */

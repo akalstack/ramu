@@ -39,7 +39,7 @@ import { StillReading } from '@/components/still-reading'
 import { useLoadState } from '../lib/useLoadState'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import type { ForgeService, PullRequestGroup, RepositoryPullRequests } from '@ramu/shared/types'
+import type { ForgeService, PullRequestGroup, PullRequestSummary, RepositoryPullRequests } from '@ramu/shared/types'
 import {
   DEFAULT_PULL_REQUEST_LIST_PREFS,
   FORGE_NAMES,
@@ -64,6 +64,7 @@ import {
   type PullRequestGrouping,
   type PullRequestListPrefs,
   type PullRequestSort,
+  repositoryService,
 } from '@ramu/shared/pullRequests'
 import { groupPullRequestRows, inPullRequestFilter } from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
@@ -372,11 +373,12 @@ export function PullRequestsPage() {
     projectName: string
     repoName: string
     service?: ForgeService
+    pullRequests?: PullRequestSummary[]
   }) =>
     inIdentity(entry) &&
     (repoKey === ALL ||
       (repoKey.startsWith(SERVICE)
-        ? (entry.service ?? 'github') === repoKey.slice(SERVICE.length)
+        ? repositoryService(entry) === repoKey.slice(SERVICE.length)
         : pullRequestRepoKey(entry) === repoKey))
   const scoped = allRows.filter((row) => inScope(row) && matchesPullRequestRow(row, search))
   const stateRows = scoped.filter(
@@ -451,7 +453,7 @@ export function PullRequestsPage() {
     return true
   }
 
-  const services = [...new Set(repositories.map((repo) => repo.service ?? 'github'))]
+  const services = [...new Set(repositories.flatMap((repo) => repositoryService(repo) ?? []))]
   // One option per repository, however many hosts have it.
   const uniqueRepos = [...new Map(repositories.map((repo) => [pullRequestRepoKey(repo), repo])).values()]
 
@@ -684,10 +686,13 @@ export function PullRequestsPage() {
           label: t('All on {0}', { '0': FORGE_NAMES[service] }),
         }))
       : []),
-    ...uniqueRepos.map((repo) => ({
-      value: pullRequestRepoKey(repo),
-      label: services.length > 1 ? `${repoLabel(repo)} · ${FORGE_NAMES[repo.service ?? 'github']}` : repoLabel(repo),
-    })),
+    ...uniqueRepos.map((repo) => {
+      const service = repositoryService(repo)
+      return {
+        value: pullRequestRepoKey(repo),
+        label: services.length > 1 && service ? `${repoLabel(repo)} · ${FORGE_NAMES[service]}` : repoLabel(repo),
+      }
+    }),
   ]
 
   const empty =

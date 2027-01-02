@@ -211,7 +211,7 @@ export function registerPullRequestTools(
             const shown = matching.slice(0, limit)
             return {
               repository: binding.repoName,
-              service: list.service ?? 'github',
+              service: list.service,
               account: list.viewer,
               ...(matching.length > shown.length ? { more: matching.length - shown.length } : {}),
               pullRequests: shown.map((pr) => ({

@@ -33,6 +33,7 @@ import { PullRequestFilesList } from '../../../components/PullRequestFilesList'
 import { ReviewGuideCard } from '../../../components/ReviewGuideCard'
 import { PullRequestMarkdown } from '../../../components/PullRequestMarkdown'
 import { Alert, View } from 'react-native'
+import { pullRequestService } from '@ramu/shared/forgeHosts'
 import { diffAnchorFile, forgeRepoOf, parseForgeLink, sameForgeRepo } from '@ramu/shared/forgeLinks'
 import { ReferenceContext, type ReferenceActions } from '../../../components/Markdown'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -834,8 +835,7 @@ export default function PullRequestScreen() {
     )
 
   const linked = list?.threads?.[url] ?? []
-  // A list without a service is GitHub's.
-  const service = list?.service ?? 'github'
+  const service = pullRequestService(url, list?.service)
   const number = pr?.number ?? (Number(/\/(\d+)\/?$/.exec(url)?.[1]) || null)
   const thread = linked.at(-1)
   const open = pr?.state === 'open'

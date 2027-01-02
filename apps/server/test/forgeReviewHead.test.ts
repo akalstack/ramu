@@ -11,10 +11,14 @@ import {
 import { adapterFor } from '../src/workspace/forge/route'
 import type { PullRequestInfo } from '@ramu/shared/types'
 
-vi.mock('../src/workspace/forge/route', async (load) => ({
-  ...(await load<typeof import('../src/workspace/forge/route')>()),
-  adapterFor: vi.fn(),
-}))
+vi.mock('../src/workspace/forge/route', async (load) => {
+  const adapterFor = vi.fn()
+  return {
+    ...(await load<typeof import('../src/workspace/forge/route')>()),
+    adapterFor,
+    adapterForLink: adapterFor,
+  }
+})
 vi.mock('../src/workspace/git', async (load) => ({
   ...(await load<typeof import('../src/workspace/git')>()),
   currentBranch: vi.fn(async () => 'fix'),

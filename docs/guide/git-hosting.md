@@ -1,5 +1,7 @@
 # GitHub, GitLab, Bitbucket and Azure DevOps
 
+Ramu reads a repository's service from its remote. An SSH remote that uses a name from `~/.ssh/config`, such as `git@bitbucket.org-work:team/app.git`, counts as the server its `HostName` gives. A server Ramu does not know is taken for GitHub Enterprise, and is asked only when the GitHub CLI or a saved token is signed in to it.
+
 ## GitHub
 
 Ramu uses your existing [GitHub CLI](https://cli.github.com) sign-in (`gh auth login`), or a token saved in **Settings → Git → Hosting accounts**. **Create token on GitHub** opens GitHub's fine-grained token form with the permissions Ramu uses already chosen; you pick the repositories. Saved tokens stay in the host's OS credential store and go only to their own server.

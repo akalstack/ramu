@@ -39,7 +39,9 @@ import {
   outsideRepository,
   pullRequestGlyph,
   pullRequestMergeOffer,
+  pullRequestRepoKey,
   pullRequestRows,
+  repositoryService,
   shownReviewThreads,
   pullRequestRef,
   pullRequestStage,
@@ -142,6 +144,22 @@ describe('the Pull requests page', () => {
   it('joins every repository newest first, with Ramu’s own stage and threads', () => {
     expect(rows.map((row) => row.pr.number)).toEqual([2, 4, 3, 1, 4])
     expect(rows[0]).toMatchObject({ stage: 'replies-ready', threads: [{ taskId: 't', title: 'CSV' }] })
+  })
+
+  it('believes a link over an older host’s list, and a list over nothing', () => {
+    const service = (url: string, stated?: PullRequestRow['service']) => {
+      const entry = repo({ ...(stated ? { service: stated } : {}), pullRequests: [pr({ url })] })
+      const [row] = pullRequestRows([entry])
+      // The repository filter finds the row under its repository's own key.
+      expect(pullRequestRepoKey(row!)).toBe(pullRequestRepoKey(entry))
+      expect(repositoryService(entry) ?? 'github').toBe(row!.service)
+      return row!.service
+    }
+    expect(service('https://bitbucket.org/acme/app/pull-requests/4')).toBe('bitbucket')
+    expect(service('https://bitbucket.org/acme/app/pull-requests/4', 'github')).toBe('bitbucket')
+    expect(service('https://github.com/acme/app/pull/4')).toBe('github')
+    expect(service('https://ghe.example.com/acme/app/pull/4')).toBe('github')
+    expect(repositoryService(repo({ pullRequests: [] }))).toBeUndefined()
   })
 
   it('marks a pull request stacked on another open one of the same repository, never on a fork’s branch', () => {
